@@ -1054,6 +1054,8 @@ impl Shell {
                                 "model": mobile_catalog::model_id(Kind::from_id(&chat.summary.provider), chat.mobile_model()),
                                 "lastMessage": turns::mono_preview(last.map(|m| m["text"].clone()).unwrap_or(json!(""))),
                                 "lastActiveAt": chat.summary.updated_at,
+                                // "checkpoint" or "compacting" while Compact now runs, else null.
+                                "compactPhase": manager.compact_phase(&mono.id),
                             })
                         });
                         (mono.clone(), live)
@@ -6619,6 +6621,74 @@ mod tests {
                 .unwrap()
                 .contains("prompt injection")
         );
+    }
+
+    #[gpui::test]
+    fn compact_on_a_mono_chat_from_the_web_saves_the_checkpoint_first(
+        cx: &mut gpui::TestAppContext,
+    ) {
+        let (window, _, _) = super::super::tests::window(cx);
+        let (id, _) = new_mono(&window, cx);
+        // Everything before the executor runs, while the checkpoint turn is still ahead.
+        window
+            .update(cx, |shell, window, cx| {
+                let mut calls = 0;
+                let mut run = |shell: &mut Shell,
+                               window: &mut Window,
+                               cx: &mut Context<Shell>,
+                               device: &DeviceContext,
+                               command: &str| {
+                    calls += 1;
+                    let (request, mut answer) = Request::with_receiver(
+                        &format!("compact-{calls}"),
+                        "commands.run",
+                        json!({"conversationId": format!("mono:{id}"), "command": command}),
+                        device.clone(),
+                    );
+                    shell.handle_mobile_request(request, window, cx);
+                    answer.try_recv().ok()
+                };
+                let phase = |shell: &Shell, cx: &Context<Shell>| {
+                    shell.mono_manager().read(cx).compact_phase(&id)
+                };
+                // A device that may only read, and any other command, are refused.
+                let reader = DeviceContext {
+                    permission: Permission::Read,
+                    ..web(None, None)
+                };
+                assert_eq!(
+                    run(shell, window, cx, &reader, "compact"),
+                    Some(Err(policy::Code::ReadOnly.failure()))
+                );
+                assert!(matches!(
+                    run(shell, window, cx, &web(None, None), "plan"),
+                    Some(Err(_))
+                ));
+                assert_eq!(phase(shell, cx), None);
+                // Compact starts with the checkpoint, and a second press while it runs is refused.
+                assert_eq!(
+                    run(shell, window, cx, &web(None, None), "compact"),
+                    Some(Ok(json!({"command": "compact"})))
+                );
+                assert_eq!(phase(shell, cx), Some("checkpoint"));
+                assert!(matches!(
+                    run(shell, window, cx, &web(None, None), "compact"),
+                    Some(Err(_))
+                ));
+                // The Mono's card tells the phone which step it is at.
+                let work = shell.mobile_catalog_work(cx);
+                let (catalog, _, _) = cx
+                    .foreground_executor()
+                    .block_test(work)
+                    .expect("the catalog builds");
+                let card = catalog["monos"]
+                    .as_array()
+                    .and_then(|monos| monos.iter().find(|m| m["id"] == id.as_str()))
+                    .cloned()
+                    .unwrap_or_default();
+                assert_eq!(card["compactPhase"], "checkpoint");
+            })
+            .unwrap();
     }
 
     #[gpui::test]

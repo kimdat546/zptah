@@ -178,6 +178,8 @@ export const MonoCardSchema = z.looseObject({
   projectIds: z.array(z.string()).optional(),
   unread: z.number().optional(),
   status: z.string().optional(),
+  /** While Compact now runs on this Mono: `checkpoint` (it saves CHECKPOINT.md first) or `compacting`. */
+  compactPhase: z.string().optional(),
   lastMessage: z.string().optional(),
   lastActiveAt: z.number().optional(),
   harness: z.string().optional(),

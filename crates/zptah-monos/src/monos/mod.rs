@@ -8,6 +8,7 @@ pub mod browser_sites;
 pub mod browser_ui;
 pub mod cards;
 mod changes;
+mod checkpoint_flow;
 pub mod chief;
 pub mod chief_commands;
 pub mod chief_desktops_ui;
@@ -341,8 +342,14 @@ pub struct Monos {
     /// conversation is compacted and the hash is still the same, the app saves a mechanical
     /// brief (`checkpoint::with_fallback`).
     checkpoint_asks: HashMap<String, String>,
-    /// Monos whose Compact now waits for the checkpoint turn to end.
-    pending_compacts: HashSet<String>,
+    /// Per Mono, the hash of CHECKPOINT.md as last seen when nothing asked for a rewrite (the
+    /// first look, or the last compaction): if the chat is compacted and the file still has it,
+    /// the Mono did not write a checkpoint since and the app saves its own.
+    checkpoint_seen: HashMap<String, String>,
+    /// Per Mono, how many finished compactions its chat showed at the last look.
+    compactions_seen: HashMap<String, usize>,
+    /// Monos whose Compact now is under way, and which step it is at.
+    compacts: HashMap<String, checkpoint_flow::CompactPhase>,
     /// Each chat's provider, model and account as last seen: a change retries the user's
     /// failed messages on the new route (see `route_observed`).
     pub routes: HashMap<String, crate::conversation::MonoRoute>,
@@ -866,7 +873,9 @@ impl Monos {
             inflight: HashMap::new(),
             checkpoint_triggers: HashMap::new(),
             checkpoint_asks: HashMap::new(),
-            pending_compacts: HashSet::new(),
+            checkpoint_seen: HashMap::new(),
+            compactions_seen: HashMap::new(),
+            compacts: HashMap::new(),
             routes: HashMap::new(),
             peer: peer_primary::PeerPrimary::load(&store_for_peers),
             peer_push: peer_exec::PeerPushState::default(),
@@ -1352,7 +1361,7 @@ impl Monos {
                 this.observations.push(cx.subscribe(
                     &view,
                     move |this, _, _: &crate::conversation::CompactRequested, cx| {
-                        this.request_compact(&source, cx);
+                        let _ = this.request_compact(&source, cx);
                     },
                 ));
                 this.observations.push(cx.subscribe(
@@ -1853,117 +1862,10 @@ impl Monos {
         self.dispatch(id, cx);
         if finished {
             // After `dispatch`, which drops the delivered checkpoint request from the outbox.
+            self.compact_finished(id, cx);
             self.run_pending_compact(id, false, cx);
         }
         self.changed(cx);
-    }
-    /// Queues one hidden turn asking the Mono to rewrite its CHECKPOINT.md when its chat first
-    /// reaches about 90% of the size where it is compacted (`checkpoint::Trigger`). Like any
-    /// internal message it waits in the outbox until the chat is idle. When the conversation
-    /// later falls back (it was compacted) and the Mono never wrote the checkpoint, the app
-    /// saves a mechanical brief instead.
-    fn ask_for_checkpoint(&mut self, id: &str, cx: &mut Context<Self>) {
-        // Monos only: the Chief and plain sessions have no checkpoint.
-        if self.roster.get(id).is_none() {
-            return;
-        }
-        let Some(view) = self.chats.get(id) else {
-            return;
-        };
-        let meter = view.read(cx).mono_compact_meter(self.prefs.compact_window);
-        let step = self
-            .checkpoint_triggers
-            .entry(id.to_owned())
-            .or_default()
-            .step(meter);
-        match step {
-            mono::checkpoint::Step::Ask => self.queue_checkpoint_request(id, cx),
-            mono::checkpoint::Step::Fell => self.save_checkpoint_fallback(id, cx),
-            mono::checkpoint::Step::Idle => {}
-        }
-    }
-    /// Queues the checkpoint request unless one waits already, and remembers the file's hash.
-    fn queue_checkpoint_request(&mut self, id: &str, cx: &mut Context<Self>) {
-        let queued = self
-            .roster
-            .get(id)
-            .is_some_and(|m| m.outbox.iter().any(|m| m.text.starts_with("[Checkpoint]")));
-        if let Ok(file) = mono::checkpoint::read(&self.root, id) {
-            self.checkpoint_asks.insert(id.to_owned(), file.hash);
-        }
-        if !queued {
-            self.enqueue(id, mono::checkpoint::request(), Vec::new(), true, cx);
-        }
-    }
-    /// The conversation was compacted after the Mono was asked for a checkpoint. If the file is
-    /// as it was, the Mono did not write it: keep the user's requests, the last report and the
-    /// edited files under "Auto (unverified)", so the next context still has something.
-    fn save_checkpoint_fallback(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(asked) = self.checkpoint_asks.remove(id) else {
-            return;
-        };
-        let Ok(file) = mono::checkpoint::read(&self.root, id) else {
-            return;
-        };
-        if file.hash != asked {
-            return;
-        }
-        let Some(view) = self.chats.get(id) else {
-            return;
-        };
-        let brief = monocode_core::response::handoff(view.read(cx).mono_rows(cx));
-        let existing = file.text.unwrap_or_default();
-        if let Some(text) = mono::checkpoint::with_fallback(&existing, &brief) {
-            let _ = mono::checkpoint::write(&self.root, id, &text);
-            self.reload_files(id, cx);
-        }
-    }
-    /// The user pressed Compact now in a Mono's chat: ask for a checkpoint, then compact once
-    /// that turn ends (or after a minute and a half, whichever is first).
-    fn request_compact(&mut self, id: &str, cx: &mut Context<Self>) {
-        let Some(view) = self.chats.get(id).cloned() else {
-            return;
-        };
-        if self.roster.get(id).is_none() {
-            view.update(cx, |view, cx| view.compact_now(cx));
-            return;
-        }
-        if !self.pending_compacts.insert(id.to_owned()) {
-            return;
-        }
-        self.checkpoint_triggers
-            .entry(id.to_owned())
-            .or_default()
-            .mark_asked();
-        self.queue_checkpoint_request(id, cx);
-        let id = id.to_owned();
-        cx.spawn(async move |this, cx| {
-            cx.background_executor()
-                .timer(std::time::Duration::from_secs(90))
-                .await;
-            let _ = this.update(cx, |this, cx| this.run_pending_compact(&id, true, cx));
-        })
-        .detach();
-    }
-    /// Compacts the chat of a Mono whose Compact now waits, once the checkpoint request left
-    /// the outbox and the turn it started ended (`force`: the wait is over).
-    fn run_pending_compact(&mut self, id: &str, force: bool, cx: &mut Context<Self>) {
-        if !self.pending_compacts.contains(id) {
-            return;
-        }
-        let waiting = self
-            .roster
-            .get(id)
-            .is_some_and(|m| m.outbox.iter().any(|m| m.text.starts_with("[Checkpoint]")));
-        let Some(view) = self.chats.get(id).cloned() else {
-            self.pending_compacts.remove(id);
-            return;
-        };
-        if !force && (waiting || view.read(cx).busy) {
-            return;
-        }
-        self.pending_compacts.remove(id);
-        view.update(cx, |view, cx| view.compact_now(cx));
     }
     pub fn open(&mut self, id: &str, window: &mut Window, cx: &mut Context<Self>) {
         if !self.prefs.monos || self.identity_for(id).is_none() {

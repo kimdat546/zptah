@@ -171,6 +171,9 @@ pub struct ChooseFolder(pub AnchorSlot);
 pub struct OpenSessionChanges(pub crate::review::ReviewTab);
 pub struct Conversation {
     editing_last_turn: edit_last_turn::State,
+    /// "Saving checkpoint…" or "Compacting…" while the Monos manager runs Compact now for a
+    /// Mono's chat; shown beside the composer even while the chat is busy.
+    compact_phase: Option<&'static str>,
     btw: Option<Entity<btw::Btw>>,
     /// The composer box the /btw sheet morphs out of, and how visible the
     /// composer is under the sheet.
@@ -778,6 +781,7 @@ impl Conversation {
         perf_prompt(cx);
         Self {
             editing_last_turn: Default::default(),
+            compact_phase: None,
             btw: None,
             btw_home: (AnchorSlot::default(), 1.),
             _btw_observer: None,
@@ -3766,6 +3770,18 @@ impl Conversation {
                                 .on_click(cx.listener(|this, _, _, cx| {
                                     this.cancel_edit_last_turn(cx);
                                 })),
+                        )
+                    })
+                    .when_some(self.compact_phase, |d, phase| {
+                        d.child(
+                            div()
+                                .id("compact-phase")
+                                .debug_selector(|| "compact-phase".into())
+                                .role(Role::Status)
+                                .aria_label(phase)
+                                .text_size(px(11.))
+                                .text_color(content(0.6))
+                                .child(phase),
                         )
                     })
                     .when(

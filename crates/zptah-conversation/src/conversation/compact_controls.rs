@@ -86,6 +86,17 @@ impl Conversation {
     pub fn compact_now(&mut self, cx: &mut Context<Self>) {
         self.compact_context(cx);
     }
+    /// Shows (or, with `None`, hides) what Compact now is doing for a Mono's chat.
+    pub fn set_compact_phase(&mut self, phase: Option<&'static str>, cx: &mut Context<Self>) {
+        if self.compact_phase != phase {
+            self.compact_phase = phase;
+            cx.notify();
+        }
+    }
+    /// The phase shown now; read by the mobile catalog and the tests.
+    pub fn compact_phase(&self) -> Option<&'static str> {
+        self.compact_phase
+    }
     /// Saves a choice of compact window for this conversation; it applies on the next turn.
     fn choose_compact_window(&mut self, choice: Option<CompactWindow>, cx: &mut Context<Self>) {
         if self.settings.compact_window == choice {
