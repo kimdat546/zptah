@@ -11,8 +11,10 @@ import { createRoot } from "react-dom/client";
 import { installMockApi } from "@/features/accounts/mock";
 import { pickerSeenKey } from "@/features/settings/desktopLink";
 import "@/styles/index.css";
-import { DESKTOP_ID, connectMockDesktop } from "../sessions/dev/mockLink";
-import { DEMO_MONO, DEMO_PROJECT, scriptReplies, seedDemo } from "./demoWorld";
+import { fingerprint } from "@monoptah/mock-desktop";
+import { base64UrlEncode } from "@/link/base64url.ts";
+import { DESKTOP_ID, DEVICE_ID, connectMockDesktop } from "../sessions/dev/mockLink";
+import { DEMO_MONO, DEMO_PROJECT, dressHandlers, scriptReplies, seedDemo } from "./demoWorld";
 
 // The demo must never talk to a server: only same-origin static files (lazy chunks) may load.
 const realFetch = window.fetch.bind(window);
@@ -25,19 +27,6 @@ window.fetch = ((input: RequestInfo | URL, init?: RequestInit) => {
 const params = new URLSearchParams(window.location.search);
 localStorage.setItem(pickerSeenKey(DESKTOP_ID), "1");
 sessionStorage.setItem("monoptah.mock.signedIn", "1");
-installMockApi();
-
-const { desktop } = connectMockDesktop({
-  autoAdvanceMs: 2500,
-  name: "MacBook Pro",
-  seed: (d) => {
-    seedDemo(d);
-    scriptReplies(d.world);
-  },
-});
-// Scripted steps (cloud startup) advance on the timer; the approval waits for the visitor.
-void desktop;
-
 const START: Record<string, string> = {
   home: `/d/${DESKTOP_ID}`,
   project: `/d/${DESKTOP_ID}/p/${DEMO_PROJECT}`,
@@ -49,6 +38,35 @@ const START: Record<string, string> = {
 };
 
 async function start() {
+  // A device identity of this browser (IndexedDB, local only), bound to the demo device and with the demo desktop pinned,
+  // so the settings pages show a connected desktop instead of "not connected".
+  const [{ loadOrCreateDeviceKey, bindDeviceId, getDeviceKeyPair }, { checkPin, forgetPins }, { markGrantRequested }] = await Promise.all([import("@/link/keys"), import("@/link/pins"), import("@/features/desktops/storage")]);
+  const info = await loadOrCreateDeviceKey();
+  await bindDeviceId(DEVICE_ID, info.publicKey);
+  const { desktop } = connectMockDesktop({
+    autoAdvanceMs: 2500,
+    name: "MacBook Pro",
+    deviceKey: await getDeviceKeyPair(),
+    seed: (d) => {
+      seedDemo(d);
+      dressHandlers(d.world);
+      scriptReplies(d.world);
+    },
+  });
+  markGrantRequested(DESKTOP_ID, DEVICE_ID);
+  // The demo desktop gets a new key on every load: drop the previous visit's pin first, or it would read as "changed".
+  await forgetPins();
+  await checkPin(DESKTOP_ID, desktop.publicKey, DEVICE_ID);
+  // The signed-in mock account, with this one desktop (the stock mock lists made-up offline machines) and real-looking passkeys.
+  installMockApi({
+    prepare: (state) => {
+      const now = Math.floor(Date.now() / 1000);
+      state.desktops = [{ id: DESKTOP_ID, name: "MacBook Pro", color: "#7c5cff", online: true, pendingCount: 0, os: "macos", appVersion: "1.6.0", lastSeenAt: now, publicKey: base64UrlEncode(desktop.publicKey), fingerprint: fingerprint(desktop.publicKey) } as (typeof state.desktops)[number]];
+      state.passkeys = state.passkeys.map((p, i) => ({ ...p, name: ["MacBook Pro Touch ID", "YubiKey 5C", "iPhone"][i] ?? p.name }));
+      state.user = { ...state.user, handle: "alex", displayName: "Alex" };
+    },
+  });
+
   const { useAppearance } = await import("@/lib/appearance");
   useAppearance.getState().setAppearance("dark");
   await Promise.all([
@@ -67,6 +85,8 @@ async function start() {
     const to = (event.data as { zptahDemo?: unknown }).zptahDemo;
     if (typeof to === "string" && START[to]) void router.navigate({ to: START[to] });
   });
+  // Tell the landing page the demo listens now, so a scene picked while it was loading is not lost.
+  if (window.parent !== window) window.parent.postMessage({ zptahDemoReady: true }, window.location.origin);
   const container = document.getElementById("root");
   if (!container) throw new Error("Missing #root element");
   createRoot(container).render(

@@ -22,6 +22,8 @@ export interface MockLinkOptions {
   autoAdvanceMs?: number;
   /** The desktop's name (default "Example Desktop"). */
   name?: string;
+  /** This browser's device key pair (default: a new random one). The landing demo passes the stored one. */
+  deviceKey?: ReturnType<typeof generateKeyPair>;
 }
 
 export interface MockLink {
@@ -32,7 +34,7 @@ export interface MockLink {
 /** Creates the mock desktop, attaches it to a relay and registers the link connection for `DESKTOP_ID`. */
 export function connectMockDesktop(options: MockLinkOptions = {}): MockLink {
   const relay = new InMemoryRelay();
-  const deviceKey = generateKeyPair();
+  const deviceKey = options.deviceKey ?? generateKeyPair();
   const desktop = new MockDesktop({
     desktopId: DESKTOP_ID,
     name: options.name ?? "Example Desktop",
