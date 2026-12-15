@@ -10,12 +10,28 @@ export function initDemo() {
   const tabs = $$('.dtab');
   let frame = null;
   let scene = 'session';
+  // The scene the app was opened with, and whether it listens yet (it says so with a `zptahDemoReady` message).
+  let shown = null;
+  let ready = false;
+  const show = () => {
+    if (!frame || !ready || shown === scene) return;
+    frame.contentWindow?.postMessage({ zptahDemo: scene }, location.origin);
+    shown = scene;
+  };
+  window.addEventListener('message', (event) => {
+    if (event.origin !== location.origin || !frame || event.source !== frame.contentWindow) return;
+    if (event.data && event.data.zptahDemoReady === true) {
+      ready = true;
+      show();
+    }
+  });
 
   const load = () => {
     if (frame) return;
     frame = document.createElement('iframe');
     frame.title = 'zptah live demo: the real web app with scripted data';
     frame.src = '/demo/?to=' + scene;
+    shown = scene;
     frame.setAttribute('loading', 'eager');
     frame.addEventListener('load', () => $('#dv-ph')?.remove());
     screen.append(frame);
@@ -28,10 +44,15 @@ export function initDemo() {
       t.setAttribute('aria-selected', String(on));
     });
     if (!frame) load();
-    else frame.contentWindow?.postMessage({ zptahDemo: to }, location.origin);
+    else show();
   };
 
-  $('#dv-load')?.addEventListener('click', load);
+  // Pressing Start brings the whole frame into view (below the sticky header) and moves focus into the app.
+  $('#dv-load')?.addEventListener('click', () => {
+    load();
+    device.scrollIntoView({ block: 'start', behavior: matchMedia('(prefers-reduced-motion: reduce)').matches ? 'auto' : 'smooth' });
+    frame.focus();
+  });
   tabs.forEach((t) => t.addEventListener('click', () => go(t.dataset.to)));
   $$('.dv-mode button', device).forEach((b) =>
     b.addEventListener('click', () => {
