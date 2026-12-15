@@ -1,13 +1,14 @@
 // Entry point of the landing page.
-import { initDemo } from './demo.js';
+import { initHero } from './hero.js';
+import { initDemo } from './demo-embed.js';
 import { initReveal } from './reveal.js';
-import { initCopy, initInstall, initProviders } from './extras.js';
+import { initCopy, initInstall, initTrust } from './extras.js';
 
 const reducedMotion = matchMedia('(prefers-reduced-motion: reduce)');
-const data = JSON.parse(document.getElementById('landing-data').textContent);
 
-initDemo(data, reducedMotion);
-initProviders(reducedMotion);
+initHero(reducedMotion);
+initDemo();
+initTrust();
 initInstall();
 initCopy();
 initReveal();

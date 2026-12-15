@@ -100,48 +100,75 @@ describe('targets', () => {
     assert.ok(existsSync(path.join(out.prod, 'landing', 'og.png')));
   });
 
-  it('uses the Hugeicons the web app uses for the phone', () => {
-    assert.match(page('prod'), /<symbol id="i-hg-sidebar-right"/);
-    assert.match(page('prod'), /<symbol id="i-hg-mic"/);
+  it('uses the Hugeicons the web app uses', () => {
+    assert.match(page('prod'), /<symbol id="i-hg-phone"/);
+    assert.match(page('prod'), /<symbol id="i-hg-globe"/);
   });
 });
 
-describe('remote control, reveal and hero layout', () => {
+describe('hero, demo, stories and reveal', () => {
   const css = () => readFileSync(path.join(out.prod, 'landing', 'landing.css'), 'utf8');
-  it('has the remote-anywhere feature row and the hero line', () => {
+  it('draws the app\'s own pixel Monos in the hero, as buttons with names', () => {
     const html = page('prod');
-    assert.match(html, /<article class="frow2[^"]*" id="remote">/);
-    assert.match(html, /same LAN or Wi-Fi/);
-    assert.match(html, /no VPN or port forwarding/);
-    assert.match(html, /passkey/);
-    assert.match(html, /end-to-end encrypted/);
-    assert.match(html, /class="mock any"/);
-    assert.match(html, /class="sub remote-line">[^<]*over the internet/);
-    assert.ok(html.indexOf('remote-line') < html.indexOf('class="cta"'));
+    const crew = html.match(/<button type="button" class="crew m\d"[^>]*aria-label="[^"]+"/g) ?? [];
+    assert.ok(crew.length >= 4, 'hero Monos');
+    assert.match(html, /<svg class="mascot[^"]*" viewBox="0 0 8 8"[^>]*><path class="fr" d="M[^"]+"[^>]*\/><path class="ft" d="M/);
+    assert.match(html, /PR ready/);
+  });
+  it('embeds the live demo on demand, with a placeholder and scene tabs', () => {
+    const html = page('prod');
+    assert.match(html, /<section class="sec demo-sec" id="demo"/);
+    assert.match(html, /Not a screenshot\./);
+    assert.doesNotMatch(html, /<iframe/, 'the demo iframe is created by demo-embed.js, never up front');
+    assert.match(readFileSync(path.join(out.prod, 'landing', 'js', 'demo-embed.js'), 'utf8'), /\/demo\/\?to=/);
+    for (const k of ['session', 'approval', 'mono', 'new']) assert.match(html, new RegExp(`class="dtab[^"]*" data-to="${k}"`));
+  });
+  it('tells four stories and keeps the MIT credit', () => {
+    const html = page('prod');
+    assert.equal((html.match(/<article class="story/g) ?? []).length, 4);
+    for (const id of ['agents', 'monos', 'phone', 'cloud']) assert.match(html, new RegExp(`<article class="story[^"]*" id="${id}">`));
+    assert.match(html, /MIT-licensed open source project/);
+    assert.match(html, /data-os="web"/);
   });
   it('marks reveal targets and ships the reveal script', () => {
     const html = page('prod');
-    assert.match(html, /<h2 class="reveal">/);
-    assert.ok((html.match(/class="frow2 reveal-grp/g) ?? []).length >= 6);
-    assert.ok(existsSync(path.join(out.prod, 'landing', 'js', 'reveal.js')));
+    assert.match(html, /<h2 class="reveal"/);
+    assert.ok((html.match(/class="story[^"]* reveal-grp/g) ?? []).length >= 4);
     assert.match(readFileSync(path.join(out.prod, 'landing', 'js', 'main.js'), 'utf8'), /initReveal\(\)/);
-    assert.match(readFileSync(path.join(out.prod, 'landing', 'js', 'boot.js'), 'utf8'), /reveal-on/);
     const boot = readFileSync(path.join(out.prod, 'landing', 'js', 'boot.js'), 'utf8');
+    assert.match(boot, /reveal-on/);
     assert.match(boot, /classList\.add\('js'\)/);
     assert.match(boot, /location\.replace\('\/app'\)/);
   });
-  it('hides content only under .reveal-on and has a reduced-motion rule', () => {
+  it('hides content only under .reveal-on and respects reduced motion', () => {
     const c = css();
     assert.match(c, /\.reveal-on \.reveal[^{]*\{opacity:0/);
     assert.doesNotMatch(c.replace(/\.reveal-on[^{]*\{[^}]*\}/g, ''), /\.reveal[^{]*\{[^}]*opacity:0/);
     assert.match(c, /@media\(prefers-reduced-motion:reduce\)\{\s*\.reveal-on \.reveal[^}]*opacity:1!important[^}]*transition:none!important/);
+    assert.match(c, /@media\(prefers-reduced-motion:reduce\)\{\.crew/);
   });
-  it('puts the brew box after the buttons in the hero', () => {
-    const html = page('prod');
-    const cta = html.slice(html.indexOf('<div class="cta">'), html.indexOf('<div class="wrap wide">'));
-    assert.ok(cta.indexOf('class="cta-btns"') < cta.indexOf('class="brew'));
-    assert.ok(cta.indexOf('Open web app') < cta.indexOf('class="brew'));
-    assert.match(css(), /\.cta\{display:flex;flex-direction:column;align-items:center/);
+});
+
+describe('preview target', () => {
+  let dir;
+  before(async () => {
+    dir = mkdtempSync(path.join(tmpdir(), 'landing-preview-'));
+    // The demo bundle needs the web app's vite; its own build is checked by the deploy, not here.
+    await build({ target: 'preview', out: dir, demo: false });
+  });
+  after(() => rmSync(dir, { recursive: true, force: true }));
+  it('is a noindex site root whose CSP frames only its own demo', () => {
+    const html = readFileSync(path.join(dir, 'index.html'), 'utf8');
+    assert.match(html, /<meta name="robots" content="noindex, nofollow">/);
+    assert.match(html, /href="https:\/\/zptah\.app\/login"/);
+    assert.match(html, /og:url" content="https:\/\/zptah-preview\.hypercoding\.dev\/"/);
+    const headers = readFileSync(path.join(dir, '_headers'), 'utf8');
+    assert.match(headers, /frame-src 'self' blob:/);
+    assert.match(headers, /frame-ancestors 'self'/);
+    assert.match(headers, /require-trusted-types-for 'script'/);
+    assert.match(headers, /X-Robots-Tag: noindex, nofollow/);
+    assert.match(headers, /Cache-Control: no-cache, no-transform/);
+    assert.equal(readFileSync(path.join(dir, 'robots.txt'), 'utf8'), 'User-agent: *\nDisallow: /\n');
   });
 });
 

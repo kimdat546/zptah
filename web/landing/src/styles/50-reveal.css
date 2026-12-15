@@ -1,0 +1,12 @@
+/* scroll reveal: transform and opacity only, so nothing shifts layout. Hidden only while boot.js has set .reveal-on, and
+   boot.js drops that class again if the reveal script never reports ready. */
+.reveal-on .reveal,.reveal-on .reveal-grp .st-t>*,.reveal-on .reveal-grp .st-v{opacity:0;transform:translateY(22px);transition:opacity .7s cubic-bezier(.22,1,.36,1),transform .7s cubic-bezier(.22,1,.36,1);transition-delay:calc(var(--d,0)*90ms)}
+.reveal-on .reveal-grp .st-t>*:nth-child(2){--d:1}.reveal-on .reveal-grp .st-t>*:nth-child(3){--d:2}.reveal-on .reveal-grp .st-t>*:nth-child(n+4){--d:3}
+.reveal-on .reveal-grp .st-v{--d:2;transform:translateY(30px)}
+.reveal-on .lead.reveal{--d:1}
+.reveal-on .reveal.in,.reveal-on .reveal-grp.in .st-t>*,.reveal-on .reveal-grp.in .st-v{opacity:1;transform:none}
+@media(prefers-reduced-motion:reduce){
+ .reveal-on .reveal,.reveal-on .reveal-grp .st-t>*,.reveal-on .reveal-grp .st-v{opacity:1!important;transform:none!important;transition:none!important}
+}
+
+@media print{.reveal-on .reveal,.reveal-on .reveal-grp .st-t>*,.reveal-on .reveal-grp .st-v{opacity:1!important;transform:none!important}}
