@@ -16,7 +16,7 @@ button{font:inherit;color:inherit}
 .dim{color:var(--dim)}
 
 /* header */
-.nav-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:22px;padding:12px max(24px,calc((100vw - 1200px)/2 + 24px));background:rgba(8,8,12,.72);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
+.nav-top{position:sticky;top:0;z-index:50;display:flex;align-items:center;gap:22px;padding:12px max(24px,calc((100vw - 1200px)/2 + 24px));background:rgba(8,8,12,.92);backdrop-filter:saturate(1.4) blur(14px);-webkit-backdrop-filter:saturate(1.4) blur(14px);border-bottom:1px solid var(--line)}
 .logo{display:flex;align-items:center;gap:9px;text-decoration:none;font-size:18px;letter-spacing:-.01em}.logo img{border-radius:7px}
 .nav-top nav{display:flex;gap:22px;font-size:14.5px}.nav-top nav a{text-decoration:none;color:var(--mut)}.nav-top nav a:hover{color:var(--fg)}
 .gh{margin-left:auto;font-size:14px;text-decoration:none;color:var(--mut);padding:6px 12px;border:1px solid var(--line2);border-radius:999px}.gh:hover{color:var(--fg)}
