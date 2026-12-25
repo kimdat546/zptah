@@ -453,6 +453,19 @@ final class FinalReviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["Available"].firstMatch.waitForNonExistence(timeout: 10))
     }
 
+    func testHomeMakesAMonoAndSessionsStartsASession() {
+        launch()
+        let mono = app.buttons["New Mono"].firstMatch
+        XCTAssertTrue(mono.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["New session"].firstMatch.exists)
+        mono.tap()
+        XCTAssertTrue(app.staticTexts["New Mono"].waitForExistence(timeout: 5))
+        app.buttons["Back"].firstMatch.tap()
+        app.buttons["Sessions"].firstMatch.tap()
+        app.buttons["New session"].firstMatch.tap()
+        XCTAssertTrue(app.staticTexts["New session"].waitForExistence(timeout: 5))
+    }
+
     func testAStartWithALostAnswerIsStillThereAfterLeavingThePage() {
         launch("-screen", "s60", "-startLost", "YES")
         let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch
@@ -467,6 +480,7 @@ final class FinalReviewUITests: XCTestCase {
         shot("final-start-lost")
         app.buttons["Back"].firstMatch.tap()
         XCTAssertTrue(banner.waitForNonExistence(timeout: 5))
+        app.buttons["Sessions"].firstMatch.tap()
         app.buttons["New session"].firstMatch.tap()
         XCTAssertTrue(banner.waitForExistence(timeout: 5))
         let again = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch

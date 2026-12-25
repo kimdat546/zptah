@@ -1,11 +1,11 @@
 import SwiftUI
 
-/// The floating header of the tab screens: which computer, search, new session.
+/// The floating header of the tab screens: which computer, search, one thing to start.
 struct WorkspaceHeader: View {
     let computer: Computer
     let onSwitch: () -> Void
     let onSearch: () -> Void
-    let onCompose: () -> Void
+    let create: (icon: IconName, label: String, disabled: Bool, run: () -> Void)
 
     var body: some View {
         HStack(spacing: 0) {
@@ -31,7 +31,9 @@ struct WorkspaceHeader: View {
             Spacer(minLength: 0)
             HStack(spacing: 8) {
                 GlassIconButton(icon: .search, label: "Search", action: onSearch)
-                GlassIconButton(icon: .compose, label: "New session", action: onCompose)
+                GlassIconButton(icon: create.icon, label: create.label, action: create.run)
+                    .disabled(create.disabled)
+                    .opacity(create.disabled ? 0.4 : 1)
             }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxLarge)
