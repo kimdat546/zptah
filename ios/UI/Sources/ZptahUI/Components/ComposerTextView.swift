@@ -105,6 +105,19 @@ struct ComposerTextView: UIViewRepresentable {
 final class PasteTextView: UITextView {
     var onPastePictures: (([NSItemProvider]) -> Void)?
 
+    /// Once the words scroll, they keep the box's margin at the top and bottom and are not drawn to its edge.
+    override func layoutSubviews() {
+        super.layoutSubviews()
+        guard isScrollEnabled else { return layer.mask = nil }
+        let mask = layer.mask ?? CALayer()
+        CATransaction.begin()
+        CATransaction.setDisableActions(true)
+        mask.backgroundColor = UIColor.black.cgColor
+        mask.frame = bounds.inset(by: UIEdgeInsets(top: textContainerInset.top, left: 0, bottom: textContainerInset.bottom, right: 0))
+        layer.mask = mask
+        CATransaction.commit()
+    }
+
     override func canPerformAction(_ action: Selector, withSender sender: Any?) -> Bool {
         if action == #selector(paste(_:)), onPastePictures != nil, UIPasteboard.general.hasImages { return true }
         return super.canPerformAction(action, withSender: sender)
