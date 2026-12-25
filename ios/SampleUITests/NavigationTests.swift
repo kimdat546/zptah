@@ -142,6 +142,25 @@ final class NavigationTests: XCTestCase {
         shot("step-pasted")
     }
 
+    /// The keyboard offers a copied picture above its keys.
+    func testTheKeyboardsPasteSuggestionAttachesThePicture() {
+        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.blue.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        launch("-screen", "chat")
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        // The suggestion is the system keyboard's, which the test cannot look into: it is tapped where it is drawn.
+        Thread.sleep(forTimeInterval: 2)
+        shot("step-offer")
+        app.coordinate(withNormalizedOffset: CGVector(dx: 0.3, dy: 0.639)).tap()
+        shot("step-suggestion")
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'")).firstMatch.waitForExistence(timeout: 5))
+    }
+
     func testTheBoxFollowsTheTextSize() {
         let field = large("chat").textViews.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
