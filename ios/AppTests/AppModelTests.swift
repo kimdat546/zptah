@@ -145,6 +145,44 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(link.watches[1]["from"] as? String, "t1")
     }
 
+    /// Frames are read away from the main thread: they still count in the order they came, and those of a watch that
+    /// ended count no more.
+    func testFramesOfAChatKeepTheirOrder() async {
+        let link = await connect("A")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let chat = ChatStore(ChatRef(.session, id: "s1", title: "One"))
+        backend.open(chat)
+        await until("a watch") { link.rids.count == 1 }
+        let frame = { (text: String, busy: Bool) in
+            JSON.text(["order": ["t1", "t2"], "busy": busy, "turns": ["t1", "t2"].map { ["id": $0, "items": [["type": "text", "id": "a", "text": $0 == "t2" ? text : "First"]]] as [String: Any] }] as [String: Any])
+        }
+        for n in 1...40 { link.listener.onWatchFrame(rid: link.rids[0], frameJson: frame("Answer \(n)", n < 40)) }
+        link.listener.onWatchClosed(rid: link.rids[0], error: "The computer closed it")
+        await until("the last frame, then the end") { chat.error == "The computer closed it" }
+        XCTAssertEqual(chat.items.map(\.content), [.text("First"), .text("Answer 40")])
+        XCTAssertFalse(chat.isWorking)
+        link.listener.onWatchFrame(rid: link.rids[0], frameJson: frame("Too late", true))
+        backend.close(chat)
+        for _ in 0..<20 { try? await Task.sleep(nanoseconds: 1_000_000) }
+        XCTAssertEqual(chat.items.last?.content, .text("Answer 40"))
+    }
+
+    /// A frame for something never received opens the watch again, and the chat goes on from the new one.
+    func testAFrameWithAGapStartsAFreshWatch() async {
+        let link = await connect("A")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let chat = ChatStore(ChatRef(.session, id: "s1", title: "One"))
+        backend.open(chat)
+        await until("a watch") { link.rids.count == 1 }
+        link.listener.onWatchFrame(rid: link.rids[0], frameJson: JSON.text(["order": ["t1", "missing"], "turns": [["id": "t1", "items": [] as [Any]] as [String: Any]]] as [String: Any]))
+        await until("a second watch") { link.rids.count == 2 }
+        link.listener.onWatchFrame(rid: link.rids[1], frameJson: JSON.text(["order": ["t9"], "turns": [["id": "t9", "items": [["type": "text", "id": "a", "text": "Fresh"]]] as [String: Any]]] as [String: Any]))
+        await until("the fresh turns") { chat.items.map(\.content) == [.text("Fresh")] }
+        XCTAssertTrue(link.stopped.contains(link.rids[0]))
+    }
+
     // MARK: Command ids (I10)
 
     func testARetryOfALostCommandCarriesItsId() async throws {

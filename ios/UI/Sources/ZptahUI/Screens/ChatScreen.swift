@@ -150,6 +150,7 @@ struct ChatScreen: View {
         .toolbar(.hidden, for: .navigationBar)
         .swipeToGoBack()
         .onAppear {
+            if chat.items.isEmpty { chat.slideIn() }
             chat.reactions = store.marks.reactions(in: chat.ref)
             store.connect(chat, on: .chat(chat.ref))
             takeDraft()

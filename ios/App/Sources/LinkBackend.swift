@@ -23,6 +23,12 @@ final class LinkBackend: Backend {
         /// A Mono's browser cards, read every few seconds while it is open.
         var cards: [BrowserApproval] = []
         var cardPoll: Task<Void, Never>?
+        /// The rows are being read; `again` when something changed since.
+        var reading = false
+        var again = false
+        /// Counts the reads of the rows, and the last one shown: one that is overtaken is dropped.
+        var asked = 0
+        var shown = 0
 
         init(_ link: ChatModel) { self.link = link }
     }
@@ -262,12 +268,41 @@ final class LinkBackend: Backend {
         }
     }
 
+    /// Shows what is known of the chat now, once its rows are read. Changes that come meanwhile are shown together.
     func show(_ chat: ChatStore) {
         guard let open = chats[chat.id] else { return }
+        if open.reading { open.again = true; return }
+        open.reading = true
+        Task {
+            repeat {
+                open.again = false
+                await showNow(chat)
+            } while open.again
+            open.reading = false
+        }
+    }
+
+    func speaker(of chat: ChatStore) -> MonoSummary? {
+        chat.ref.kind == .mono ? chat.ref.isChief ? store.chief : store.monos.first { $0.id == chat.ref.id } : nil
+    }
+
+    /// Returns when the chat shows it, or will as soon as its page has slid in.
+    func showNow(_ chat: ChatStore) async {
+        guard let open = chats[chat.id] else { return }
         let link = open.link
-        let mono = chat.ref.kind == .mono ? chat.ref.isChief ? store.chief : store.monos.first { $0.id == chat.ref.id } : nil
+        open.asked += 1
+        let number = open.asked
         let turns = link.earlier.turns + link.turns.map(\.json)
-        var items = Wire.chat(turns: turns, speaker: mono, ref: chat.ref, now: Date())
+        let rows = await link.reader.rows(turns, speaker: speaker(of: chat), ref: chat.ref)
+        guard number > open.shown else { return }
+        open.shown = number
+        chat.afterSlide { [weak self, weak chat] in if let chat { self?.show(chat, rows: rows, isEmpty: turns.isEmpty) } }
+    }
+
+    private func show(_ chat: ChatStore, rows: [ChatItem], isEmpty: Bool) {
+        guard let open = chats[chat.id] else { return }
+        let link = open.link
+        var items = rows
         let hasOlder = link.earlier.more ?? link.older
         if chat.hasOlder != hasOlder { chat.hasOlder = hasOlder }
         let project = store.sessions.first { $0.id == chat.ref.id }?.project
@@ -293,7 +328,7 @@ final class LinkBackend: Backend {
         for card in open.cards { items.append(ChatItem(id: "browser/\(card.id)", .browser(card))) }
         if let question = link.question { items.append(ChatItem(id: "question/\(question.requestId)", .question(Self.request(question)))) }
         if chat.items != items { chat.items = items }
-        let isNew = link.loaded && turns.isEmpty
+        let isNew = link.loaded && isEmpty
         if chat.isNew != isNew { chat.isNew = isNew }
         let limit = link.usageLimit.flatMap(Wire.usageLimit)
         if chat.usageLimit != limit { chat.usageLimit = limit }

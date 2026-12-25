@@ -6,77 +6,80 @@ public extension Wire {
     /// The turns of a watch, in order. `speaker` is the Mono whose chat it is; a session has none.
     static func chat(turns: [Object], speaker: MonoSummary?, ref: ChatRef? = nil, now: Date, calendar: Calendar = .current) -> [ChatItem] {
         let ref = ref ?? speaker?.chat ?? ChatRef(.session, id: "", title: "")
-        var result: [ChatItem] = []
-        for (position, turn) in turns.enumerated() {
-            guard let turnId = string(turn["id"]) else { continue }
-            if let at = date(turn["stampAt"]) { result.append(ChatItem(id: "\(turnId)/day", .day(day(at, now: now, calendar: calendar)))) }
-            let items = objects(turn["items"])
-            let header = items.first { string($0["type"]) == "header" }
-            let live = header?["live"] as? Bool == true
-            let steps = steps(of: items)
-            // Only the last error of the last turn can stop the reader; older ones stay a line.
-            let failed = position == turns.count - 1 ? items.lastIndex { string($0["type"]) == "notice" && $0["error"] as? Bool == true } : nil
+        return turns.enumerated().flatMap { rows(of: $1, isLast: $0 == turns.count - 1, speaker: speaker, ref: ref, now: now, calendar: calendar) }
+    }
 
-            for (index, item) in items.enumerated() {
-                let itemId = string(item["id"]) ?? ""
-                let id = "\(turnId)/\(itemId)#\(index)"
-                let text = string(item["text"]) ?? ""
-                switch string(item["type"]) {
-                case "user":
-                    if !text.isEmpty { result.append(ChatItem(id: id, .user(text))) }
-                    if let files = number(item["attachments"]), files > 0 { result.append(ChatItem(id: "\(id)/files", .notice(files == 1 ? "1 attachment" : "\(Int(files)) attachments", isError: false))) }
-                case "header":
-                    if let speaker {
-                        result.append(ChatItem(id: "\(id)/who", .speaker(name: speaker.name, look: speaker.look, time: date(item["startedAt"]).map { $0.formatted(date: .omitted, time: .shortened) } ?? "")))
-                    }
-                    if live {
-                        let started = date(item["startedAt"])
-                        let title = string(item["label"]) ?? started.map { "Working for \(Format.elapsed(milliseconds: now.timeIntervalSince($0) * 1000))" } ?? "Working…"
-                        result.append(ChatItem(id: id, steps.isEmpty ? .work(title, running: true) : .live(LiveWork(title: title, steps: steps))))
-                    } else if failed == nil, let label = workLabel(item, steps: steps) {
-                        result.append(ChatItem(id: id, .work(label, running: false, detail: activity(turn: turn, header: item, label: label, steps: steps, calendar: calendar))))
-                    }
-                case "work":
-                    // With a header, its phases are part of the header's list.
-                    if header == nil, item["live"] as? Bool == true, let phase = objects(item["phases"]).last.flatMap({ string($0["title"]) }) { result.append(ChatItem(id: id, .work(phase, running: true))) }
-                case "text":
-                    if !text.isEmpty { result.append(ChatItem(id: id, .text(text))) }
-                case "notice":
-                    if text.isEmpty { continue }
-                    if index == failed {
-                        if let elapsed = header.flatMap({ number($0["durationMs"]) }) ?? number(turn["durationMs"]) {
-                            result.append(ChatItem(id: "\(id)/stopped", .stopped("Stopped after \(Format.elapsed(milliseconds: elapsed))")))
-                        }
-                        result.append(ChatItem(id: id, .failure(failure(text))))
-                    } else {
-                        result.append(ChatItem(id: id, .notice(text, isError: item["error"] as? Bool == true)))
-                    }
-                case "document":
-                    guard let documentId = string(item["documentId"]) else { continue }
-                    let title = string(item["title"]) ?? "Document"
-                    let byline = speaker.map { "Document by \($0.name)" }
-                    result.append(ChatItem(id: id, .document(DocumentCard(ref: DocumentRef(chat: ref, documentId: documentId, title: title, byline: byline), note: "Document"))))
-                case "visual":
-                    let title = string(item["title"]) ?? "Visual"
-                    if let tree = visual(item["tree"]) {
-                        result.append(ChatItem(id: id, .visual(VisualCard(turnId: turnId, itemId: itemId, documentId: string(item["documentId"]), tree: tree))))
-                    } else {
-                        result.append(ChatItem(id: id, .notice("\(title). Open it on the computer.", isError: false)))
-                    }
-                case "choices":
-                    let options = item["options"] as? [String] ?? []
-                    if !options.isEmpty { result.append(ChatItem(id: id, .choices(options, chosen: string(item["chosen"])))) }
-                case "sessions":
-                    let sessions = objects(item["sessions"]).compactMap { json -> SessionCardNote? in
-                        guard let sessionId = string(json["id"]), let title = string(json["title"]) else { return nil }
-                        let state = ["working": "Working", "input": "Needs input", "draft": "Draft", "failed": "Failed", "stopped": "Stopped"][string(json["state"]) ?? ""] ?? "Done"
-                        return SessionCardNote(chat: ChatRef(.session, id: sessionId, title: title), note: "Session started by \(speaker?.name ?? "a Mono") · \(state)")
-                    }
-                    if !sessions.isEmpty { result.append(ChatItem(id: id, .sessions(sessions))) }
-                default:
-                    // A type a newer computer added: its words if it has some.
-                    if !text.isEmpty { result.append(ChatItem(id: id, .notice(text, isError: false))) }
+    /// The rows of one turn. `isLast`: an error at its end is what stopped the conversation.
+    static func rows(of turn: Object, isLast: Bool, speaker: MonoSummary?, ref: ChatRef, now: Date, calendar: Calendar = .current) -> [ChatItem] {
+        guard let turnId = string(turn["id"]) else { return [] }
+        var result: [ChatItem] = []
+        if let at = date(turn["stampAt"]) { result.append(ChatItem(id: "\(turnId)/day", .day(day(at, now: now, calendar: calendar)))) }
+        let items = objects(turn["items"])
+        let header = items.first { string($0["type"]) == "header" }
+        let live = header?["live"] as? Bool == true
+        let steps = steps(of: items)
+        // Only the last error of the last turn can stop the reader; older ones stay a line.
+        let failed = isLast ? items.lastIndex { string($0["type"]) == "notice" && $0["error"] as? Bool == true } : nil
+
+        for (index, item) in items.enumerated() {
+            let itemId = string(item["id"]) ?? ""
+            let id = "\(turnId)/\(itemId)#\(index)"
+            let text = string(item["text"]) ?? ""
+            switch string(item["type"]) {
+            case "user":
+                if !text.isEmpty { result.append(ChatItem(id: id, .user(text))) }
+                if let files = number(item["attachments"]), files > 0 { result.append(ChatItem(id: "\(id)/files", .notice(files == 1 ? "1 attachment" : "\(Int(files)) attachments", isError: false))) }
+            case "header":
+                if let speaker {
+                    result.append(ChatItem(id: "\(id)/who", .speaker(name: speaker.name, look: speaker.look, time: date(item["startedAt"]).map { $0.formatted(date: .omitted, time: .shortened) } ?? "")))
                 }
+                if live {
+                    let started = date(item["startedAt"])
+                    let title = string(item["label"]) ?? started.map { "Working for \(Format.elapsed(milliseconds: now.timeIntervalSince($0) * 1000))" } ?? "Working…"
+                    result.append(ChatItem(id: id, steps.isEmpty ? .work(title, running: true) : .live(LiveWork(title: title, steps: steps))))
+                } else if failed == nil, let label = workLabel(item, steps: steps) {
+                    result.append(ChatItem(id: id, .work(label, running: false, detail: activity(turn: turn, header: item, label: label, steps: steps, calendar: calendar))))
+                }
+            case "work":
+                // With a header, its phases are part of the header's list.
+                if header == nil, item["live"] as? Bool == true, let phase = objects(item["phases"]).last.flatMap({ string($0["title"]) }) { result.append(ChatItem(id: id, .work(phase, running: true))) }
+            case "text":
+                if !text.isEmpty { result.append(ChatItem(id: id, .text(text))) }
+            case "notice":
+                if text.isEmpty { continue }
+                if index == failed {
+                    if let elapsed = header.flatMap({ number($0["durationMs"]) }) ?? number(turn["durationMs"]) {
+                        result.append(ChatItem(id: "\(id)/stopped", .stopped("Stopped after \(Format.elapsed(milliseconds: elapsed))")))
+                    }
+                    result.append(ChatItem(id: id, .failure(failure(text))))
+                } else {
+                    result.append(ChatItem(id: id, .notice(text, isError: item["error"] as? Bool == true)))
+                }
+            case "document":
+                guard let documentId = string(item["documentId"]) else { continue }
+                let title = string(item["title"]) ?? "Document"
+                let byline = speaker.map { "Document by \($0.name)" }
+                result.append(ChatItem(id: id, .document(DocumentCard(ref: DocumentRef(chat: ref, documentId: documentId, title: title, byline: byline), note: "Document"))))
+            case "visual":
+                let title = string(item["title"]) ?? "Visual"
+                if let tree = visual(item["tree"]) {
+                    result.append(ChatItem(id: id, .visual(VisualCard(turnId: turnId, itemId: itemId, documentId: string(item["documentId"]), tree: tree))))
+                } else {
+                    result.append(ChatItem(id: id, .notice("\(title). Open it on the computer.", isError: false)))
+                }
+            case "choices":
+                let options = item["options"] as? [String] ?? []
+                if !options.isEmpty { result.append(ChatItem(id: id, .choices(options, chosen: string(item["chosen"])))) }
+            case "sessions":
+                let sessions = objects(item["sessions"]).compactMap { json -> SessionCardNote? in
+                    guard let sessionId = string(json["id"]), let title = string(json["title"]) else { return nil }
+                    let state = ["working": "Working", "input": "Needs input", "draft": "Draft", "failed": "Failed", "stopped": "Stopped"][string(json["state"]) ?? ""] ?? "Done"
+                    return SessionCardNote(chat: ChatRef(.session, id: sessionId, title: title), note: "Session started by \(speaker?.name ?? "a Mono") · \(state)")
+                }
+                if !sessions.isEmpty { result.append(ChatItem(id: id, .sessions(sessions))) }
+            default:
+                // A type a newer computer added: its words if it has some.
+                if !text.isEmpty { result.append(ChatItem(id: id, .notice(text, isError: false))) }
             }
         }
         return result

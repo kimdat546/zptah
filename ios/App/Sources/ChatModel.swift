@@ -1,16 +1,10 @@
 import Combine
 import Foundation
 import ZptahUI
-
-struct TurnItem: Identifiable {
-    let id: String
-    let type: String
-    let text: String?
-}
+import ZptahWire
 
 struct Turn: Identifiable {
     let id: String
-    let items: [TurnItem]
     /// The turn as the desktop sent it, for `Wire.chat`.
     let json: [String: Any]
 
@@ -18,9 +12,57 @@ struct Turn: Identifiable {
         guard let id = json["id"] as? String else { return nil }
         self.id = id
         self.json = json
-        let raw = json["items"] as? [[String: Any]] ?? []
-        items = raw.enumerated().map { index, item in
-            TurnItem(id: item["id"] as? String ?? "\(id)-\(index)", type: item["type"] as? String ?? "", text: transcriptItemText(itemJson: JSON.text(item)))
+    }
+}
+
+/// Reads what a chat receives away from the main thread, in the order it came: a long conversation is hundreds of
+/// kilobytes of JSON, and every frame of a live answer brings all its turns again.
+final class ChatReader: @unchecked Sendable {
+    /// What one frame said.
+    struct Frame { let update: TranscriptUpdate; let turns: [Turn] }
+
+    // Used on the queue only.
+    private let transcript = Transcript()
+    private let rows = ChatRows()
+    private let queue = DispatchQueue(label: "app.zptah.chat-reader", qos: .userInitiated)
+    /// Messages read before the rows are shown: more than fit on a screen. The rest follows.
+    private static let first = 12
+
+    /// The next frame is the first of a new watch.
+    func reset() { queue.async { [transcript] in transcript.reset() } }
+
+    /// `done` gets `nil` for a frame that names something never received. Calls of `done` keep the order of the frames.
+    func read(_ frame: String, done: @escaping @MainActor (Frame?) -> Void) {
+        queue.async { [transcript] in
+            let read = transcript.apply(frameJson: frame).map { Frame(update: $0, turns: JSON.array($0.turnsJson).compactMap(Turn.init)) }
+            DispatchQueue.main.async { MainActor.assumeIsolated { done(read) } }
+        }
+    }
+
+    /// Runs `done` after the frames that came before.
+    func afterFrames(_ done: @escaping @MainActor () -> Void) {
+        queue.async { DispatchQueue.main.async { MainActor.assumeIsolated { done() } } }
+    }
+
+    /// The rows of the turns, with the last messages ready to draw.
+    func rows(_ turns: [[String: Any]], speaker: MonoSummary?, ref: ChatRef) async -> [ChatItem] {
+        await withCheckedContinuation { go in
+            queue.async { [rows] in
+                let items = rows.rows(turns, speaker: speaker, ref: ref, now: Date())
+                MarkdownContent.prepare(items.suffix(Self.first * 2))
+                go.resume(returning: items)
+                DispatchQueue.global(qos: .utility).async { MarkdownContent.prepare(items) }
+            }
+        }
+    }
+
+    /// Reads a page of earlier turns before it is put in, so that putting it in is quick.
+    func prepare(_ turns: [[String: Any]], speaker: MonoSummary?, ref: ChatRef) async {
+        await withCheckedContinuation { go in
+            queue.async {
+                MarkdownContent.prepare(Wire.chat(turns: turns, speaker: speaker, ref: ref, now: Date()))
+                go.resume()
+            }
         }
     }
 }
@@ -74,7 +116,7 @@ struct QuestionPrompt {
 final class ChatModel: ObservableObject {
     let target: ChatTarget
     private weak var app: AppModel?
-    private let transcript = Transcript()
+    let reader = ChatReader()
     private var rid: UInt32?
     private var reopener: WatchReopener?
     private var linkUpdates: AnyCancellable?
@@ -120,7 +162,7 @@ final class ChatModel: ObservableObject {
         opening = true
         Task {
             do {
-                transcript.reset()
+                reader.reset()
                 try await app.watch(conversationId: target.conversationId, tail: 40, from: earlier.first ?? turns.first?.id, opened: { [weak self] new in
                     guard let self else { return false }
                     self.opening = false
@@ -130,7 +172,13 @@ final class ChatModel: ObservableObject {
                     return true
                 }, handler: { [weak self] frame, closed in
                     guard let self else { return }
-                    if let frame { self.apply(frame) } else { self.closed(closed) }
+                    // Read elsewhere; by the time it is back this watch may have been stopped or replaced.
+                    let rid = self.rid
+                    if let frame {
+                        self.reader.read(frame) { [weak self] in if let self, self.rid == rid { self.apply($0) } }
+                    } else {
+                        self.reader.afterFrames { [weak self] in if let self, self.rid == rid { self.closed(closed) } }
+                    }
                 })
             } catch LinkError.Desktop(_, let code, _) where code == "not_found" || code == "not_selected" {
                 opening = false
@@ -152,16 +200,17 @@ final class ChatModel: ObservableObject {
         rid = nil
     }
 
-    private func apply(_ frame: String) {
+    private func apply(_ frame: ChatReader.Frame?) {
         loaded = true
-        guard let update = transcript.apply(frameJson: frame) else {
+        guard let frame else {
             // A frame named a turn this client never got: watch again from a fresh snapshot.
             if let rid { app?.stopWatch(rid) }
             rid = nil
             start()
             return
         }
-        turns = JSON.array(update.turnsJson).compactMap(Turn.init)
+        let update = frame.update
+        turns = frame.turns
         earlier.watch(turns.map(\.id))
         if let busy = update.busy { self.busy = busy }
         if let older = update.older { self.older = older }

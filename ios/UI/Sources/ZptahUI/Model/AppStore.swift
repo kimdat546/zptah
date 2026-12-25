@@ -537,6 +537,30 @@ public final class ChatStore: Identifiable {
     /// Opens the keyboard when the chat appears.
     public var wantsKeyboard = false
 
+    /// How long a page slides in for, as far as the eye can tell.
+    nonisolated static let slide = Duration.milliseconds(350)
+    @ObservationIgnored private var slides = false
+    @ObservationIgnored private var held: (() -> Void)?
+
+    /// The page of this chat starts to slide in.
+    func slideIn(for time: Duration = ChatStore.slide) {
+        guard !slides else { return }
+        slides = true
+        Task {
+            try? await Task.sleep(for: time)
+            slides = false
+            let show = held
+            held = nil
+            show?()
+        }
+    }
+
+    /// Runs `show` now, or once the page has slid in: drawing the first messages takes long enough to stop it halfway.
+    /// Of several, only the last one runs.
+    public func afterSlide(_ show: @escaping () -> Void) {
+        if slides { held = show } else { show() }
+    }
+
     public init(_ ref: ChatRef, writing: Writing? = nil) {
         self.ref = ref
         self.writing = writing ?? Writing()

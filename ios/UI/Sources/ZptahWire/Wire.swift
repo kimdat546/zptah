@@ -94,7 +94,12 @@ public enum Wire {
     }
 
     static func objects(_ value: Any?) -> [Object] { value as? [Object] ?? [] }
-    static func string(_ value: Any?) -> String? { value as? String }
+    /// Copied out of the JSON: a text that still belongs to it is compared and read one character at a time.
+    static func string(_ value: Any?) -> String? {
+        guard var text = value as? String else { return nil }
+        text.makeContiguousUTF8()
+        return text
+    }
     static func number(_ value: Any?) -> Double? { (value as? NSNumber)?.doubleValue }
     /// Times are milliseconds since 1970.
     static func date(_ value: Any?) -> Date? { number(value).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil } }

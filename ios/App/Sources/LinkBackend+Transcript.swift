@@ -12,9 +12,10 @@ extension LinkBackend: TranscriptBackend {
         do {
             let reply = try await model.request("conversation.older", ["conversationId": link.target.conversationId, "before": first, "limit": 20])
             let turns = reply["turns"] as? [[String: Any]] ?? []
+            await link.reader.prepare(turns, speaker: speaker(of: chat), ref: chat.ref)
             await ready()
             link.earlier.add(turns, before: first, more: reply["older"] as? Bool == true)
-            show(chat)
+            await showNow(chat)
         } catch {
             chat.error = error.localizedDescription
             chat.hasOlder = false

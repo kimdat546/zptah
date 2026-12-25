@@ -13,10 +13,11 @@ struct MarkdownView: View {
     @State private var link: MarkdownLink?
 
     var body: some View {
-        let blocks = MarkdownBlock.parse(text)
+        let content = MarkdownContent.of(text)
+        let blocks = content.blocks
         VStack(alignment: .leading, spacing: 0) {
             ForEach(Array(blocks.enumerated()), id: \.offset) { index, block in
-                view(block).padding(.top, index == 0 ? 0 : Self.space(before: block, after: blocks[index - 1]))
+                view(block, content).padding(.top, index == 0 ? 0 : Self.space(before: block, after: blocks[index - 1]))
             }
         }
         .frame(maxWidth: .infinity, alignment: .leading)
@@ -29,13 +30,13 @@ struct MarkdownView: View {
         }
     }
 
-    @ViewBuilder private func view(_ block: MarkdownBlock) -> some View {
+    @ViewBuilder private func view(_ block: MarkdownBlock, _ content: MarkdownContent) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(Self.inline(text)).type(level <= 2 ? .title : .headline)
+            Text(content.inline(text)).type(level <= 2 ? .title : .headline)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(Self.inline(text)).type(.body, color).textSelection(.enabled)
+            Text(content.inline(text)).type(.body, color).textSelection(.enabled)
         case .item(let marker, let depth, let text):
             HStack(alignment: marker == "•" ? .top : .firstTextBaseline, spacing: 11) {
                 if marker == "•" {
@@ -44,7 +45,7 @@ struct MarkdownView: View {
                 } else {
                     Text(marker).type(.body, Tone.muted)
                 }
-                Text(Self.inline(text)).type(.body, color).textSelection(.enabled)
+                Text(content.inline(text)).type(.body, color).textSelection(.enabled)
             }
             .padding(.leading, 4 + CGFloat(depth) * 16)
         case .code(let language, let code):
@@ -56,7 +57,7 @@ struct MarkdownView: View {
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Tone.rail).frame(width: 3)
-                Text(Self.inline(text)).type(.body, Tone.muted)
+                Text(content.inline(text)).type(.body, Tone.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let rows):
@@ -65,7 +66,7 @@ struct MarkdownView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                Text(Self.inline(cell)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
+                                Text(content.inline(cell)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
                             }
                         }
                         if index == 0 { Rectangle().fill(Tone.border).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
@@ -86,21 +87,6 @@ struct MarkdownView: View {
         case (.item, .code), (.paragraph, .code): 16
         default: 10
         }
-    }
-
-    /// Bold, italics, code and links; a bare web address becomes a link too.
-    static func inline(_ text: String) -> AttributedString {
-        var result = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
-        let plain = String(result.characters)
-        if plain.contains("://"), let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue) {
-            for match in detector.matches(in: plain, range: NSRange(plain.startIndex..., in: plain)) {
-                guard let url = match.url, let found = Range(match.range, in: plain) else { continue }
-                let lower = result.index(result.startIndex, offsetByCharacters: plain.distance(from: plain.startIndex, to: found.lowerBound))
-                let upper = result.index(lower, offsetByCharacters: plain.distance(from: found.lowerBound, to: found.upperBound))
-                if result[lower..<upper].link == nil { result[lower..<upper].link = url }
-            }
-        }
-        return result
     }
 }
 

@@ -55,6 +55,7 @@ extension SampleBackend {
         let window = long.shaped(SampleLongChat.turns(total - SampleLongChat.window + 1...total))
         Task {
             try? await Task.sleep(for: long.items)
+            await withCheckedContinuation { go in chat.afterSlide { go.resume() } }
             chat.hasOlder = true
             if long.kind == "twice" || long.kind == "ids" {
                 chat.items = long.kind == "twice" ? Array(window.suffix(14)) : window.map { ChatItem(id: "first/" + $0.id, $0.content) }
