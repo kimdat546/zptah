@@ -5,8 +5,15 @@ import ZptahWire
 /// The Mono pages over the real link.
 extension LinkBackend: MonosBackend {
     /// Passkeys need the Associated Domains entitlement of the paid Apple account, so nothing that needs a ticket is
-    /// offered: no reset, no Full access, no raising of the browser.
+    /// offered: no reset, no raising of the browser. Full access goes over the server's page.
     var canUsePasskey: Bool { false }
+    var fullAccessElsewhere: String? {
+        let computer = store.computer.name
+        if model.handoff != true { return "This needs your passkey, which this app cannot use here. Turn it on at \(computer)." }
+        if !model.canControl { return "This phone is read only. Turn it on at \(computer), or give this phone Control there under Settings, Devices, Web app." }
+        let known = (model.desktopState["capabilities"] as? [String])?.contains("monoFullAccess") == true
+        return known ? nil : "\(computer) does not take this from a phone. Turn it on there."
+    }
     var offersReset: Bool {
         (model.desktopState["capabilities"] as? [String])?.contains("monoReset") == true
     }
@@ -123,7 +130,11 @@ extension LinkBackend: MonosBackend {
     }
 
     func turnOnFullAccess(mono: String) async throws {
-        throw BackendError("Full access needs your passkey. Turn it on at the computer.")
+        if let fullAccessElsewhere { throw BackendError(fullAccessElsewhere) }
+        let name = store.monos.first { $0.id == mono }?.name ?? "Mono"
+        let ticket = try await model.ticket(.monoFullAccess, mono: (mono, name))
+        _ = try await ask("session.configure", ["conversationId": "mono:\(mono)", "runtimeMode": "full-access", "confirmFullAccess": true, "ticket": ticket])
+        await refresh()
     }
 
     /// A refusal keeps its code, and reads as the computer's own sentence.

@@ -114,6 +114,11 @@ final class AppModel: ObservableObject {
     @Published var signedOut = false
     /// The server asks for a new set of recovery codes before anything else (S121).
     @Published var needsCodes = false
+    /// New codes are made in the web app: put off until the app starts again.
+    var codesLater = false
+    /// Whether the server confirms passkey steps on a page of its own. `nil` until it answered.
+    @Published var handoff: Bool?
+    let webHandoff = WebHandoff()
     @Published var error: String?
     @Published var desktops: [Desktop] = []
     @Published var currentDesktop: Desktop?
@@ -256,6 +261,7 @@ final class AppModel: ObservableObject {
         unknownLink = false
         visibleChat = nil
         needsCodes = false
+        codesLater = false
         invitesLeft = nil
         error = nil
         prefs.lastDesktopId = nil
@@ -302,7 +308,13 @@ final class AppModel: ObservableObject {
         busy = true; error = nil; signInProblem = nil; signInNotice = nil
         defer { busy = false }
         do {
-            try await PasskeySignIn().signIn(api: api)
+            let server = api
+            await checkHandoff()
+            if handoff == true {
+                try await server.exchangeSignIn(try await webHandoff.confirm(on: server.baseURL, start: server.startSignIn))
+            } else {
+                try await PasskeySignIn().signIn(api: server)
+            }
             signedIn = true
             signedOut = false
             try await ensureDevice()
@@ -330,7 +342,7 @@ final class AppModel: ObservableObject {
     /// Whether new recovery codes are due.
     private func checkRecoveryCodes(_ me: [String: Any]) {
         let due = me["recoveryAckAt"] is NSNull || (me["recoveryCodesLeft"] as? Int).map { $0 <= 2 } == true
-        if me["recoveryOnly"] as? Bool != true, needsCodes != due { needsCodes = due }
+        if me["recoveryOnly"] as? Bool != true, needsCodes != (due && !codesLater) { needsCodes = due && !codesLater }
     }
 
     /// The server no longer takes this session.
@@ -364,6 +376,9 @@ final class AppModel: ObservableObject {
         let old = api
         await signOut(from: old)
         prefs.baseURL = url
+        handoff = nil
+        signInProblem = nil
+        await checkHandoff()
     }
 
     /// Makes this phone a new device: another key, no server id, no pinned computers, signed out. Every computer has to
@@ -409,6 +424,7 @@ final class AppModel: ObservableObject {
         do {
             let server = api
             var turn = accountTurn
+            await checkHandoff()
             // A failed question about the account keeps the user in the app.
             async let asked = try? server.me()
             let listed = try await server.desktops()

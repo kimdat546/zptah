@@ -135,7 +135,7 @@ public struct WaitingScreen: View {
                     .background(Tone.accentFill, in: Circle())
                     .accessibilityHidden(true)
                 Text("Confirm this device").type(.title).padding(.top, 30).accessibilityAddTraits(.isHeader)
-                Text("On \(computer), choose Confirm on the device\nwhose fingerprint matches this one.").type(.body, Tone.muted).padding(.top, 4)
+                Text("On \(computer), open Settings, Devices, Web app and choose Confirm on the device whose fingerprint matches this one.").type(.body, Tone.muted).padding(.top, 4)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
@@ -143,7 +143,7 @@ public struct WaitingScreen: View {
             FingerprintWell(label: "This device", hex: fingerprint).padding(.top, 22)
             ConnectSteps(steps: [
                 .init(state: .done, title: "Signed in"),
-                .init(state: .running, title: "Waiting for \(computer)", note: "New devices start as read only"),
+                .init(state: .running, title: "Waiting for \(computer)", note: "Pick its projects, Monos and Control there"),
                 .init(state: .pending, title: "Load your workspace"),
             ])
             .padding(.top, 16)

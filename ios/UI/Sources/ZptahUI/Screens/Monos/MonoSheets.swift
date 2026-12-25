@@ -122,13 +122,13 @@ private struct ResetMonoSheet: View {
     }
 }
 
-/// S51. Full access takes a passkey: without one the sheet says where to do it.
+/// S51. Full access takes a passkey: when it cannot be asked for from here the sheet says where to do it.
 private struct FullAccessSheet: View {
     let store: AppStore
     let mono: MonoSummary
 
     var body: some View {
-        let passkey = store.monosBackend?.canUsePasskey == true
+        let elsewhere = store.monosBackend.map(\.fullAccessElsewhere) ?? "Turn it on at \(store.computer.name)."
         ConfirmSheet(
             icon: .warning, color: Tone.warning, fill: Tone.warningFill, title: "Turn on Full access?",
             message: "\(mono.name) and the sessions it runs will act without asking first: any command, any file change, and the network.",
@@ -136,12 +136,12 @@ private struct FullAccessSheet: View {
         ) {
             Text("Something harmful in a page it reads could make it do damage. Turn this on only for a Mono you trust. Payments still ask.")
                 .type(.labelRegular, Tone.muted).frame(maxWidth: .infinity, alignment: .leading).padding(.top, 10)
-            if !passkey {
-                Text("This needs your passkey, which this app cannot use yet. Turn it on at \(store.computer.name).").type(.meta, Tone.warning)
+            if let elsewhere {
+                Text(elsewhere).type(.meta, Tone.warning)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
             }
         } buttons: {
-            if passkey {
+            if elsewhere == nil {
                 Button {
                     let id = mono.id
                     store.monoChange("Full access is on") { backend in try await backend.turnOnFullAccess(mono: id) }
@@ -150,7 +150,7 @@ private struct FullAccessSheet: View {
                     .buttonStyle(PillButtonStyle(variant: .warning, height: 50))
                     .disabled(!store.canAnswerNow)
             }
-            Button(passkey ? "Cancel" : "Close") { store.monoSheet = nil }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
+            Button(elsewhere == nil ? "Cancel" : "Close") { store.monoSheet = nil }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
         }
     }
 }

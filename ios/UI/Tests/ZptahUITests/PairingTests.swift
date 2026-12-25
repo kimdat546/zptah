@@ -23,13 +23,13 @@ final class PairingTests: XCTestCase {
         XCTAssertEqual(selection.projects[0].note, "~/code/storefront")
         XCTAssertFalse(selection.shareNewProjects)
         XCTAssertNil(selection.grantedMonos)
-        XCTAssertTrue(Wire.narrowing(selection).isEmpty)
+        XCTAssertTrue(Wire.change(selection).params.isEmpty)
     }
 
     func testOnlyTheChangedGroupIsSentAndUnlistedIdsStay() {
         var selection = read(projects: ["p1", "p2", "closed"], monos: NSNull())
         selection.projects[1].picked = false
-        let params = Wire.narrowing(selection)
+        let params = Wire.change(selection).params
         XCTAssertEqual(params["projects"] as? [String], ["p1", "closed"])
         XCTAssertNil(params["monos"])
     }
@@ -37,15 +37,41 @@ final class PairingTests: XCTestCase {
     func testTurningNewProjectsOffSendsTheList() {
         var selection = read(projects: NSNull(), monos: NSNull())
         XCTAssertTrue(selection.shareNewProjects)
-        XCTAssertTrue(Wire.narrowing(selection).isEmpty)
+        XCTAssertTrue(Wire.change(selection).params.isEmpty)
         selection.shareNewProjects = false
-        XCTAssertEqual(Wire.narrowing(selection)["projects"] as? [String], ["p1", "p2"])
+        XCTAssertEqual(Wire.change(selection).params["projects"] as? [String], ["p1", "p2"])
     }
 
-    func testNeverAddsWhatIsNotShared() {
-        var selection = read(projects: ["p1"], monos: ["mono1"])
+    func testAddingNamesTheComputersHandleAndSaysThatItWidens() {
+        var selection = read(projects: ["p1", "p2", "closed"], monos: ["mono1"])
+        selection.projects[1].picked = false
+        XCTAssertFalse(Wire.change(selection).widens)
         selection.projects[2].picked = true
-        selection.shareNewProjects = true
-        XCTAssertFalse((Wire.narrowing(selection)["projects"] as? [String] ?? []).contains("r3"))
+        let (params, widens) = Wire.change(selection)
+        XCTAssertTrue(widens)
+        XCTAssertEqual(params["projects"] as? [String], ["p1", "closed"], "a handle is not an id")
+        XCTAssertEqual(params["addProjects"] as? [String], ["r3"])
+        XCTAssertNil(params["monos"])
+        XCTAssertNil(params["addMonos"])
+    }
+
+    func testEverythingAndNewOnesIsNullAndWidens() {
+        var selection = read(projects: ["p1", "p2"], monos: ["mono1"])
+        selection.shareNewMonos = true
+        let (params, widens) = Wire.change(selection)
+        XCTAssertTrue(widens)
+        XCTAssertTrue(params["monos"] is NSNull)
+        XCTAssertNil(params["projects"])
+        // One left out means a list, whatever the switch says.
+        selection.monos[0].picked = false
+        XCTAssertEqual(Wire.change(selection).params["monos"] as? [String], [])
+        XCTAssertFalse(Wire.change(selection).widens)
+    }
+
+    func testTakingAMonoAwayFromEverythingOnlyNarrows() {
+        var selection = read(projects: NSNull(), monos: NSNull())
+        selection.monos[0].picked = false
+        XCTAssertEqual(Wire.change(selection).params["monos"] as? [String], [])
+        XCTAssertFalse(Wire.change(selection).widens)
     }
 }

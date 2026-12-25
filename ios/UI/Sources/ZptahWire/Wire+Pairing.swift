@@ -29,22 +29,30 @@ extension Wire {
                               grantedProjects: json["projects"] as? [String], grantedMonos: json["monos"] as? [String])
     }
 
-    /// The parameters that only take away from what is granted; empty when nothing changes. A group that did not
-    /// change is left out, and granted ids the computer does not list now stay granted.
-    public static func narrowing(_ selection: PhoneSelection) -> [String: Any] {
+    /// The parameters of a change, empty when nothing changed, and whether they add something, which the computer takes
+    /// only with a ticket. A group that did not change is left out, and granted ids the computer does not list now stay
+    /// granted. Everything, new ones included, is written as null.
+    public static func change(_ selection: PhoneSelection) -> (params: [String: Any], widens: Bool) {
         var params: [String: Any] = [:]
-        func narrow(_ key: String, _ items: [PhoneSelection.Item], granted: [String]?, keepsAll: Bool) {
-            let picked = items.filter { $0.picked && $0.shared }.map(\.id)
-            if granted == nil, keepsAll { return }
-            let unseen = (granted ?? []).filter { id in !items.contains { $0.id == id } }
-            let keep = picked + unseen
-            if let granted, Set(granted) == Set(keep) { return }
-            params[key] = keep
+        var widens = false
+        func group(_ key: String, adding: String, _ items: [PhoneSelection.Item], granted: [String]?, all: Bool) {
+            if all, items.allSatisfy({ $0.picked || (granted == nil && !$0.shared) }) {
+                guard granted != nil else { return }
+                params[key] = NSNull()
+                widens = true
+                return
+            }
+            let kept = items.filter { $0.picked && $0.shared }.map(\.id) + (granted ?? []).filter { id in !items.contains { $0.id == id } }
+            let added = items.filter { $0.picked && !$0.shared }.map(\.id)
+            if let granted, Set(granted) == Set(kept), added.isEmpty { return }
+            params[key] = kept
+            if !added.isEmpty {
+                params[adding] = added
+                widens = true
+            }
         }
-        let projects = selection.projects, monos = selection.monos
-        narrow("projects", projects, granted: selection.grantedProjects,
-               keepsAll: selection.shareNewProjects && projects.allSatisfy { $0.picked || !$0.shared })
-        narrow("monos", monos, granted: selection.grantedMonos, keepsAll: monos.allSatisfy { $0.picked || !$0.shared })
-        return params
+        group("projects", adding: "addProjects", selection.projects, granted: selection.grantedProjects, all: selection.shareNewProjects)
+        group("monos", adding: "addMonos", selection.monos, granted: selection.grantedMonos, all: selection.shareNewMonos)
+        return (params, widens)
     }
 }

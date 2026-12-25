@@ -66,7 +66,7 @@ final class WorkerAPI {
         guard (200..<300).contains(status) else {
             let error = json["error"] as? [String: Any]
             let code = error?["code"] as? String ?? json["code"] as? String
-            let message = error?["message"] as? String ?? json["message"] as? String ?? "Request failed (\(status))"
+            let message = error?["message"] as? String ?? json["message"] as? String ?? json["error"] as? String ?? "Request failed (\(status))"
             if status == 401, isCurrent { SessionCookie.clear(for: baseURL) }
             throw APIError(status: status, code: code, message: message, retryAfter: http?.value(forHTTPHeaderField: "Retry-After").flatMap { Int($0) })
         }
@@ -91,6 +91,53 @@ final class WorkerAPI {
 
     func loginVerify(challengeId: String, credential: [String: Any]) async throws -> [String: Any] {
         try await call("POST", "/api/auth/login/verify", body: ["challengeId": challengeId, "response": credential])
+    }
+
+    // MARK: The confirmation page (web/docs/app-handoff.md)
+
+    /// A server without it, or with it turned off, answers 404.
+    func handoffOffered() async throws -> Bool {
+        do { return try await call("GET", "/api/auth/app")["enabled"] as? Bool == true } catch let error as APIError where error.status == 404 { return false }
+    }
+
+    func startSignIn(challenge: String) async throws -> String {
+        try Self.request(try await call("POST", "/api/auth/app/start", body: ["client": Self.client, "challenge": challenge]))
+    }
+
+    /// The answer sets this app's own session cookie.
+    func exchangeSignIn(_ proof: WebHandoff.Proof) async throws {
+        _ = try await exchange("/api/auth/app/exchange", proof)
+    }
+
+    func startAction(_ action: String, desktopId: String, deviceId: String, monoId: String?, challenge: String) async throws -> String {
+        var body = ["client": Self.client, "challenge": challenge, "action": action, "desktopId": desktopId, "deviceId": deviceId]
+        if let monoId { body["monoId"] = monoId }
+        return try Self.request(try await call("POST", "/api/app/actions/start", body: body))
+    }
+
+    func exchangeAction(_ proof: WebHandoff.Proof) async throws -> String {
+        guard let ticket = try await exchange("/api/app/actions/exchange", proof)["ticket"] as? String else {
+            throw APIError(status: 0, code: "invalid", message: "Unexpected confirmation answer")
+        }
+        return ticket
+    }
+
+    private static let client = "zptah-ios"
+
+    private static func request(_ json: [String: Any]) throws -> String {
+        // It goes into the page's address.
+        guard let request = json["request"] as? String, request.wholeMatch(of: /[A-Za-z0-9_-]{43}/) != nil else {
+            throw APIError(status: 0, code: "invalid", message: "Unexpected confirmation answer")
+        }
+        return request
+    }
+
+    private func exchange(_ path: String, _ proof: WebHandoff.Proof) async throws -> [String: Any] {
+        do {
+            return try await call("POST", path, body: ["client": Self.client, "request": proof.request, "code": proof.code, "verifier": proof.verifier])
+        } catch let error as APIError where error.status == 404 {
+            throw PasskeySignIn.Failure(errorDescription: "The confirmation expired. Try again.")
+        }
     }
 
     func me() async throws -> [String: Any] { try await call("GET", "/api/me") }

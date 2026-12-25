@@ -41,7 +41,7 @@ extension LinkBackend: ComposerBackend {
             settings[key] = value
             params = ["modelSettings": settings]
         case .access(let mode):
-            // A phone never sets full access.
+            // Only the Full access sheet sets it, with a passkey ticket.
             guard mode != "full-access" else { throw BackendError("Full access is set on the computer") }
             params = ["runtimeMode": mode]
         case .account(let id): params = ["providerAccountId": id, "switchAccount": true]

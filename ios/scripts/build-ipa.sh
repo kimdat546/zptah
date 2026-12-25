@@ -19,7 +19,7 @@ if pgrep -x xcodebuild >/dev/null; then echo "error: xcodebuild is already runni
 export DEVELOPER_DIR=${DEVELOPER_DIR:-/Applications/Xcode.app/Contents/Developer}
 cd "$IOS"
 xcodegen generate --quiet
-B=$IOS/.local/ipa-build; rm -rf "$B"
+B=${ZPTAH_IOS_BUILD_DIR:-$IOS/.local}/ipa-build; rm -rf "$B"
 xcodebuild -project Zptah.xcodeproj -scheme Zptah -configuration Release -destination 'generic/platform=iOS' \
   -derivedDataPath "$B" CODE_SIGNING_ALLOWED=NO CODE_SIGNING_REQUIRED=NO CODE_SIGN_IDENTITY="" build | tail -3
 APP=$B/Build/Products/Release-iphoneos/Zptah.app

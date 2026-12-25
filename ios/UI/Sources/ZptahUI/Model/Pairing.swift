@@ -25,6 +25,7 @@ public struct PhoneSelection: Equatable, Sendable {
     public var grantedProjects: [String]?
     public var grantedMonos: [String]?
     public var shareNewProjects: Bool
+    public var shareNewMonos: Bool
 
     public init(projects: [Item], monos: [Item], grantedProjects: [String]?, grantedMonos: [String]?) {
         self.projects = projects
@@ -32,6 +33,7 @@ public struct PhoneSelection: Equatable, Sendable {
         self.grantedProjects = grantedProjects
         self.grantedMonos = grantedMonos
         shareNewProjects = grantedProjects == nil
+        shareNewMonos = grantedMonos == nil
     }
 }
 
@@ -39,6 +41,8 @@ public struct PhoneSelection: Equatable, Sendable {
 public protocol SelectionBackend: AnyObject {
     /// Adding to what the phone sees needs a fresh passkey check. Without that it can only be narrowed.
     var canWiden: Bool { get }
+    /// Shown when it cannot: where more can be added.
+    var addsElsewhere: String { get }
     /// Settings gets a row for it. The design reaches it through pages this app does not have yet.
     var listsInSettings: Bool { get }
     func selection() async throws -> PhoneSelection

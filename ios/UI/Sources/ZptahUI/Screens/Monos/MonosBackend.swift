@@ -24,6 +24,9 @@ public protocol MonosBackend: Backend {
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser
     /// Only reachable when `canUsePasskey`.
     func reset(mono: String, deleteFiles: Bool) async throws
+    /// Why Full access cannot be turned on from here and where it can; `nil` when it can, after a passkey check.
+    var fullAccessElsewhere: String? { get }
+    /// Only reachable when `fullAccessElsewhere` is `nil`.
     func turnOnFullAccess(mono: String) async throws
 }
 

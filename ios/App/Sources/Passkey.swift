@@ -76,7 +76,7 @@ final class PasskeySignIn: NSObject, ASAuthorizationControllerDelegate, ASAuthor
             if cancelled {
                 message = "Sign-in was cancelled"
             } else if ns.domain == ASAuthorizationError.errorDomain, ns.code == 1004 || ns.code == ASAuthorizationError.failed.rawValue {
-                message = "This build cannot use passkeys for this domain (Associated Domains is missing). See README: Passkeys."
+                message = "This build cannot use passkeys itself, and this server does not offer the web sign-in. Check the server address."
             } else {
                 message = error.localizedDescription
             }

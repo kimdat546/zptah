@@ -137,18 +137,24 @@ SideStore. The app's data (device key, pins) stays on the phone.
 iOS lets an app use a passkey for a domain only if that domain's `/.well-known/apple-app-site-association`
 lists the app (`webcredentials`), and the app is signed with the **Associated Domains** entitlement. A free
 Apple ID (personal team) cannot use Associated Domains, and LiveContainer runs apps under its own signature, so
-**the passkey sign-in in this build fails with "Associated Domains is missing"** when installed that way.
+**this app cannot use a passkey itself** when installed that way. There are two ways in:
 
-Ways forward (each is a separate, reviewed change):
+- **The server's web page** (free Apple ID). When the server has `APP_HANDOFF` set to `on`, the app opens its page
+  `/authorize` in `ASWebAuthenticationSession`. The user confirms one named request there with the normal passkey, and
+  the app gets its own session, or a single-use ticket for one action, with a one-time code and its PKCE verifier.
+  Design, threats and limits: [`web/docs/app-handoff.md`](../web/docs/app-handoff.md). It is off by default and off on
+  `zptah.app`: choose your own server on the sign-in screen, under **Server**.
+- **Paid Apple Developer Program**: sign with Associated Domains `webcredentials:<RP_ID>` (`zptah.app` by default) and
+  serve `apple-app-site-association` from the Worker listing `<TeamID>.app.zptah.ios`. The app then uses the passkey
+  itself, as it already does when the server does not offer the page.
 
-- **Paid Apple Developer Program** (recommended): sign with Associated Domains
-  `webcredentials:zptah.app` (the default server, `https://zptah.app`, the Worker's `RP_ID`) and serve
-  `apple-app-site-association` from the Worker listing
-  `<TeamID>.app.zptah.ios`. Passkey sign-in then works exactly like the PWA, same RP ID.
-- **Sign-in handoff from the PWA** (not built, no paid program): the app opens the PWA in
-  `ASWebAuthenticationSession`; after a normal passkey sign-in there, the Worker issues a one-time code bound
-  to a PKCE challenge, returned through the session's `zptah://` callback, and the app exchanges it for its own
-  session cookie. This adds a Worker route, so it gets its own security review.
+| Step | How, with a free Apple ID |
+|---|---|
+| Sign in | the web page |
+| Connect the phone to a computer | on the computer: Settings, Devices, Web app, Confirm. It also sets projects, Monos and Read or Control |
+| Show more projects or Monos | on the computer, or in the app under Settings, On this phone, with the web page (needs Control) |
+| Full access for a Mono | on the computer, or in the app under Edit Mono, Access, with the web page (needs Control) |
+| Terminal, vault values, a Mono's browser and reset, revoking devices, passkeys, recovery codes | in the web app or on the computer; the app says where |
 
 ## Share sheet and widgets
 
@@ -235,7 +241,7 @@ unless asked for: `TEST_RUNNER_ZPTAH_NOTIFICATIONS=1` (and `TEST_RUNNER_ZPTAH_SH
 
 ## What needs the paid Apple Developer Program later
 
-- Associated Domains → passkey sign-in in the app itself.
+- Associated Domains → passkeys in the app itself, without the web page.
 - Push Notifications (APNs) → alerts and Live Activity updates while the app is not running, without the location
   keepalive. It also needs a sender on the server and events from the desktop; neither exists.
 - App groups → the share extension and the widgets on a real phone.
@@ -285,6 +291,10 @@ unless asked for: `TEST_RUNNER_ZPTAH_NOTIFICATIONS=1` (and `TEST_RUNNER_ZPTAH_SH
   repeats them. The desktop reports no progress while a session moves to the cloud.
 - The app never says an instance is stopped, archived or not billing unless the computer reported it after the action.
   Until then it says "requested", reads again (about every 7 s for 150 s) and then says "not known, check again".
-- The terminal is in the sample app only: opening one needs a passkey ticket, which the app cannot get.
+- The terminal is in the sample app only: opening one needs a passkey ticket, which the app does not ask for.
+- The web page is opened only by the app, in an ephemeral session. The PKCE verifier and the `state` live in memory for one
+  attempt. An answer counts only when it comes back through that session, is exactly `zptah://app-handoff` and carries that
+  `state`; the same address opened as a link does nothing. The session it gives is never "fresh": it cannot do what needs a
+  recent passkey check. A ticket is dropped when the user left the computer or the account while the page was open.
 - The app only sends the methods in `core/src/methods.rs`; the desktop still enforces grants (read vs control),
   so a read-only device sees the composer and the answer buttons disabled and gets `read_only` if it tries.

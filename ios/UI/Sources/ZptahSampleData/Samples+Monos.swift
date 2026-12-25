@@ -192,6 +192,7 @@ extension Samples {
 
 extension SampleBackend: MonosBackend {
     public var canUsePasskey: Bool { true }
+    public var fullAccessElsewhere: String? { nil }
     public var offersReset: Bool { true }
 
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }

@@ -4,9 +4,10 @@ import ZptahUI
 /// The screens of parts 3.1 and 3.2 that come before there is a computer, or stand in its place. Every code and name is made up.
 public struct SampleStandalone: View {
     private let screen: String
-    private static let screens: Set<String> = ["s21", "s114", "s115", "s116", "s117", "s118", "s119", "s120", "s121", "s122",
+    private static let screens: Set<String> = ["s21", "s21-server", "s114", "s115", "s116", "s117", "s118", "s119", "s120", "s121", "s122",
                                               "s12", "s16", "s17", "s18", "s22", "s23", "s24", "s131", "s132", "s133", "s134", "s135", "s139", "s140", "s141", "s142", "s143", "s144"]
     @State private var toast: String?
+    @State private var server = "https://zptah.app"
     @State private var code = "K7Q4  M29X"
     @State private var asks = true
     @State private var finished = true
@@ -28,6 +29,12 @@ public struct SampleStandalone: View {
 
     @ViewBuilder private var content: some View {
         switch screen {
+        case "s21-server":
+            SignInScreen(server: server, useServer: { typed in
+                guard !typed.hasPrefix("http:") else { return false }
+                server = "https://" + typed
+                return true
+            }, signIn: say("sign in"), createAccount: say("create an account"), recover: say("recover"))
         case "s21": SignInScreen(signIn: say("sign in"), createAccount: say("create an account"), recover: say("recover"))
         case "s122": SignInScreen(signedOut: true, lastAccount: "sam-demo", signIn: say("sign in"), createAccount: say("create an account"), recover: say("recover"))
         case "s114": RegisterScreen(invite: "DEMO-INVITE-0000", handle: "sam-demo", displayName: "Sam Demo", back: say("back"), create: { _, _, _ in toast = "Sample: create a passkey" })

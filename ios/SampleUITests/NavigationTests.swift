@@ -57,6 +57,21 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testTheServerIsWhatWasTyped() {
+        launch("-screen", "s21-server")
+        app.buttons["Server, zptah.app"].tap()
+        let field = app.textFields["Web address"]
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("http://zptah.example.com")
+        shot("server-sheet")
+        app.buttons["Use"].tap()
+        XCTAssertTrue(app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH 'Use an https'")).firstMatch.waitForExistence(timeout: 5))
+        field.typeText(String(repeating: XCUIKeyboardKey.delete.rawValue, count: 24) + "zptah.example.com")
+        app.buttons["Use"].tap()
+        XCTAssertTrue(app.buttons["Server, zptah.example.com"].waitForExistence(timeout: 5))
+    }
+
     func testContentScrollsBehindTheBars() {
         launch("-screen", "sessions")
         XCTAssertTrue(app.buttons["Sessions"].waitForExistence(timeout: 5))

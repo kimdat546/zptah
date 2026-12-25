@@ -50,7 +50,6 @@ struct SelectionSettingsScreen: View {
     let store: AppStore
     @State private var original: PhoneSelection?
     @State private var selection: PhoneSelection?
-    @State private var shareNewMonos = false
     @State private var notice: SelectionNotice?
     @State private var failed: String?
     @State private var saving = false
@@ -62,7 +61,7 @@ struct SelectionSettingsScreen: View {
         Page(title: "On this phone", subtitle: store.computer.name, action: (.refresh, "Refresh", { Task { await load() } })) {
             if let selection {
                 Text(canWiden ? "Adding something you do not share yet asks for your passkey, and \(store.computer.name) tells its owner."
-                     : "This phone can only take away here. Add more in the web app, with your passkey.")
+                     : store.selectionBackend?.addsElsewhere ?? "")
                     .type(.labelRegular, Tone.muted)
                 if let notice { notice.banner(store.computer.name).padding(.top, 14) }
                 if let failed { Banner(icon: .warning, title: "Not saved", subtitle: failed, style: .danger).padding(.top, 14) }
@@ -86,7 +85,7 @@ struct SelectionSettingsScreen: View {
                     SettingsCard {
                         SwitchRow(icon: .people, title: "All Monos, and new ones", isOn: allMonos)
                             .disabled(!canWiden && original?.grantedMonos != nil)
-                        if shareNewMonos {
+                        if selection.shareNewMonos {
                             RowDivider()
                             ListRow(icon: .bot, title: selection.monos.map(\.name).joined(separator: ", "), subtitle: "Shared", trailing: .check(true))
                         } else {
@@ -120,8 +119,8 @@ struct SelectionSettingsScreen: View {
     }
 
     private var allMonos: Binding<Bool> {
-        Binding(get: { shareNewMonos }, set: { on in
-            shareNewMonos = on
+        Binding(get: { selection?.shareNewMonos ?? false }, set: { on in
+            selection?.shareNewMonos = on
             if on, let count = selection?.monos.count { for at in 0..<count { selection?.monos[at].picked = true } }
         })
     }
@@ -143,7 +142,6 @@ struct SelectionSettingsScreen: View {
             let read = try await backend.selection()
             original = read
             selection = read
-            shareNewMonos = read.grantedMonos == nil
         } catch {
             selection = nil
             failed = error.localizedDescription
@@ -151,10 +149,8 @@ struct SelectionSettingsScreen: View {
     }
 
     private func save() {
-        guard !saving, var edited = selection, let backend = store.selectionBackend else { return }
+        guard !saving, let edited = selection, let backend = store.selectionBackend else { return }
         saving = true
-        // Every Mono picked with the switch off keeps the list as it is now, without new ones.
-        if !shareNewMonos, edited.grantedMonos == nil, edited.monos.allSatisfy(\.picked) { edited.grantedMonos = edited.monos.map(\.id) }
         Task {
             defer { saving = false }
             do {

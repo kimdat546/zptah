@@ -3,6 +3,7 @@ import ZptahUI
 /// Part 3.2's states of Home (S136 to S138), and what this phone sees.
 extension SampleBackend: SelectionBackend {
     public var canWiden: Bool { true }
+    public var addsElsewhere: String { "" }
     public var listsInSettings: Bool { false }
     public func selection() async throws -> PhoneSelection { sampleSelection }
     public func save(_ selection: PhoneSelection) async throws { store.toast = "Sample data has no computer to tell" }

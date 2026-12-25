@@ -139,12 +139,14 @@ final class Preferences: ObservableObject {
         lostAccess = defaults.stringArray(forKey: "lostAccess") ?? []
     }
 
-    /// `https://host[:port]` without a trailing slash, or nil when the text is not an https URL (http only for localhost).
+    /// `https://host[:port]` (`https://` may be left out when typing) without a trailing slash, or nil when the text is not an https URL (http only for localhost).
     static func normalized(_ text: String) -> String? {
-        guard var components = URLComponents(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+        let typed = text.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard var components = URLComponents(string: typed.contains("://") ? typed : "https://\(typed)"),
               let scheme = components.scheme?.lowercased(), let host = components.host, !host.isEmpty else { return nil }
         let local = host == "localhost" || host == "127.0.0.1"
         guard scheme == "https" || (scheme == "http" && local) else { return nil }
+        components.user = nil; components.password = nil
         components.path = ""; components.query = nil; components.fragment = nil
         return components.string
     }

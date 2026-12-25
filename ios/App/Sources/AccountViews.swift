@@ -20,13 +20,20 @@ struct SignInFlow: View {
                 SignInScreen(
                     busy: model.busy, signedOut: model.signedOut, lastAccount: model.prefs.lastHandle,
                     note: "Accounts are created and recovered in your browser, at \(host).",
-                    notice: model.signInNotice,
+                    notice: model.signInNotice, server: model.prefs.baseURL, useServer: useServer,
                     signIn: { Task { await model.signIn() } }, createAccount: { web("/register") }, recover: { web("/recover") },
                     settings: { showSettings = true }
                 )
             }
         }
         .sheet(isPresented: $showSettings) { SettingsView() }
+        .task { await model.checkHandoff() }
+    }
+
+    private func useServer(_ typed: String) -> Bool {
+        guard let url = Preferences.normalized(typed) else { return false }
+        Task { await model.switchServer(to: url) }
+        return true
     }
 
     private var host: String { URL(string: model.prefs.baseURL)?.host ?? model.prefs.baseURL }
@@ -40,6 +47,7 @@ struct SignInFlow: View {
 /// logged, gone once they are acknowledged or the account is signed out.
 struct RecoveryCodesFlow: View {
     @EnvironmentObject private var model: AppModel
+    @Environment(\.openURL) private var openURL
     @State private var codes: [String] = []
     @State private var batch = 0
     @State private var busy = false
@@ -47,7 +55,16 @@ struct RecoveryCodesFlow: View {
     @State private var exporting = false
 
     var body: some View {
-        if codes.isEmpty {
+        if codes.isEmpty, model.handoff == true {
+            // A session made through the web page cannot make codes: that needs a passkey used here.
+            NewCodesScreen(web: {
+                if let url = URL(string: model.prefs.baseURL + "/settings/security") { openURL(url) }
+            }, later: {
+                model.codesLater = true
+                model.needsCodes = false
+                Task { await model.loadDesktops() }
+            }, signOut: { Task { await model.signOut() } })
+        } else if codes.isEmpty {
             NewCodesScreen(busy: busy, problem: problem, generate: generate, signOut: { Task { await model.signOut() } })
         } else {
             RecoveryCodesScreen(codes: codes, copy: copy, save: { exporting = true }, done: acknowledge)

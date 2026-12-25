@@ -33,18 +33,25 @@ public struct SignInScreen: View {
     let note: String?
     /// What the sign-out that led here could not do.
     let notice: String?
+    /// The address of the server it signs in to; `nil` hides the row.
+    let server: String?
+    /// Takes the address the user typed; false when it is not one.
+    let useServer: (String) -> Bool
     let signIn: () -> Void
     let createAccount: () -> Void
     let recover: () -> Void
     let settings: (() -> Void)?
+    @State private var editsServer = false
 
     public init(busy: Bool = false, signedOut: Bool = false, lastAccount: String? = nil, note: String? = nil, notice: String? = nil,
-                signIn: @escaping () -> Void, createAccount: @escaping () -> Void, recover: @escaping () -> Void, settings: (() -> Void)? = nil) {
+                server: String? = nil, useServer: @escaping (String) -> Bool = { _ in false }, signIn: @escaping () -> Void, createAccount: @escaping () -> Void, recover: @escaping () -> Void, settings: (() -> Void)? = nil) {
         self.busy = busy
         self.signedOut = signedOut
         self.lastAccount = lastAccount
         self.note = note
         self.notice = notice
+        self.server = server
+        self.useServer = useServer
         self.signIn = signIn
         self.createAccount = createAccount
         self.recover = recover
@@ -64,7 +71,7 @@ public struct SignInScreen: View {
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)
-            .padding(.top, signedOut ? 46 : 103)
+            .padding(.top, signedOut ? 46 : server == nil ? 103 : 56)
             if signedOut {
                 if let lastAccount {
                     Card { ListRow(icon: .account, title: "Last account", value: lastAccount, trailing: .none) }.padding(.top, 24)
@@ -76,6 +83,12 @@ public struct SignInScreen: View {
                     ListRow(icon: .keyhole, title: "Encrypted between your devices", subtitle: "The relay cannot read your chats", trailing: .none)
                 }
                 .padding(.top, 40)
+            }
+            if let server {
+                Card {
+                    Button { editsServer = true } label: { ListRow(icon: .globe, title: "Server", value: shown(server)) }.buttonStyle(RowButtonStyle())
+                }
+                .padding(.top, 14)
             }
             if let notice { Banner(icon: .warning, title: "Not all of it is done", subtitle: notice, style: .warning).padding(.top, 14) }
             if let note { FootNote(note).padding(.top, 14).padding(.horizontal, 4) }
@@ -92,6 +105,38 @@ public struct SignInScreen: View {
         .overlay(alignment: .topTrailing) {
             if let settings { GlassIconButton(icon: .settings, label: "Server and settings", action: settings).padding(.trailing, Metric.margin) }
         }
+        .bottomSheet(isPresented: $editsServer, height: 560) {
+            ServerSheet(now: server.map(shown) ?? "", use: useServer) { editsServer = false }
+        }
+    }
+}
+
+/// An address without its `https://`.
+private func shown(_ server: String) -> String { server.replacingOccurrences(of: "https://", with: "") }
+
+/// Which server the app signs in to. A sheet and not an alert: an alert's button sees the text from before it was typed.
+private struct ServerSheet: View {
+    let now: String
+    let use: (String) -> Bool
+    let close: () -> Void
+    @State private var address = ""
+    @State private var wrong = false
+
+    var body: some View {
+        SheetScaffold(title: "Server", done: "Use", canDone: !address.trimmingCharacters(in: .whitespaces).isEmpty, cancel: ("Cancel", close), onDone: save) {
+            LabeledField(
+                placeholder: "zptah.example.com", label: "Web address", text: $address, hint: "The address where you open zptah in a browser. Now: \(now)",
+                error: wrong ? "Use an https:// address, for example https://zptah.example.com." : nil, verbatim: true, autofocus: true
+            )
+            .keyboardType(.URL)
+            .submitLabel(.done)
+            .onSubmit(save)
+            .onChange(of: address) { wrong = false }
+        }
+    }
+
+    private func save() {
+        if use(address) { close() } else { wrong = true }
     }
 }
 
@@ -333,6 +378,8 @@ public struct NewCodesScreen: View {
     let problem: String?
     let back: (() -> Void)?
     let generate: () -> Void
+    /// Codes are made in the web app: opens it, and goes on without.
+    let web: (open: () -> Void, later: () -> Void)?
     let signOut: () -> Void
 
     public init(busy: Bool = false, problem: String? = nil, back: (() -> Void)? = nil, generate: @escaping () -> Void, signOut: @escaping () -> Void) {
@@ -340,13 +387,25 @@ public struct NewCodesScreen: View {
         self.problem = problem
         self.back = back
         self.generate = generate
+        web = nil
+        self.signOut = signOut
+    }
+
+    /// For a session that cannot make codes itself.
+    public init(web: @escaping () -> Void, later: @escaping () -> Void, signOut: @escaping () -> Void) {
+        busy = false
+        problem = nil
+        back = nil
+        generate = {}
+        self.web = (web, later)
         self.signOut = signOut
     }
 
     public var body: some View {
         AuthPage(title: "Your account", back: back) {
             Hero(icon: .key, color: Tone.warning, fill: Tone.warningFill, title: "Get new recovery codes",
-                 message: "Only a few codes may be left. Create\na new set and save it to continue.")
+                 message: web == nil ? "Only a few codes may be left. Create\na new set and save it to continue."
+                    : "Only a few codes may be left. Make a new set\nin the web app, under Security.")
                 .padding(.top, 43)
             Card {
                 ListRow(icon: .cancelCircle, title: "Old codes stop working", subtitle: "As soon as the new ones are made", trailing: .none)
@@ -356,7 +415,12 @@ public struct NewCodesScreen: View {
             .padding(.top, 26)
             if let problem { Banner(icon: .warning, title: "Could not make new codes", subtitle: problem, style: .danger).padding(.top, 14) }
         } buttons: {
-            WideButton(label: busy ? "Working…" : "Generate codes", icon: .fingerprint, disabled: busy, action: generate)
+            if let web {
+                WideButton(label: "Open the web app", action: web.open)
+                WideButton(label: "Continue", variant: .secondary, action: web.later)
+            } else {
+                WideButton(label: busy ? "Working…" : "Generate codes", icon: .fingerprint, disabled: busy, action: generate)
+            }
             WideButton(label: "Sign out", variant: .secondary, action: signOut)
         }
     }
