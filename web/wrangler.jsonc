@@ -68,6 +68,9 @@
     // key in this file that is not public. Remove all three when the rotation ends. Not set normally:
     //   "VAPID_PREVIOUS_PUBLIC_KEY": "<old public key, base64url>",
     //   "VAPID_PREVIOUS_KEY_ID": "v1",
+    // "on" lets the iPhone app sign in, and ask for the passkey steps it cannot do itself, on a page of this server
+    // (docs/app-handoff.md). Anything else is off: the routes answer 404.
+    "APP_HANDOFF": "off",
     // Registered users for the whole instance, incl. blocked. "0" means unlimited (self-host default).
     "MAX_USERS": "150",
     "MAX_DESKTOPS_PER_USER": "5",

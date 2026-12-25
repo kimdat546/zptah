@@ -60,6 +60,10 @@ export const LIMITS = {
   "approve-ticket": { limit: 20, windowSeconds: 600 },
   /** `mono-browser-ticket`: per signed-in user, counted in the handler (the user is known only after auth). */
   "mono-browser-ticket": { limit: 10, windowSeconds: 600 },
+  /** `auth/app/*`: per IP, shared by the public routes of the app handoff (one sign-in takes five calls). */
+  "app-handoff": { limit: 60, windowSeconds: 600 },
+  /** `app/actions/start`: per signed-in user, counted in the handler (the user is known only after auth). */
+  "app-action": { limit: 20, windowSeconds: 600 },
   /**
    * Attempts per invite code across register/options and register/verify. The table gives no window; an
    * hour matches the other registration limit, and the invite code is hashed in the key.
@@ -84,6 +88,7 @@ export const IP_LIMITS = {
   "push-notify": { limit: 120, windowSeconds: 60 },
   /** `push/test` has no per-IP limit: the IP middleware runs before auth, so it would add an unauthenticated D1 write; the per-user limit runs after auth. */
   "push-test": null,
+  "app-handoff": LIMITS["app-handoff"],
 } as const satisfies Record<RateLimitGroup, LimitSpec | null>;
 
 /** `Retry-After` 429 for a refused call. */

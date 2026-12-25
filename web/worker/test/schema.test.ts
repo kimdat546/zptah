@@ -22,6 +22,7 @@ const SPEC_COLUMNS: Record<string, string[]> = {
   mono_reset_tickets: ["token_hash", "user_id", "desktop_id", "device_id", "mono_id", "created_at", "expires_at", "used_at"],
   device_approve_tickets: ["token_hash", "user_id", "desktop_id", "device_id", "target_device_id", "decision", "created_at", "expires_at", "used_at"],
   mono_browser_tickets: ["token_hash", "user_id", "desktop_id", "device_id", "mono_id", "created_at", "expires_at", "used_at"],
+  app_handoffs: ["request_hash", "client", "challenge", "action", "user_id", "session_hash", "desktop_id", "device_id", "mono_id", "created_at", "expires_at", "webauthn_challenge", "passkey_id", "code_hash", "used_at"],
   terminal_tickets: ["token_hash", "user_id", "desktop_id", "device_id", "project_id", "created_at", "expires_at", "used_at"],
   push_subscriptions: ["id", "user_id", "device_id", "endpoint", "p256dh", "auth", "vapid_key_id", "ua", "created_at", "last_success_at", "failures"],
   push_prefs: ["user_id", "desktop_id", "enabled", "categories"],
@@ -94,6 +95,13 @@ const MIGRATION_0009_INDEXES: [string, string[]][] = [
 
 // Single-use Mono browser setup tickets (migration 0011): same index set as the Mono reset tickets.
 const MIGRATION_0011_INDEXES: [string, string[]][] = [
+  ["app_handoffs", ["code_hash"]],
+  ["app_handoffs", ["user_id"]],
+  ["app_handoffs", ["session_hash"]],
+  ["app_handoffs", ["desktop_id"]],
+  ["app_handoffs", ["device_id"]],
+  ["app_handoffs", ["passkey_id"]],
+  ["app_handoffs", ["expires_at"]],
   ["mono_browser_tickets", ["user_id"]],
   ["mono_browser_tickets", ["desktop_id"]],
   ["mono_browser_tickets", ["device_id"]],

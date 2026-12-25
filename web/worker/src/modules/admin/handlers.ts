@@ -18,6 +18,7 @@ import { nowSeconds } from "../../lib/time.ts";
 import { requireAuth } from "../../middleware/auth.ts";
 import { MAX_REVOKE_CALLS } from "../sessions/session.ts";
 import { auditStatement, auditStatementCounted, PREVIOUS_CHANGED } from "../audit/audit.ts";
+import { endBranchSignIns } from "../handoff/gate.ts";
 import { decodeCursor, DEFAULT_PAGE_SIZE, encodeCursor } from "../audit/handlers.ts";
 import { INVITES_PAUSED_SQL, maxUsers, USER_COUNT_SQL } from "../invites/gate.ts";
 import {
@@ -118,6 +119,7 @@ export const blockUser: Handler<AppEnv> = async (c) => {
     // no event), with `count` = the rows it changed.
     auditStatementCounted(c.env, { action: "user.block", actorUserId: admin.id, targetType: "user", targetId, meta: { cascade, count: 0 } }),
     db.prepare(deleteSessionsSql(cascade)).bind(targetId, admin.id),
+    ...endBranchSignIns(c.env, cascade, targetId, admin.id),
     db.prepare(revokeTokensSql(cascade)).bind(targetId, now, admin.id),
     db.prepare(revokeDesktopGrantsSql(cascade)).bind(targetId, now, admin.id),
     db.prepare(revokeDeviceGrantsSql(cascade)).bind(targetId, now, admin.id),

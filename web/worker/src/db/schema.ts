@@ -466,6 +466,43 @@ export const deviceApproveTickets = sqliteTable(
   ],
 );
 
+/** A request of the iPhone app that the user confirms on the server's page: a sign-in, or an action that ends in a ticket (0013). */
+export const appHandoffs = sqliteTable(
+  "app_handoffs",
+  {
+    /** SHA-256 hex of the request; the request itself is never stored. */
+    requestHash: text("request_hash").primaryKey(),
+    client: text("client").notNull(),
+    /** PKCE S256 challenge. */
+    challenge: text("challenge").notNull(),
+    action: text("action").notNull(),
+    /** Who started an action, or who approved a sign-in. */
+    userId: text("user_id").references(() => users.id, { onDelete: "cascade" }),
+    /** The session that started an action: only it can collect the ticket. */
+    sessionHash: text("session_hash").references(() => sessions.idHash, { onDelete: "cascade" }),
+    desktopId: text("desktop_id").references(() => desktops.id, { onDelete: "cascade" }),
+    deviceId: text("device_id").references(() => devices.id, { onDelete: "cascade" }),
+    monoId: text("mono_id"),
+    createdAt: integer("created_at").notNull(),
+    /** 5 minutes after the start; after the approval, 60 seconds after that. */
+    expiresAt: integer("expires_at").notNull(),
+    webauthnChallenge: text("webauthn_challenge"),
+    passkeyId: text("passkey_id").references(() => passkeys.id, { onDelete: "cascade" }),
+    /** SHA-256 hex of the one-time code; set by the approval. */
+    codeHash: text("code_hash"),
+    usedAt: integer("used_at"),
+  },
+  (t) => [
+    uniqueIndex("app_handoffs_code_hash_unique").on(t.codeHash),
+    index("app_handoffs_user_id_idx").on(t.userId),
+    index("app_handoffs_session_hash_idx").on(t.sessionHash),
+    index("app_handoffs_desktop_id_idx").on(t.desktopId),
+    index("app_handoffs_device_id_idx").on(t.deviceId),
+    index("app_handoffs_passkey_id_idx").on(t.passkeyId),
+    index("app_handoffs_expires_at_idx").on(t.expiresAt),
+  ],
+);
+
 /** Single-use proof of a fresh passkey re-auth that lets a web device raise a Mono's browser settings on a desktop, bound to one Mono (0011). */
 export const monoBrowserTickets = sqliteTable(
   "mono_browser_tickets",
@@ -650,6 +687,7 @@ export const TABLES = {
   monoResetTickets,
   monoBrowserTickets,
   deviceApproveTickets,
+  appHandoffs,
   pushSubscriptions,
   pushPrefs,
   pairingRequests,

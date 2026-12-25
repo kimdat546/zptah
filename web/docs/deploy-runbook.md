@@ -163,6 +163,15 @@ migration that is not backward compatible, a Worker rollback is not safe: fix fo
 in the log below with `(rollback)` after the operator name. Point-in-time restore of D1 (Time Travel) is the
 last resort for data damage (security.md section 9).
 
+## App handoff (iPhone app, off by default)
+
+`APP_HANDOFF` in `wrangler.jsonc` `vars` lets the iPhone app sign in and ask for tickets through `/authorize`
+([app-handoff.md](app-handoff.md)). Any value but `on` keeps it off: its routes answer like unknown paths. Migration
+`0013_app_handoffs.sql` only adds a table, so it is safe with the previous Worker, and it must be applied before the setting
+is turned on. After turning it on: sign in once from the app, check that the session is listed as "zptah iPhone app", revoke it,
+and check that the app is signed out. To turn it off, set `off` and deploy; sessions it gave stay until they are revoked.
+Without the daily cron, expired requests go whenever a new one starts.
+
 ## Deploy log
 
 Append the printed line (date, commit, app version, operator) at the end.

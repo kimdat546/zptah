@@ -2,6 +2,7 @@
 // schema of its `meta`; `audit.ts` refuses anything else. `meta` holds ids, counts, booleans and short enums
 // only: never a secret, a code, a token, a challenge, a handle or any user content. The salted IP hash, when
 // kept, is `meta.ipHash`.
+import { AppHandoffClient } from "@monoptah/protocol";
 import { z } from "zod";
 import type { AUDIT_ACTOR_KINDS } from "../../db/schema.ts";
 
@@ -78,6 +79,8 @@ export const RATE_LIMIT_AUDIT_GROUPS = [
   "mono-reset-ticket",
   "mono-browser-ticket",
   "approve-ticket",
+  "app-handoff",
+  "app-action",
   "invite",
   "handle",
   "session",
@@ -98,7 +101,8 @@ function spec<S extends z.ZodRawShape>(actorKinds: ActionSpec["actorKinds"], sha
 export const AUDIT_ACTIONS = {
   // Accounts
   "account.register": spec(["user"], { inviteId: Id.optional(), ipHash: IpHash.optional() }),
-  "account.login": spec(["user"], { passkeyId: PasskeyId, ipHash: IpHash.optional() }),
+  /** `client`: signed in on that app through the page of the app handoff. */
+  "account.login": spec(["user"], { passkeyId: PasskeyId, ipHash: IpHash.optional(), client: AppHandoffClient.optional() }),
   /** A signature counter that did not increase: the login is refused (security.md 3.1). */
   "account.login_refused_counter": spec(["system", "user"], { passkeyId: PasskeyId, ipHash: IpHash.optional() }),
   // Passkeys

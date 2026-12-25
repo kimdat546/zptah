@@ -5,6 +5,7 @@ import { apiError, respond, type AppEnv } from "../../http.ts";
 import { requireAuth } from "../../middleware/auth.ts";
 import { nowSeconds } from "../../lib/time.ts";
 import { auditStatement, PREVIOUS_CHANGED } from "../audit/audit.ts";
+import { endApprovedSignIns } from "../handoff/gate.ts";
 import { clearSessionCookie, publicSessionId, revokeSessions } from "./session.ts";
 
 /** Live sessions of a user: not revoked, before both expiries. Uses `sessions_user_id_idx`. */
@@ -59,6 +60,8 @@ export const revokeSession: Handler<AppEnv> = async (c) => {
   // same session that lost the race changes nothing and answers 404, like an unknown id.
   const revoked = await revokeSessions(c.env, user.id, [target.id_hash], [
     auditStatement(c.env, { action: "session.revoke", actorUserId: user.id, targetType: "session", targetId: id, meta: { all: false, count: 1 } }, PREVIOUS_CHANGED),
+    // "Sign out everywhere else" is this route once per session, so a sign-in on its way must not outlive it.
+    ...endApprovedSignIns(c.env, user.id),
   ]);
   if (revoked === 0) return apiError(c, 404, "not_found", "Session not found");
   if (target.id_hash === session.idHash) c.header("Set-Cookie", clearSessionCookie(), { append: true });

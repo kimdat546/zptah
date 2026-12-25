@@ -89,6 +89,44 @@ export const LoginOptionsResponse = WebAuthnChallenge;
 export const LoginVerifyBody = WebAuthnVerifyBody;
 export const LoginVerifyResponse = z.object({ user: UserSchema });
 
+// --- App handoff (docs/app-handoff.md) ---
+
+/** The apps that may ask for a confirmation on the server's page. */
+export const AppHandoffClient = z.enum(["zptah-ios"]);
+export type AppHandoffClient = z.infer<typeof AppHandoffClient>;
+/** What an app may ask for besides a sign-in. Each ends in one existing single-use ticket. */
+export const AppHandoffAction = z.enum(["selection-widen", "mono-full-access"]);
+export type AppHandoffAction = z.infer<typeof AppHandoffAction>;
+/** 32 bytes, base64url: a request, a code, a PKCE verifier or its S256 challenge. */
+const Bytes32 = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
+
+export const AppHandoffStatusResponse = z.object({ enabled: z.literal(true) });
+export const AppHandoffStartBody = z.object({ client: AppHandoffClient, challenge: Bytes32 });
+/** `POST /api/app/actions/start`. `vault` is not a Mono: the desktop uses that word as the scope of vault tickets. */
+export const AppActionStartBody = z
+  .object({ client: AppHandoffClient, challenge: Bytes32, action: AppHandoffAction, desktopId: Id.max(128), deviceId: Id.max(128), monoId: z.string().min(1).max(256).optional() })
+  .refine((body) => (body.action === "mono-full-access") === (body.monoId !== undefined) && body.monoId !== "vault", { message: "Wrong Mono for this action" });
+export const AppHandoffStartResponse = z.object({ request: Bytes32, expiresAt: z.number() });
+export const AppHandoffRequestBody = z.object({ request: Bytes32 });
+/** The desktop, device and Mono are null for a sign-in. */
+export const AppHandoffDescribeResponse = z.object({
+  client: AppHandoffClient,
+  action: z.enum(["sign-in", ...AppHandoffAction.options]),
+  expiresAt: z.number(),
+  desktopName: z.string().nullable(),
+  deviceName: z.string().nullable(),
+  deviceFingerprint: z.string().nullable(),
+  monoId: z.string().nullable(),
+});
+export type AppHandoffDescription = z.infer<typeof AppHandoffDescribeResponse>;
+export const AppHandoffOptionsResponse = z.object({ options: WebAuthnOptions });
+export const AppHandoffApproveBody = z.object({ request: Bytes32, response: WebAuthnResponse });
+/** `code` lives 60 seconds and is used once, together with the verifier of the app that started the request. */
+export const AppHandoffApproveResponse = z.object({ code: Bytes32 });
+export const AppHandoffExchangeBody = z.object({ client: AppHandoffClient, request: Bytes32, code: Bytes32, verifier: Bytes32 });
+/** The ticket is the one the desktop already knows: a selection ticket, or a Mono browser ticket. */
+export const AppActionExchangeResponse = z.object({ action: AppHandoffAction, ticket: z.string().min(1).max(256), expiresAt: z.number() });
+
 export const ReauthOptionsResponse = WebAuthnChallenge;
 export const ReauthVerifyBody = WebAuthnVerifyBody;
 /** `reauthAt` starts the 5 minute "fresh" window. */
@@ -553,6 +591,7 @@ export const API_MODULES = [
   "peers",
   "push",
   "relay",
+  "handoff",
 ] as const;
 export type ApiModule = (typeof API_MODULES)[number];
 
@@ -568,7 +607,7 @@ export interface RouteRequest {
  * either unlimited (health, public GETs) or falls under the general authenticated limit
  * (120 per session per minute, in memory), which needs no per-route flag.
  */
-export const RATE_LIMIT_GROUPS = ["register", "login", "recover", "pair-start", "pair-poll", "push-notify", "push-test"] as const;
+export const RATE_LIMIT_GROUPS = ["register", "login", "recover", "pair-start", "pair-poll", "push-notify", "push-test", "app-handoff"] as const;
 export type RateLimitGroup = (typeof RATE_LIMIT_GROUPS)[number];
 
 export interface ApiRoute {
@@ -615,6 +654,15 @@ export const API_ROUTES: readonly ApiRoute[] = [
   r({ method: "POST", path: "/api/auth/reauth/verify", auth: "session", module: "auth", request: { body: ReauthVerifyBody }, response: ReauthVerifyResponse }),
   r({ method: "POST", path: "/api/auth/recover", rateLimit: "recover", auth: "public", module: "auth", request: { body: RecoverBody }, response: RecoverResponse }),
   r({ method: "POST", path: "/api/auth/logout", auth: "session", module: "auth", request: { body: LogoutBody }, response: Ok }),
+
+  r({ method: "GET", path: "/api/auth/app", auth: "public", module: "handoff", request: {}, response: AppHandoffStatusResponse }),
+  r({ method: "POST", path: "/api/auth/app/start", rateLimit: "app-handoff", auth: "public", module: "handoff", request: { body: AppHandoffStartBody }, response: AppHandoffStartResponse }),
+  r({ method: "POST", path: "/api/auth/app/describe", rateLimit: "app-handoff", auth: "public", module: "handoff", request: { body: AppHandoffRequestBody }, response: AppHandoffDescribeResponse }),
+  r({ method: "POST", path: "/api/auth/app/options", rateLimit: "app-handoff", auth: "public", module: "handoff", request: { body: AppHandoffRequestBody }, response: AppHandoffOptionsResponse }),
+  r({ method: "POST", path: "/api/auth/app/approve", rateLimit: "app-handoff", auth: "public", module: "handoff", request: { body: AppHandoffApproveBody }, response: AppHandoffApproveResponse }),
+  r({ method: "POST", path: "/api/auth/app/exchange", rateLimit: "app-handoff", auth: "public", module: "handoff", request: { body: AppHandoffExchangeBody }, response: LoginVerifyResponse }),
+  r({ method: "POST", path: "/api/app/actions/start", auth: "session", module: "handoff", request: { body: AppActionStartBody }, response: AppHandoffStartResponse }),
+  r({ method: "POST", path: "/api/app/actions/exchange", auth: "session", module: "handoff", request: { body: AppHandoffExchangeBody }, response: AppActionExchangeResponse }),
 
   r({ method: "GET", path: "/api/me", auth: "session", module: "me", request: {}, response: MeResponse }),
   r({ method: "PATCH", path: "/api/me", auth: "session", module: "me", request: { body: PatchMeBody }, response: PatchMeResponse }),

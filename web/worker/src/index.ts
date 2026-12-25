@@ -5,6 +5,7 @@ import { apiError, type AppEnv } from "./http.ts";
 import { scheduled } from "./cron.ts";
 import { landingRoutes } from "./landing.ts";
 import { securityHeaders } from "./middleware/security.ts";
+import { HANDOFF_PATHS, handoffGate } from "./modules/handoff/gate.ts";
 import { MODULES } from "./modules/index.ts";
 import { routes as transfers } from "./modules/transfers/index.ts";
 
@@ -16,6 +17,9 @@ export function createApp(): Hono<AppEnv> {
   // 1. Security headers on every response. Per-route checks (Origin, CSRF, rate limit, auth) run
   //    inside each module route, in the order of architecture.md 4.1 (see modules/define.ts).
   app.use("*", securityHeaders);
+
+  // The app handoff is off by default: its paths then answer like unknown ones, before any other check.
+  for (const path of HANDOFF_PATHS) app.use(path, handoffGate);
 
   // 2. One sub-app per module, generated from the protocol route registry.
   for (const entry of Object.values(MODULES)) {

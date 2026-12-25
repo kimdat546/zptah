@@ -9,6 +9,7 @@ import { apiError, respond, type AppContext, type AppEnv } from "../../http.ts";
 import { clientIp, ipHash } from "../../lib/ip.ts";
 import { nowSeconds } from "../../lib/time.ts";
 import { auditStatement } from "../audit/audit.ts";
+import { endApprovedSignIns } from "../handoff/gate.ts";
 import { limitHandleAttempts } from "../ratelimit/index.ts";
 import { closeSessionSockets, createSession, listSessionIdHashes, SESSION_CREATED_SQL } from "../sessions/session.ts";
 import { hashRecoveryCode } from "./codes.ts";
@@ -74,6 +75,7 @@ export const recover: Handler<AppEnv> = async (c) => {
     session.statement,
     c.env.DB.prepare(MARK_CODE_USED_SQL).bind(now, row.code_id),
     c.env.DB.prepare(DELETE_OTHER_SESSIONS_SQL).bind(row.id, session.idHash, ...created.params),
+    ...endApprovedSignIns(c.env, row.id, created),
     auditStatement(
       c.env,
       { action: "recovery.use", meta: { codesLeft, revokedSessions: oldSessions.length, ipHash: ip }, actorUserId: row.id, targetType: "user", targetId: row.id, ts: now },

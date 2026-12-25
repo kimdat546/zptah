@@ -19,6 +19,8 @@ declare namespace Cloudflare {
     /** Rotation only (deploy-runbook.md "VAPID key rotation"): the previous public key and its key id. Unset otherwise. */
     VAPID_PREVIOUS_PUBLIC_KEY?: string;
     VAPID_PREVIOUS_KEY_ID?: string;
+    /** `on` lets the iPhone app sign in and ask for passkey steps on a page of this server (app-handoff.md). Off otherwise. */
+    APP_HANDOFF?: string;
     /** Decimal string. "0" means unlimited. */
     MAX_USERS: string;
     MAX_DESKTOPS_PER_USER: string;

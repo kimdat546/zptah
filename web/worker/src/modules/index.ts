@@ -9,6 +9,7 @@ import * as authCleanup from "./auth/cleanup.ts";
 import * as desktopsCleanup from "./desktops/cleanup.ts";
 import * as devicesCleanup from "./devices/cleanup.ts";
 import * as grantsCleanup from "./grants/cleanup.ts";
+import * as handoffCleanup from "./handoff/cleanup.ts";
 import * as healthCleanup from "./health/cleanup.ts";
 import * as invitesCleanup from "./invites/cleanup.ts";
 import * as meCleanup from "./me/cleanup.ts";
@@ -26,6 +27,7 @@ import { routes as auth } from "./auth/index.ts";
 import { routes as desktops } from "./desktops/index.ts";
 import { routes as devices } from "./devices/index.ts";
 import { routes as grants } from "./grants/index.ts";
+import { routes as handoff } from "./handoff/index.ts";
 import { routes as health } from "./health/index.ts";
 import { routes as invites } from "./invites/index.ts";
 import { routes as me } from "./me/index.ts";
@@ -61,6 +63,7 @@ export const MODULES = {
   peers: { routes: peers, cleanup: peersCleanup.cleanup },
   push: { routes: push, cleanup: pushCleanup.cleanup },
   relay: { routes: relay, cleanup: relayCleanup.cleanup },
+  handoff: { routes: handoff, cleanup: handoffCleanup.cleanup },
 } as const satisfies Record<string, ModuleEntry>;
 
 export type ModuleName = keyof typeof MODULES;

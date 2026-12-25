@@ -32,6 +32,8 @@ export const RETENTION = {
   monoBrowserTickets: HOUR,
   /** `device_approve_tickets`: removed 1 hour after they expire (used tickets go with them). */
   deviceApproveTickets: HOUR,
+  /** `app_handoffs`: removed 1 hour after they expire (used requests go with them). */
+  appHandoffs: HOUR,
   /** `audit_log`: 180 days. */
   auditLog: 180 * DAY,
 } as const;
