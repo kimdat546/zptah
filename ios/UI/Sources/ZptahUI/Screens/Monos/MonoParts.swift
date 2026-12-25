@@ -99,6 +99,21 @@ extension AppStore {
             } catch {
                 toast = error.localizedDescription
             }
+            monoChanges += 1
         }
+    }
+}
+
+extension View {
+    /// Keeps a page true to the computer: it reads again after each change from this phone, and every few seconds for
+    /// what is changed at the computer, which says nothing about a Mono's model, access or heartbeat by itself.
+    func keepsReading(_ store: AppStore, every seconds: Double, _ read: @escaping () async -> Void) -> some View {
+        task {
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(seconds))
+                if !Task.isCancelled, store.canAnswerNow { await read() }
+            }
+        }
+        .onChange(of: store.monoChanges) { Task { await read() } }
     }
 }

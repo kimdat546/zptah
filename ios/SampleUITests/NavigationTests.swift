@@ -485,6 +485,21 @@ final class FinalReviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["New session"].waitForExistence(timeout: 5))
     }
 
+    /// The Access row follows Full access while Edit Mono stays open.
+    func testEditMonoShowsFullAccessWithoutBeingOpenedAgain() {
+        launch("-screen", "s49")
+        let access = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Access'")).firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 10))
+        XCTAssertFalse(access.label.contains("Full access"))
+        access.tap()
+        app.buttons["Full access…"].tap()
+        let confirm = app.buttons["Turn on Full access"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Access' AND label CONTAINS 'Full access'")).firstMatch.waitForExistence(timeout: 5))
+        shot("edit-mono-full-access")
+    }
+
     func testAStartWithALostAnswerIsStillThereAfterLeavingThePage() {
         launch("-screen", "s60", "-startLost", "YES")
         let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch

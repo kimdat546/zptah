@@ -198,7 +198,7 @@ extension SampleBackend: MonosBackend {
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
     public func details(of mono: String) async throws -> MonoDetails {
-        var details = Samples.monoDetails
+        var details = monoDetails[mono] ?? Samples.monoDetails
         // S52 shows the Mono idle.
         if store.monoAnchor == "mind" { details.working = false }
         return details
@@ -240,6 +240,17 @@ extension SampleBackend: MonosBackend {
     }
 
     public func update(_ change: MonoChange, mono: String) async throws {
+        var details = monoDetails[mono] ?? Samples.monoDetails
+        switch change {
+        case .heartbeat(let minutes): details.heartbeatMinutes = minutes
+        case .acceptsPeerMessages(let on): details.acceptsPeerMessages = on
+        case .subsessions(_, let model): details.subsessionsModel = model
+        case .subsessionsInherit: details.subsessionsModel = nil
+        case .addProject(let id): details.projectIds.append(id)
+        case .removeProject(let id): details.projectIds.removeAll { $0 == id }
+        case .name, .look: break
+        }
+        monoDetails[mono] = details
         guard let at = store.monos.firstIndex(where: { $0.id == mono }) else { return }
         if case .name(let name) = change { store.monos[at].name = name }
         if case .look(let look) = change { store.monos[at].look = look }
@@ -271,5 +282,9 @@ extension SampleBackend: MonosBackend {
         openChats.filter { $0.ref.id == mono }.forEach { $0.items = []; $0.isNew = true }
     }
 
-    public func turnOnFullAccess(mono: String) async throws {}
+    public func turnOnFullAccess(mono: String) async throws {
+        var catalog = monoCatalogs[mono] ?? Samples.catalog(access: "auto")
+        catalog.access = "full-access"
+        monoCatalogs[mono] = catalog
+    }
 }

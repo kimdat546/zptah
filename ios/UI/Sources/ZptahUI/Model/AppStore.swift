@@ -23,6 +23,8 @@ public final class AppStore {
     /// Monos left out of the lists, on this phone only.
     public private(set) var hiddenMonos: Set<String> = []
     public var monoSheet: MonoSheet?
+    /// Goes up when a change to a Mono has ended, saved or not: an open page of a Mono reads it again.
+    public var monoChanges = 0
     /// The task board of each Mono read so far.
     public var monoBoards: [String: MonoBoard] = [:]
     /// The part of the details page to start at, and the name a new Mono starts with (samples).

@@ -6,6 +6,9 @@ struct MonoEditScreen: View {
     let mono: String
     @State private var details: MonoDetails?
     @State private var reload = 0
+    /// Counts the reads and the changes made here, so that an answer that comes late does not undo a newer one.
+    @State private var reads = 0
+    @State private var saving = 0
     @State private var sheet: Picker?
     /// Holds the model, account and access of the Mono's chat.
     @State private var box: ChatStore
@@ -34,6 +37,7 @@ struct MonoEditScreen: View {
             guard let composer = store.composer else { return }
             try? await composer.loadCatalog(box)
         }
+        .keepsReading(store, every: 6) { await reread() }
         .bottomSheet(item: $sheet, height: { $0 == .model ? 772 : 560 }) { picker in
             switch picker {
             case .name: if let summary { MonoNameSheet(store: store, mono: summary) { sheet = nil } }
@@ -146,23 +150,42 @@ struct MonoEditScreen: View {
 
     static func interval(_ minutes: Int) -> String { minutes == 0 ? "Off" : minutes < 60 ? "\(minutes) min" : "\(minutes / 60) h" }
 
-    /// Shows the new value at once, and reads the Mono again when the computer refused it.
+    /// Reads the settings again. What could not be read stays as it was.
+    private func reread() async {
+        guard saving == 0, let backend = store.monosBackend else { return }
+        reads += 1
+        let mine = reads, shown = box.catalog
+        if let composer = store.composer {
+            let fresh = ChatStore(box.ref)
+            // Not over a choice made in the model sheet while this was on its way.
+            if (try? await composer.loadCatalog(fresh)) != nil, mine == reads, box.catalog == shown { box.catalog = fresh.catalog }
+        }
+        if details != nil, let next = try? await backend.details(of: mono), mine == reads, saving == 0 { details = next }
+    }
+
+    /// Shows the new value at once, then what the computer has.
     private func save(_ change: MonoChange, _ apply: (inout MonoDetails) -> Void) {
         guard store.canAnswerNow, let backend = store.monosBackend else { return }
         if var next = details { apply(&next); details = next }
+        reads += 1
+        saving += 1
         Task {
             do { try await backend.update(change, mono: mono) } catch {
                 store.toast = error.localizedDescription
                 details = nil
                 reload += 1
             }
+            saving -= 1
+            store.monoChanges += 1
         }
     }
 
     private func configure(_ change: SessionChange) {
         guard let composer = store.composer else { return }
+        reads += 1
         Task {
             do { try await composer.configure(change, in: box) } catch { store.toast = error.localizedDescription }
+            store.monoChanges += 1
         }
     }
 }

@@ -162,6 +162,7 @@ extension SampleBackend: ComposerBackend {
     public func loadCatalog(_ chat: ChatStore) async throws {
         // The settings of a Mono (S49) show another access than the chats do.
         let editing = if case .monos(.edit) = store.path.last { true } else { false }
+        if chat.ref.kind == .mono, chat.catalog == nil { chat.catalog = monoCatalogs[chat.ref.id] }
         if chat.catalog == nil { chat.catalog = Samples.catalog(access: editing ? "auto-accept-edits" : "supervised") }
     }
 
@@ -179,6 +180,7 @@ extension SampleBackend: ComposerBackend {
             chat.usageLimit = nil
         case .compactWindow(let window): chat.context?.compactWindow = window
         }
+        if chat.ref.kind == .mono { monoCatalogs[chat.ref.id] = chat.catalog }
     }
 
     public func commands(for chat: ChatStore) async throws -> [SlashItem] {
