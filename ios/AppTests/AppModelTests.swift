@@ -159,7 +159,8 @@ final class AppModelTests: XCTestCase {
         }
         for n in 1...40 { link.listener.onWatchFrame(rid: link.rids[0], frameJson: frame("Answer \(n)", n < 40)) }
         link.listener.onWatchClosed(rid: link.rids[0], error: "The computer closed it")
-        await until("the last frame, then the end") { chat.error == "The computer closed it" }
+        // The end can show just before the rows of the last frame, which are read after it.
+        await until("the last frame and the end") { chat.error == "The computer closed it" && chat.items.last?.content == .text("Answer 40") }
         XCTAssertEqual(chat.items.map(\.content), [.text("First"), .text("Answer 40")])
         XCTAssertFalse(chat.isWorking)
         link.listener.onWatchFrame(rid: link.rids[0], frameJson: frame("Too late", true))
