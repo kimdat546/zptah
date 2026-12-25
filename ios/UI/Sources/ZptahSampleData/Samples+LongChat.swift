@@ -8,6 +8,9 @@ public struct SampleLongChat {
     public var items = Duration.milliseconds(300)
     /// How long a page of earlier turns takes.
     public var older = Duration.milliseconds(300)
+    /// What else happens while it opens: "live" (an answer still being written), "twice" (a few turns first, then all),
+    /// "ids" (all rows replaced), "tall" (rows of many screens).
+    public var kind = ""
     /// Turns held by the computer, those sent first, and those of one page.
     static let turns = 100, window = 40, page = 20
     public init() {}
@@ -34,25 +37,48 @@ public struct SampleLongChat {
         return items
     }
 
+    func shaped(_ items: [ChatItem]) -> [ChatItem] {
+        guard kind == "tall" else { return items }
+        return items.enumerated().map { index, item in
+            guard index % 9 == 4, case .text(let text) = item.content else { return item }
+            return ChatItem(id: item.id, .text(String(repeating: text + "\n\n", count: 12)))
+        }
+    }
+
     static func turns(_ range: ClosedRange<Int>) -> [ChatItem] { range.flatMap(turn) }
 }
 
 extension SampleBackend {
     func openLong(_ chat: ChatStore, _ long: SampleLongChat) {
         chat.subtitle = "Online"
+        let total = SampleLongChat.turns
+        let window = long.shaped(SampleLongChat.turns(total - SampleLongChat.window + 1...total))
         Task {
             try? await Task.sleep(for: long.items)
             chat.hasOlder = true
-            chat.items = SampleLongChat.turns(SampleLongChat.turns - SampleLongChat.window + 1...SampleLongChat.turns)
+            if long.kind == "twice" || long.kind == "ids" {
+                chat.items = long.kind == "twice" ? Array(window.suffix(14)) : window.map { ChatItem(id: "first/" + $0.id, $0.content) }
+                try? await Task.sleep(for: .milliseconds(400))
+            }
+            chat.items = window
+            guard long.kind == "live" else { return }
+            chat.isWorking = true
+            for n in 1...40 {
+                try? await Task.sleep(for: .milliseconds(120))
+                if n % 8 == 1 { chat.items.append(ChatItem(id: "live-\(n / 8)", .text("Writing."))) }
+                guard let last = chat.items.last, case .text(let text) = last.content else { return }
+                chat.items[chat.items.count - 1] = ChatItem(id: last.id, .text(text + " More words of answer \(n) arrive while the page opens."))
+            }
+            chat.isWorking = false
         }
     }
 
-    func loadOlderLong(_ chat: ChatStore, _ long: SampleLongChat) async {
-        sampleOlderAsked += 1
+    func loadOlderLong(_ chat: ChatStore, _ long: SampleLongChat, _ ready: () async -> Void) async {
         try? await Task.sleep(for: long.older)
+        await ready()
         guard let first = chat.items.first?.id, let n = Int(first.split(separator: "/")[0].dropFirst(5)), n > 1 else { return }
         let from = max(1, n - SampleLongChat.page)
         chat.hasOlder = from > 1
-        chat.items = SampleLongChat.turns(from...n - 1) + chat.items
+        chat.items = long.shaped(SampleLongChat.turns(from...n - 1)) + chat.items
     }
 }

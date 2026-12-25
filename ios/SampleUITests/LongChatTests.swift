@@ -1,3 +1,4 @@
+import UIKit
 import XCTest
 
 /// A long chat whose turns arrive after the page is on screen, with earlier pages to load, opened from Home.
@@ -10,8 +11,9 @@ final class LongChatTests: XCTestCase {
         app = XCUIApplication()
     }
 
-    private func launch(itemsAfter: Int, olderAfter: Int, _ more: String...) {
-        app.launchArguments = ["-hideSampleTag", "YES", "-longChat", "YES", "-itemsAfter", "\(itemsAfter)", "-olderAfter", "\(olderAfter)"] + more
+    /// The first turns come `items` ms after the page is on screen, a page of earlier ones after `older` ms.
+    private func launch(_ kind: String, items: Int = 300, older: Int = 300) {
+        app.launchArguments = ["-hideSampleTag", "YES", "-longChat", "YES", "-itemsAfter", "\(items)", "-olderAfter", "\(older)", "-longKind", kind]
         app.launch()
     }
 
@@ -22,6 +24,8 @@ final class LongChatTests: XCTestCase {
 
     private var end: XCUIElement { app.staticTexts["End of answer 100."].firstMatch }
     private var jump: XCUIElement { app.buttons["Go to the latest message"].firstMatch }
+    private var field: XCUIElement { app.textViews.firstMatch }
+    private func words(_ start: String) -> XCUIElement { app.staticTexts.matching(NSPredicate(format: "label BEGINSWITH %@", start)).firstMatch }
 
     private func open() {
         let pixel = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pixel'")).firstMatch
@@ -29,36 +33,128 @@ final class LongChatTests: XCTestCase {
         pixel.tap()
     }
 
-    private func onScreen(_ element: XCUIElement) -> Bool { element.exists && app.frame.contains(element.frame) && element.isHittable }
+    /// Between the header and the message box.
+    private func isRead(_ element: XCUIElement) -> Bool { element.exists && element.frame.minY > 90 && element.frame.maxY < field.frame.minY + 1 }
 
-    /// The number of the first question or end of an answer that is on screen, and where it is.
-    private func marks() -> [(label: String, y: CGFloat)] {
-        guard let root = try? app.snapshot() else { return [] }
-        var found: [(String, CGFloat)] = []
+    /// The last message with these words ends right above the message box. From one snapshot: the text may be growing.
+    private func endsWith(_ start: String) -> Bool {
+        guard let root = try? app.snapshot() else { return false }
+        var found: CGFloat = 0, box: CGFloat = 0
         func walk(_ element: any XCUIElementSnapshot) {
-            let label = element.label
-            if label.hasPrefix("End of answer") || label.contains("Question "), element.frame.minY > 100, element.frame.maxY < app.frame.height - 100, element.frame.height > 0 { found.append((String(label.prefix(40)), element.frame.minY)) }
+            if element.elementType == .textView { box = element.frame.minY }
+            if element.elementType == .staticText, element.label.hasPrefix(start) { found = max(found, element.frame.maxY) }
             element.children.forEach(walk)
         }
         walk(root)
-        return found
+        return box - found > -5 && box - found < 90
     }
 
-    /// Opened several times, with fast and slow pages: always its end, and still its end a few seconds later.
-    func testALongChatOpensAtItsEndAndStaysThere() {
-        for (index, (items, older)) in [(0, 50), (300, 50), (300, 1500), (900, 300)].enumerated() {
-            launch(itemsAfter: items, olderAfter: older)
-            for time in 1...3 {
-                open()
-                XCTAssertTrue(end.waitForExistence(timeout: 10), "the last message, items after \(items) ms")
-                for second in 0..<4 {
-                    shot("long-\(index)-\(time)-\(second)")
-                    XCTAssertTrue(onScreen(end), "the end is on screen \(second) s after it opened (items \(items) ms, older \(older) ms, time \(time))")
-                    XCTAssertFalse(jump.exists, "no button at the end")
-                    Thread.sleep(forTimeInterval: 1)
-                }
-                app.buttons["Back"].tap()
+    /// A tap on the clock takes a list to its top.
+    private func tapTheClock() { app.coordinate(withNormalizedOffset: CGVector(dx: 0.2, dy: 0.02)).tap() }
+
+    /// Opened from Home more than once: at its end each time, and still there after earlier messages could have come.
+    private func opensAtItsEnd(_ kind: String, items: Int = 300, older: Int = 300, last: String = "End of answer 100") {
+        launch(kind, items: items, older: older)
+        for time in 1...3 {
+            open()
+            XCTAssertTrue(words(last).waitForExistence(timeout: 10), "the last message, time \(time)")
+            for look in 0..<2 {
+                Thread.sleep(forTimeInterval: 0.8)
+                shot("long-\(kind)-\(older)-\(time)-\(look)")
+                XCTAssertTrue(endsWith(last), "the end is on screen, time \(time), look \(look)")
+                XCTAssertFalse(jump.exists, "no button at the end, time \(time), look \(look)")
             }
+            app.buttons["Back"].tap()
         }
+    }
+
+    func testOpensAtItsEnd() { opensAtItsEnd("") }
+    func testOpensAtItsEndWithASlowEarlierPage() { opensAtItsEnd("", items: 900, older: 1200) }
+    func testOpensAtItsEndWithVeryTallMessages() { opensAtItsEnd("tall") }
+    func testOpensAtItsEndWhenTheMessagesComeInTwoParts() { opensAtItsEnd("twice") }
+    func testOpensAtItsEndWhileAnAnswerIsWritten() { opensAtItsEnd("live", last: "Writing. ") }
+
+    /// Earlier messages come only once the user goes up, and what is read stays where it is.
+    private func earlierMessagesLeaveThePlace(_ kind: String) {
+        launch(kind, older: 1500)
+        open()
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+        XCTAssertFalse(jump.exists)
+        tapTheClock()
+        let first = words("You: Question 61.")
+        XCTAssertTrue(first.waitForExistence(timeout: 5), "no earlier message was loaded before")
+        XCTAssertTrue(jump.exists, "the way back to the end")
+        Thread.sleep(forTimeInterval: 0.7)
+        let place = first.frame.minY
+        shot("earlier-\(kind)-before")
+        XCTAssertTrue(app.staticTexts["End of answer 60."].firstMatch.waitForExistence(timeout: 5), "the page before")
+        Thread.sleep(forTimeInterval: 0.5)
+        shot("earlier-\(kind)-after")
+        XCTAssertEqual(first.frame.minY, place, accuracy: 3)
+        app.swipeDown()
+        Thread.sleep(forTimeInterval: 1)
+        shot("earlier-\(kind)-up")
+        jump.tap()
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 5))
+        XCTAssertTrue(isRead(end))
+    }
+
+    func testEarlierMessagesLeaveThePlace() { earlierMessagesLeaveThePlace("") }
+    func testEarlierMessagesLeaveThePlaceBetweenVeryTallOnes() { earlierMessagesLeaveThePlace("tall") }
+
+    /// New messages are followed at the end only, also over the keyboard.
+    func testNewMessagesAreFollowedAtTheEndOnly() {
+        launch("")
+        open()
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        shot("follow-keyboard")
+        XCTAssertTrue(isRead(end), "the end is above the keyboard")
+        field.typeText("Thanks")
+        app.buttons["Send"].tap()
+        let reply = words("This is a sample reply.")
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(isRead(reply), "the reply is followed")
+        XCTAssertFalse(jump.exists)
+
+        app.swipeDown(velocity: .slow)
+        XCTAssertTrue(jump.waitForExistence(timeout: 5))
+        app.buttons["Back"].tap()
+    }
+
+    func testAnAnswerBeingWrittenDoesNotPullTheUserBack() {
+        launch("live")
+        open()
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        app.swipeDown(velocity: .fast)
+        XCTAssertTrue(jump.waitForExistence(timeout: 3))
+        Thread.sleep(forTimeInterval: 0.5)
+        let before = XCUIScreen.main.screenshot().image.cgImage?.cropping(to: CGRect(x: 0, y: 500, width: 900, height: 1200)).flatMap { UIImage(cgImage: $0).pngData() }
+        Thread.sleep(forTimeInterval: 1)
+        let after = XCUIScreen.main.screenshot().image.cgImage?.cropping(to: CGRect(x: 0, y: 500, width: 900, height: 1200)).flatMap { UIImage(cgImage: $0).pngData() }
+        shot("live-away")
+        XCTAssertEqual(before, after, "what is read does not move")
+        XCTAssertTrue(jump.exists)
+    }
+
+    /// The actions of a message are brought on screen, although the list is held at its end.
+    func testTheActionsOfAMessageStayOnScreen() {
+        launch("twice")
+        open()
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        Thread.sleep(forTimeInterval: 1.5)
+        end.press(forDuration: 1)
+        let copy = app.buttons["Copy"].firstMatch
+        XCTAssertTrue(copy.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.6)
+        shot("actions")
+        XCTAssertTrue(copy.isHittable)
+        copy.tap()
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(endsWith("End of answer 100"))
     }
 }

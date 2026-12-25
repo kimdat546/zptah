@@ -135,7 +135,9 @@ final class AppModelTests: XCTestCase {
         link.listener.onWatchFrame(rid: link.rids[0], frameJson: JSON.text(["order": ["t3", "t4"], "turns": turns(3...4), "older": true, "busy": false]))
         await until("turns") { backend.chats[chat.id]?.link.turns.count == 2 }
         link.answer("conversation.older", .success(JSON.text(["turns": turns(1...2), "older": false])))
-        await backend.loadOlder(chat)
+        var heldBack: Int?
+        await backend.loadOlder(chat) { heldBack = backend.chats[chat.id]?.link.earlier.turns.count }
+        XCTAssertEqual(heldBack, 0, "the page waits until the list can take it")
         XCTAssertEqual(backend.chats[chat.id]?.link.earlier.turns.count, 2)
         link.listener.onWatchClosed(rid: link.rids[0], error: nil)
         link.listener.onStatus(status: .confirmed(permission: "control"))

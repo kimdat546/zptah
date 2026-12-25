@@ -7,11 +7,12 @@ extension LinkBackend: TranscriptBackend {
     /// The most of a file the phone takes. Larger ones stay on the computer.
     private static let maxFile = 8 * 1024 * 1024
 
-    func loadOlder(_ chat: ChatStore) async {
+    func loadOlder(_ chat: ChatStore, ready: () async -> Void) async {
         guard let link = chats[chat.id]?.link, let first = link.earlier.first ?? link.turns.first?.id else { return }
         do {
             let reply = try await model.request("conversation.older", ["conversationId": link.target.conversationId, "before": first, "limit": 20])
             let turns = reply["turns"] as? [[String: Any]] ?? []
+            await ready()
             link.earlier.add(turns, before: first, more: reply["older"] as? Bool == true)
             show(chat)
         } catch {

@@ -4,13 +4,17 @@ import SwiftUI
 struct ChatScreen: View {
     let store: AppStore
     @State private var chat: ChatStore
-    @State private var atBottom = true
+    /// The end is off the screen because the user went away from it.
+    @State private var awayFromEnd = false
+    @State private var opened = false
+    @State private var driver = ScrollDriver()
     @State private var typing = false
     @State private var adding = false
     @State private var source: AttachmentSource?
     @State private var dictation = Dictation()
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let bottom = "bottom"
+    private static let top: CGFloat = 8
 
     init(store: AppStore, ref: ChatRef) {
         self.store = store
@@ -40,8 +44,8 @@ struct ChatScreen: View {
                         .foregroundStyle(Tone.muted)
                         .frame(maxWidth: .infinity, minHeight: 24)
                         .padding(.bottom, 10)
+                        .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { driver.aboveFirst = Self.top + $0 }
                         .accessibilityElement(children: .combine)
-                        .onAppear { loadOlder(proxy) }
                     }
                     ForEach(Array(chat.items.enumerated()), id: \.element.id) { index, item in
                         VStack(alignment: .leading, spacing: 14) {
@@ -93,18 +97,19 @@ struct ChatScreen: View {
                         .padding(.top, 18)
                     }
                     Color.clear.frame(height: 1).id(Self.bottom)
-                        .onAppear { atBottom = true }
-                        .onDisappear { atBottom = false }
                 }
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, Metric.margin)
-                .padding(.top, 8)
+                .padding(.top, Self.top)
                 .padding(.bottom, 16)
+                .background { ScrollProbe(driver: driver).accessibilityHidden(true) }
                 .contentShape(Rectangle())
                 .onTapGesture { if acted != nil { chat.sheet = nil } }
             }
-            .defaultScrollAnchor(chat.opensAtTop ? .top : .bottom)
+            // Only while it opens. Kept on, iOS holds the end at the heights it guesses for rows put in above, and shows
+            // an empty page there; afterwards `ChatScroll` holds it.
+            .defaultScrollAnchor(opened ? nil : chat.opensAtTop ? .top : .bottom)
             .scrollDismissesKeyboard(.interactively)
             .safeAreaInset(edge: .top, spacing: 0) {
                 PageHeader(title: chat.unavailable == nil ? title : "Session", subtitle: chat.unavailable == nil ? headerSubtitle : nil, action: detailsAction)
@@ -113,16 +118,23 @@ struct ChatScreen: View {
             }
             .safeAreaInset(edge: .bottom, spacing: 0) { footer(proxy) }
             .onChange(of: chat.items.count) { before, _ in
-                // The end marker says whether the end is on screen; a chat read from its start is left there.
-                if atBottom, !(before == 0 && chat.opensAtTop) { scrollToEnd(proxy) }
+                // A chat read from its start is left there. The first messages are shown at the end, not scrolled to.
+                if before > 0, driver.scroll.follows || driver.scroll.atEnd { scrollToEnd(proxy) }
             }
             // What appears under the last message is brought into view, like a new one.
             .onChange(of: [chat.notices.count, chat.unsent == nil ? 0 : 1, chat.usageLimit == nil ? 0 : 1]) { _, now in
-                if atBottom, !chat.opensAtTop, now != [0, 0, 0] { scrollToEnd(proxy) }
+                if driver.scroll.follows, now != [0, 0, 0] { scrollToEnd(proxy) }
             }
-            .onChange(of: typing) { if typing, atBottom, !chat.opensAtTop { scrollToEnd(proxy) } }
+            .onChange(of: typing) { if typing, driver.scroll.follows { scrollToEnd(proxy) } }
+            .onAppear {
+                driver.changed = { [weak driver] in if let driver { listMoved(driver, proxy) } }
+                driver.note()
+            }
+            // The callback holds this view, which holds the driver.
+            .onDisappear { driver.changed = nil }
             .onChange(of: acted) { _, id in if let id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id) } } }
         }
+        .onChange(of: chat.items.isEmpty) { driver.note() }
         .background {
             // The project's photo, on this phone only (S218).
             if let image = backgroundImage {
@@ -241,14 +253,43 @@ struct ChatScreen: View {
         }
     }
 
-    private func loadOlder(_ proxy: ScrollViewProxy) {
-        guard !chat.loadingOlder, !chat.items.isEmpty, let backend = store.transcript else { return }
+    /// The list moved, or something in it changed its height.
+    private func listMoved(_ driver: ScrollDriver, _ proxy: ScrollViewProxy) {
+        guard let now = driver.metrics else { return }
+        let step = driver.scroll.moved(to: now, isEmpty: chat.items.isEmpty, opensAtTop: chat.opensAtTop, hasOlder: chat.hasOlder, isLoading: chat.loadingOlder)
+        let away = !chat.items.isEmpty && !driver.scroll.follows && !driver.scroll.atEnd
+        if awayFromEnd != away { awayFromEnd = away }
+        if opened != driver.scroll.opened { opened = driver.scroll.opened }
+        switch step {
+        case .none: break
+        // The actions of a message are being shown, wherever it is.
+        case .toEnd where acted != nil: break
+        case .toEnd: proxy.scrollTo(Self.bottom, anchor: .bottom)
+        case .loadOlder: loadOlder(driver, proxy)
+        }
+    }
+
+    private func loadOlder(_ driver: ScrollDriver, _ proxy: ScrollViewProxy) {
+        guard !chat.loadingOlder, let first = chat.items.first?.id, let backend = store.transcript else { return }
         chat.loadingOlder = true
-        let first = chat.items.first?.id
         Task {
-            await backend.loadOlder(chat)
+            var above: CGFloat?
+            await backend.loadOlder(chat) {
+                await driver.restNearTop()
+                above = driver.metrics?.above
+            }
+            // The rows put in are as high as the list guesses, so the place is found by its row and not by an offset.
+            // No other page is asked for on the way: the list is at its top until then.
+            if let above, let at = chat.items.firstIndex(where: { $0.id == first }), at > 0 {
+                await driver.layout()
+                proxy.scrollTo(first, anchor: .top)
+                await driver.layout()
+                // The first row had no gap above it.
+                let gap = isHidden(chat.items[at]) ? 0 : Self.space(before: chat.items[at].content, after: chat.items[at - 1].content)
+                driver.move(by: above - driver.aboveFirst + gap)
+            }
             chat.loadingOlder = false
-            if let first, chat.items.first?.id != first { proxy.scrollTo(first, anchor: .top) }
+            driver.note()
         }
     }
 
@@ -274,7 +315,7 @@ struct ChatScreen: View {
 
     private func bar(_ proxy: ScrollViewProxy) -> some View {
         VStack(alignment: .trailing, spacing: 16) {
-            if !atBottom || chat.jumpVisible {
+            if awayFromEnd || chat.jumpVisible {
                 GlassIconButton(icon: .arrowDown, label: "Go to the latest message") { scrollToEnd(proxy) }
                     .padding(.trailing, Metric.margin)
                     .transition(.opacity)
@@ -296,7 +337,7 @@ struct ChatScreen: View {
         }
         .padding(.bottom, typing ? 8 : 2)
         .background(alignment: .bottom) { BottomFade(height: 88).ignoresSafeArea(edges: .bottom) }
-        .animation(.easeOut(duration: 0.15), value: atBottom)
+        .animation(.easeOut(duration: 0.15), value: awayFromEnd)
     }
 
     private var composerBox: some View {
@@ -432,6 +473,8 @@ struct ChatScreen: View {
     }
 
     private func scrollToEnd(_ proxy: ScrollViewProxy) {
+        driver.scroll.jumpToEnd()
+        awayFromEnd = false
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottom, anchor: .bottom) }
     }
 

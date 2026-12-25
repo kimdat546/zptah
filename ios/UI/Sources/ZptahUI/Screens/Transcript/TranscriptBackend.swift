@@ -4,7 +4,8 @@ import Foundation
 @MainActor
 public protocol TranscriptBackend: Backend {
     /// Puts the turns before the first one shown at the top of `chat`.
-    func loadOlder(_ chat: ChatStore) async
+    /// Puts the page before the first message in once it is here and `ready` returns.
+    func loadOlder(_ chat: ChatStore, ready: () async -> Void) async
     func document(_ ref: DocumentRef) async throws -> DocumentContent
     /// The file, or one of the pictures it points at.
     func file(_ ref: FileRef, asset: String?) async throws -> FileContent
