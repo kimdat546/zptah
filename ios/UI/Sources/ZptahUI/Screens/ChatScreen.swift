@@ -5,7 +5,7 @@ struct ChatScreen: View {
     let store: AppStore
     @State private var chat: ChatStore
     @State private var atBottom = true
-    @FocusState private var typing: Bool
+    @State private var typing = false
     @State private var adding = false
     @State private var source: AttachmentSource?
     @State private var dictation = Dictation()
@@ -318,6 +318,7 @@ struct ChatScreen: View {
             onDictate: composer ? { Task { typing = false; await dictation.start(chat) } } : nil,
             onModel: { chat.sheet = .model },
             onRemove: { file in chat.attachments.removeAll { $0.id == file.id } },
+            onPastePictures: composer ? { items in Task { await chat.paste(items) } } : nil,
             focus: $typing
         )
     }

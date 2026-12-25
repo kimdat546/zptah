@@ -122,6 +122,52 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Settings"].waitForExistence(timeout: 5))
     }
 
+    /// A copied screenshot can be pasted into the empty box, without iOS asking first.
+    func testACopiedPictureIsPastedAsAnAttachment() {
+        UIPasteboard.general.image = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 40)).image { context in
+            UIColor.red.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 40, height: 40))
+        }
+        launch("-screen", "chat")
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.press(forDuration: 1.2)
+        let paste = app.menuItems["Paste"].firstMatch
+        if !paste.waitForExistence(timeout: 3) { field.tap() }
+        XCTAssertTrue(paste.waitForExistence(timeout: 5), "Paste is offered for a picture")
+        shot("step-paste-menu")
+        paste.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'")).firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(XCUIApplication(bundleIdentifier: "com.apple.springboard").alerts.firstMatch.exists, "no permission is asked")
+        shot("step-pasted")
+    }
+
+    func testTheBoxFollowsTheTextSize() {
+        let field = large("chat").textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 10))
+        XCTAssertGreaterThan(field.frame.height, 66, "one line of the larger text")
+        shot("step-large-box")
+    }
+
+    func testTheBoxGrowsWithItsLinesUpToSix() {
+        launch("-screen", "chat")
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        let empty = field.frame.height
+        XCTAssertEqual(empty, 52, accuracy: 2)
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("one\ntwo\nthree")
+        XCTAssertEqual(field.value as? String, "one\ntwo\nthree", "Return makes a new line")
+        XCTAssertGreaterThan(field.frame.height, empty + 40)
+        field.typeText("\n4\n5\n6")
+        let six = field.frame.height
+        field.typeText("\n7\n8")
+        XCTAssertEqual(field.frame.height, six, accuracy: 1, "then it scrolls")
+        XCTAssertLessThan(field.frame.maxY, app.keyboards.firstMatch.frame.minY)
+        shot("step-six-lines")
+    }
+
     func testSwipeFromTheEdgeGoesBack() {
         launch("-screen", "chat")
         XCTAssertTrue(app.buttons["Back"].waitForExistence(timeout: 5))

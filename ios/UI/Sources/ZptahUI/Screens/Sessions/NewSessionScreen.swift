@@ -15,7 +15,7 @@ struct NewSessionScreen: View {
     /// The request that waits for the answer to "it may start a second one".
     @State private var second: NewSessionDraft?
     @State private var source: AttachmentSource?
-    @FocusState private var typing: Bool
+    @State private var typing = false
     @Environment(\.dismiss) private var dismiss
 
     enum Picker: String, Identifiable { case project, place, workspace, account, model; var id: String { rawValue } }
@@ -178,6 +178,7 @@ struct NewSessionScreen: View {
                     onDictate: { Task { typing = false; await dictation.start(box) } },
                     onModel: { typing = false; sheet = .model },
                     onRemove: { file in box.attachments.removeAll { $0.id == file.id } },
+                    onPastePictures: { items in Task { await box.paste(items) } },
                     focus: $typing
                 )
             }

@@ -31,7 +31,7 @@ private struct AttachmentPicker: ViewModifier {
             .fullScreenCover(isPresented: showing(.camera)) {
                 Camera { image in
                     source = nil
-                    if let image { add([Self.photo(image, name: "photo")]) }
+                    if let image { add([ChatStore.photo(image, name: "photo")]) }
                 }
                 .ignoresSafeArea()
             }
@@ -42,28 +42,17 @@ private struct AttachmentPicker: ViewModifier {
     }
 
     private func add(_ files: [(file: ComposerAttachment, scaled: Bool)]) {
-        chat.add(files.map(\.file))
-        chat.info = files.contains { $0.scaled } ? "Photo scaled to \(Int(AttachmentRules.maxImageSide)) px" : nil
+        chat.addPictured(files)
         chat.wantsKeyboard = true
     }
 
     private func take(_ items: [PhotosPickerItem]) async {
-        var files: [(ComposerAttachment, Bool)] = []
-        for (index, item) in items.enumerated() {
-            guard let data = try? await item.loadTransferable(type: Data.self), let image = UIImage(data: data) else {
-                chat.note(ComposerNotice(kind: .unreadable, title: "A photo could not be read", message: "Choose it again."))
-                continue
-            }
-            let type = item.supportedContentTypes.first
-            let name = "photo-\(chat.attachments.count + index + 1)"
-            let pixels = max(image.size.width, image.size.height) * image.scale
-            if pixels <= AttachmentRules.maxImageSide, data.count <= AttachmentRules.maxAsIsBytes, let type, [.png, .jpeg, .gif, .webP].contains(type), let mime = type.preferredMIMEType {
-                files.append((ComposerAttachment(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mimeType: mime, data: data), false))
-            } else {
-                files.append(Self.photo(image, name: name))
-            }
+        var pictures: [(data: Data?, type: UTType?)] = []
+        for item in items {
+            pictures.append((try? await item.loadTransferable(type: Data.self), item.supportedContentTypes.first))
         }
-        add(files)
+        chat.addPictures(pictures, unreadable: "A photo could not be read", again: "Choose it again.")
+        chat.wantsKeyboard = true
     }
 
     private func take(_ urls: [URL]) {
@@ -88,9 +77,57 @@ private struct AttachmentPicker: ViewModifier {
         add(files)
         chat.notices = early + chat.notices
     }
+}
+
+/// Pictures as attachments, the same whether they were picked or pasted.
+extension ChatStore {
+    /// Pasted pictures, or ones taken from another item provider.
+    func paste(_ items: [NSItemProvider]) async {
+        var pictures: [(data: Data?, type: UTType?)] = []
+        for item in items { pictures.append(await Self.picture(of: item)) }
+        addPictures(pictures, unreadable: "A picture could not be read", again: "Copy it again.")
+    }
+
+    /// A small picture in a format every provider reads goes as it is; any other becomes a JPEG.
+    func addPictures(_ pictures: [(data: Data?, type: UTType?)], unreadable: String, again: String) {
+        var files: [(file: ComposerAttachment, scaled: Bool)] = []
+        var failed = false
+        for (index, picture) in pictures.enumerated() {
+            guard let data = picture.data, let image = UIImage(data: data) else {
+                failed = true
+                continue
+            }
+            let name = "photo-\(attachments.count + index + 1)"
+            let pixels = max(image.size.width, image.size.height) * image.scale
+            if pixels <= AttachmentRules.maxImageSide, data.count <= AttachmentRules.maxAsIsBytes, let type = picture.type, [.png, .jpeg, .gif, .webP].contains(type), let mime = type.preferredMIMEType {
+                files.append((ComposerAttachment(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mimeType: mime, data: data), false))
+            } else {
+                files.append(Self.photo(image, name: name))
+            }
+        }
+        addPictured(files)
+        // After the files: adding them replaces the notices.
+        if failed { note(ComposerNotice(kind: .unreadable, title: unreadable, message: again)) }
+    }
+
+    fileprivate func addPictured(_ files: [(file: ComposerAttachment, scaled: Bool)]) {
+        add(files.map(\.file))
+        info = files.contains { $0.scaled } ? "Photo scaled to \(Int(AttachmentRules.maxImageSide)) px" : nil
+    }
+
+    private nonisolated static func picture(of item: NSItemProvider) async -> (data: Data?, type: UTType?) {
+        for identifier in item.registeredTypeIdentifiers {
+            guard let type = UTType(identifier), type.conforms(to: .image) else { continue }
+            let data: Data? = await withCheckedContinuation { done in
+                _ = item.loadDataRepresentation(forTypeIdentifier: identifier) { data, _ in done.resume(returning: data) }
+            }
+            if let data, UIImage(data: data) != nil { return (data, type) }
+        }
+        return (nil, nil)
+    }
 
     /// A picture at most 2048 px on its longer side, as JPEG.
-    private static func photo(_ image: UIImage, name: String) -> (file: ComposerAttachment, scaled: Bool) {
+    fileprivate static func photo(_ image: UIImage, name: String) -> (file: ComposerAttachment, scaled: Bool) {
         let width = image.size.width * image.scale
         let height = image.size.height * image.scale
         let size = AttachmentRules.scaled(width: width, height: height)

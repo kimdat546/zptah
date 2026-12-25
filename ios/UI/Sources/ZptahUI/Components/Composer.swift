@@ -22,7 +22,10 @@ struct Composer: View {
     var onDictate: (() -> Void)?
     var onModel: () -> Void = {}
     var onRemove: (ComposerAttachment) -> Void = { _ in }
-    var focus: FocusState<Bool>.Binding
+    /// `nil` when the chat takes no files: Paste is then for words only.
+    var onPastePictures: (([NSItemProvider]) -> Void)?
+    var focus: Binding<Bool>
+    @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
 
     private var expanded: Bool { blocked == nil && (!attachments.isEmpty || focus.wrappedValue && model != nil) }
 
@@ -60,16 +63,21 @@ struct Composer: View {
     }
 
     private var field: some View {
-        TextField("", text: $text, prompt: Text(placeholder).foregroundStyle(Tone.soft), axis: .vertical)
-            .lineLimit(1...6)
-            .focused(focus)
-            .type(.body)
-            .tint(Tone.accent)
-            .padding(.top, expanded ? (attachments.isEmpty ? 14.5 : 12.5) : 14.5)
-            .padding(.bottom, expanded ? 12.5 : 14.5)
-            .padding(.leading, expanded ? 17 : 2)
-            .padding(.trailing, expanded ? 17 : 0)
-            .accessibilityLabel(placeholder)
+        let style = TypeStyle.body
+        let size = style.size * textScale
+        let extra = max(0, style.lineHeight * textScale - style.naturalLineHeight(at: size))
+        let padding = EdgeInsets(
+            top: expanded ? (attachments.isEmpty ? 14.5 : 12.5) : 14.5, leading: expanded ? 17 : 2,
+            bottom: expanded ? 12.5 : 14.5, trailing: expanded ? 17 : 0)
+        return ZStack(alignment: .topLeading) {
+            if text.isEmpty {
+                Text(placeholder).type(style, Tone.soft).padding(padding).accessibilityHidden(true)
+            }
+            ComposerTextView(
+                text: $text, label: placeholder, focus: focus, size: size,
+                insets: UIEdgeInsets(top: padding.top + extra / 2, left: padding.leading, bottom: padding.bottom + extra / 2, right: padding.trailing),
+                lineSpacing: extra, onPastePictures: onPastePictures)
+        }
     }
 
     private var files: some View {
