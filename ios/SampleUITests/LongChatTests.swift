@@ -61,7 +61,9 @@ final class LongChatTests: XCTestCase {
             for look in 0..<2 {
                 Thread.sleep(forTimeInterval: 0.8)
                 shot("long-\(kind)-\(older)-\(time)-\(look)")
-                XCTAssertTrue(endsWith(last), "the end is on screen, time \(time), look \(look)")
+                // A line that was just written is below the end for a frame or two before the list follows it.
+                let atEnd = endsWith(last) || { Thread.sleep(forTimeInterval: 0.05); return endsWith(last) }()
+                XCTAssertTrue(atEnd, "the end is on screen, time \(time), look \(look)")
                 XCTAssertFalse(jump.exists, "no button at the end, time \(time), look \(look)")
             }
             app.buttons["Back"].tap()
