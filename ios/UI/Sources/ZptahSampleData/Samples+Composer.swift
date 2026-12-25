@@ -1,4 +1,5 @@
 import Foundation
+import UIKit
 import ZptahUI
 
 /// The states of part 3.5, one per design screen.
@@ -30,6 +31,16 @@ extension SampleBackend {
                         .photos, .microphone,
                     ]
                 }
+            }
+        case "pictures":
+            openChat(pixel) { chat in
+                chat.catalog = Samples.catalog(access: "auto")
+                chat.attachments = [
+                    ComposerAttachment(id: "shot", name: "checkout.png", mimeType: "image/png", data: Samples.picture(.systemIndigo)),
+                    ComposerAttachment(id: "cart", name: "cart.png", mimeType: "image/png", data: Samples.picture(.systemTeal)),
+                    ComposerAttachment(id: "broken", name: "broken.png", mimeType: "image/png", data: Data("not a picture".utf8)),
+                    ComposerAttachment(id: "log", name: "error.log", mimeType: "text/plain", data: Data("boom".utf8)),
+                ]
             }
         case "s26":
             openChat(pixel) { chat in
@@ -229,5 +240,19 @@ extension Samples {
 
     static var usage: [String: AccountUsage] {
         ["work": AccountUsage(usedPercent: 42, reset: "Resets 3:16 PM"), "personal": AccountUsage(usedPercent: 91, reset: "Resets tomorrow")]
+    }
+}
+
+extension Samples {
+    /// An invented screenshot: blocks on a plain ground.
+    static func picture(_ color: UIColor) -> Data {
+        let format = UIGraphicsImageRendererFormat()
+        format.scale = 1
+        return UIGraphicsImageRenderer(size: CGSize(width: 600, height: 900), format: format).pngData { context in
+            color.setFill()
+            context.fill(CGRect(x: 0, y: 0, width: 600, height: 900))
+            UIColor.white.setFill()
+            for row in 0..<4 { context.fill(CGRect(x: 60, y: 120 + row * 180, width: 480, height: 110)) }
+        }
     }
 }

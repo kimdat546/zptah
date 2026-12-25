@@ -161,6 +161,70 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Remove photo-'")).firstMatch.waitForExistence(timeout: 5))
     }
 
+    func testAPictureIsLookedAtBeforeItIsSent() {
+        launch("-screen", "pictures")
+        let field = app.textViews.firstMatch
+        XCTAssertTrue(field.waitForExistence(timeout: 5))
+        field.tap()
+        let keyboard = app.keyboards.firstMatch
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5))
+        field.typeText("Look")
+        let chip = app.buttons["Picture checkout.png"]
+        XCTAssertTrue(app.buttons["Remove checkout.png"].exists, "its own button")
+        shot("step-chips")
+        chip.tap()
+        let close = app.buttons["Close the preview"]
+        XCTAssertTrue(close.waitForExistence(timeout: 5))
+        let picture = app.images["checkout.png"]
+        XCTAssertTrue(picture.waitForExistence(timeout: 5))
+        XCTAssertFalse(keyboard.exists)
+        shot("step-preview")
+        // Zoomed, a drag moves the picture and does not leave it.
+        picture.pinch(withScale: 2.5, velocity: 2)
+        shot("step-preview-zoomed")
+        XCTAssertTrue((picture.value as? String)?.hasPrefix("Zoomed to") == true)
+        app.swipeLeft()
+        let shown = app.staticTexts["preview-title"]
+        XCTAssertEqual(shown.label, "checkout.png")
+        picture.doubleTap()
+        app.swipeLeft()
+        expectation(for: NSPredicate(format: "label == 'cart.png'"), evaluatedWith: shown)
+        waitForExpectations(timeout: 5)
+        app.swipeLeft()
+        XCTAssertTrue(app.staticTexts["Can't show this picture"].waitForExistence(timeout: 5))
+        XCTAssertEqual(shown.label, "broken.png")
+        shot("step-preview-broken")
+        close.tap()
+        XCTAssertTrue(chip.waitForExistence(timeout: 5))
+        XCTAssertEqual(field.value as? String, "Look", "the draft stays")
+        XCTAssertTrue(app.buttons["Remove cart.png"].exists)
+        XCTAssertTrue(keyboard.waitForExistence(timeout: 5), "the keyboard comes back")
+
+        chip.tap()
+        let remove = app.buttons["Remove this picture"]
+        XCTAssertTrue(remove.waitForExistence(timeout: 5))
+        remove.tap()
+        XCTAssertTrue(app.buttons["Picture cart.png"].waitForExistence(timeout: 5))
+        XCTAssertFalse(chip.exists)
+        XCTAssertFalse(close.exists, "back on the chat")
+        XCTAssertEqual(field.value as? String, "Look")
+
+        app.buttons["Remove cart.png"].tap()
+        XCTAssertFalse(app.buttons["Picture cart.png"].waitForExistence(timeout: 1))
+        XCTAssertFalse(close.exists, "removing on the chip opens nothing")
+        app.staticTexts["error.log"].tap()
+        XCTAssertFalse(close.waitForExistence(timeout: 2), "a file that is not a picture opens nothing")
+    }
+
+    func testTheImageScreenStillZooms() {
+        launch("-screen", "s30")
+        XCTAssertTrue(app.staticTexts["100%"].waitForExistence(timeout: 5))
+        app.buttons["Zoom in"].tap()
+        XCTAssertTrue(app.staticTexts["150%"].waitForExistence(timeout: 5))
+        app.buttons["Fit"].tap()
+        XCTAssertTrue(app.staticTexts["100%"].waitForExistence(timeout: 5))
+    }
+
     func testTheBoxFollowsTheTextSize() {
         let field = large("chat").textViews.firstMatch
         XCTAssertTrue(field.waitForExistence(timeout: 10))
