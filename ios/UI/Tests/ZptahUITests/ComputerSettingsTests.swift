@@ -93,4 +93,54 @@ final class ComputerSettingsTests: XCTestCase {
         XCTAssertEqual(runs, 1)
         XCTAssertEqual(state.revision, 1)
     }
+
+    // MARK: Accounts and usage
+
+    private let now = Date(timeIntervalSince1970: 1_800_000_000)
+
+    private func account(_ id: String = "a", hoursOld: Double? = 0, stale: Bool = false, _ meters: UsageAccount.Meter...) -> UsageAccount {
+        UsageAccount(id: id, provider: "Claude", name: id, updatedAt: hoursOld.map { now.addingTimeInterval(-$0 * 3600) }, stale: stale, meters: meters)
+    }
+
+    func testTheHeaderDoesNotCallOlderReadingsFresh() {
+        XCTAssertEqual(UsageAccount.updated([account("a"), account("b")], now: now), "Updated just now")
+        XCTAssertEqual(UsageAccount.updated([account("a"), account("b", hoursOld: 1), account("c", hoursOld: 4)], now: now), "Oldest reading: 4 h ago")
+        XCTAssertEqual(UsageAccount.updated([account("a"), account("b", hoursOld: 2, stale: true)], now: now), "Oldest reading: 2 h ago")
+        XCTAssertEqual(UsageAccount.updated([account("a"), account("b", hoursOld: nil, stale: true)], now: now), "Updated just now")
+        XCTAssertNil(UsageAccount.updated([account(hoursOld: nil, stale: true)], now: now))
+        XCTAssertNil(UsageAccount.updated([], now: now))
+    }
+
+    func testAnAccountWithoutAReadingShowsNoDate() {
+        let meter = UsageAccount.Meter(title: "5h", percent: 12, reset: "")
+        XCTAssertNil(account(hoursOld: nil, stale: true).note(now: now))
+        XCTAssertNil(account(hoursOld: nil).note(now: now))
+        XCTAssertEqual(account(hoursOld: nil, stale: true, meter).note(now: now), "Last known usage")
+        XCTAssertEqual(account(hoursOld: 2, stale: true, meter).note(now: now), "Last known usage, 2 hours ago")
+        XCTAssertEqual(account(hoursOld: 4, meter).note(now: now), "Updated 4 h ago")
+    }
+
+    func testFullIsOnlyForALimitThatIsReached() {
+        func at(_ percents: Int...) -> UsageAccount {
+            var found = account()
+            found.meters = percents.map { .init(title: "\($0)", percent: $0, reset: "") }
+            return found
+        }
+        XCTAssertTrue(at(100).full)
+        XCTAssertFalse(at(100, 95).almostFull, "one pill, and Full wins")
+        XCTAssertFalse(at(99).full)
+        XCTAssertTrue(at(12, 99).almostFull)
+        XCTAssertTrue(at(90).almostFull)
+        XCTAssertFalse(at(89).almostFull)
+    }
+
+    func testAWindowThatResetSinceTheReadingDoesNotShowItsOldPercentage() {
+        let old = UsageAccount.Meter(title: "5h", percent: 100, reset: "reset due", hasReset: true)
+        XCTAssertEqual(old.value, "Reset since the last reading")
+        XCTAssertFalse(account(hoursOld: 6, old).full)
+        XCTAssertFalse(account(hoursOld: 6, old).almostFull)
+        let week = UsageAccount.Meter(title: "Weekly", percent: 93, reset: "Resets in 2d")
+        XCTAssertEqual(week.value, "93% · Resets in 2d")
+        XCTAssertTrue(account(hoursOld: 6, old, week).almostFull, "the other window still counts")
+    }
 }

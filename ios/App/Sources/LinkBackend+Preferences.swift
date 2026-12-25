@@ -133,7 +133,8 @@ extension LinkBackend: PreferencesBackend {
         }
     }
 
-    static func date(_ value: Any?) -> Date? { (value as? Double).map { Date(timeIntervalSince1970: $0 / 1000) } }
+    /// Milliseconds since 1970; 0 is how the computer says there is no time.
+    static func date(_ value: Any?) -> Date? { (value as? Double).flatMap { $0 > 0 ? Date(timeIntervalSince1970: $0 / 1000) : nil } }
 
     static func segment(_ id: String) -> String { id.addingPercentEncoding(withAllowedCharacters: .alphanumerics.union(CharacterSet(charactersIn: "-_"))) ?? "" }
 

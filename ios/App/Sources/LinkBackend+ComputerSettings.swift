@@ -101,7 +101,10 @@ extension LinkBackend: ComputerSettingsBackend {
                     guard let value = accounts[id] as? [String: Any] else { continue }
                     let meters = (value["meters"] as? [[String: Any]] ?? []).compactMap { meter -> UsageAccount.Meter? in
                         guard let title = meter["title"] as? String, let percent = (meter["usedPercent"] as? NSNumber)?.doubleValue else { return nil }
-                        return .init(title: title, percent: Int(percent.rounded()), reset: meter["reset"] as? String ?? "")
+                        let reset = meter["reset"] as? String ?? ""
+                        // Only a limit that is reached says 100%. "reset due" is what the computer sends once the
+                        // reset time of its last reading has passed.
+                        return .init(title: title, percent: percent >= 100 ? 100 : min(99, Int(percent.rounded())), reset: reset, hasReset: reset == "reset due")
                     }
                     let status = value["status"] as? [String: Any]
                     found.append(UsageAccount(

@@ -8,8 +8,7 @@ struct UsageScreen: View {
     @State private var reading = false
 
     var body: some View {
-        let updated = accounts?.compactMap { $0.stale ? nil : $0.updatedAt }.max()
-        Page(title: "Accounts and usage", subtitle: updated.map { "Updated \(Format.ago($0, now: store.clock()))" } ?? store.computer.name,
+        Page(title: "Accounts and usage", subtitle: UsageAccount.updated(accounts ?? [], now: store.clock()) ?? store.computer.name,
              action: (.refresh, "Read again", { Task { await read(refresh: true) } })) {
             if let accounts {
                 if accounts.isEmpty {
@@ -38,10 +37,12 @@ struct UsageScreen: View {
             HStack(alignment: .top, spacing: 8) {
                 VStack(alignment: .leading, spacing: 1) {
                     Text(account.name).type(.headline).lineLimit(1)
-                    if let note = note(account) { Text(note).type(.meta, Tone.muted) }
+                    if let note = account.note(now: store.clock()) { Text(note).type(.meta, Tone.muted) }
                 }
                 Spacer(minLength: 0)
-                if account.almostFull {
+                if account.full {
+                    StatusPill(text: "Full", style: .danger)
+                } else if account.almostFull {
                     StatusPill(text: "Almost full", style: .danger)
                 } else if account.inUse {
                     StatusPill(text: "In use", style: .success)
@@ -54,14 +55,14 @@ struct UsageScreen: View {
                 HStack(alignment: .firstTextBaseline, spacing: 8) {
                     Text(meter.title).type(.meta, Tone.soft)
                     Spacer(minLength: 0)
-                    Text(meter.reset.isEmpty ? "\(meter.percent)%" : "\(meter.percent)% · \(meter.reset)").type(.meta, Tone.muted)
+                    Text(meter.value).type(.meta, Tone.muted)
                 }
                 .padding(.top, meter == account.meters.first ? 11 : 15)
                 GeometryReader { space in
                     Capsule().fill(Tone.raised)
                         .overlay(alignment: .leading) {
                             Capsule().fill(meter.percent >= 90 ? Tone.danger : meter.percent >= 80 ? Tone.warning : Tone.accent)
-                                .frame(width: space.size.width * CGFloat(meter.percent) / 100)
+                                .frame(width: space.size.width * CGFloat(meter.hasReset ? 0 : meter.percent) / 100)
                         }
                 }
                 .frame(height: 6)
@@ -74,12 +75,6 @@ struct UsageScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
         .accessibilityElement(children: .combine)
-    }
-
-    private func note(_ account: UsageAccount) -> String? {
-        if account.stale { return account.updatedAt.map { "Last known usage, \(Format.longAgo($0, now: store.clock()))" } ?? "Last known usage" }
-        if account.isDefault { return "Default account" }
-        return account.updatedAt.map { "Updated \(Format.ago($0, now: store.clock()))" }
     }
 
     private func read(refresh: Bool) async {

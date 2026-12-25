@@ -364,4 +364,33 @@ final class ReviewFixAppTests: XCTestCase {
             if case .approval(let request) = item.content { XCTAssertEqual(backend.store.answers(for: request), [.deny]) }
         }
     }
+
+    // MARK: Accounts and usage
+
+    /// What the computer sends after a refresh: a cached reading with its own time, no reading as time 0, and
+    /// "reset due" for a window whose reset time has passed.
+    func testUsageKeepsTheComputersOwnTimes() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        link.script("accounts.usage", [
+            .success(JSON.text(["accounts": [
+                "a-cached": ["updatedAt": 1_800_000_000_000, "stale": false, "status": ["label": "Token configured"], "meters": [
+                    ["title": "5h", "usedPercent": 100, "reset": "reset due"],
+                    ["title": "Weekly", "usedPercent": 99.6, "reset": "Resets in 2d"],
+                    ["title": "Monthly", "usedPercent": 100, "reset": "Resets in 9d"],
+                ]],
+                "b-signed-out": ["updatedAt": 0, "stale": true, "status": ["label": "Sign in first"], "meters": [Any]()],
+            ]])),
+            .success(#"{"accounts":{}}"#),
+        ])
+        let accounts = try await backend.usageAccounts(refresh: true)
+        XCTAssertEqual(link.requests("accounts.usage").map { $0.params["refresh"] as? Bool }, [true, true])
+        XCTAssertEqual(accounts.map(\.id), ["a-cached", "b-signed-out"])
+        XCTAssertEqual(accounts[0].updatedAt, Date(timeIntervalSince1970: 1_800_000_000))
+        XCTAssertEqual(accounts[0].meters.map(\.hasReset), [true, false, false])
+        XCTAssertEqual(accounts[0].meters.map(\.percent), [100, 99, 100], "only a reached limit says 100%")
+        XCTAssertNil(accounts[1].updatedAt, "0 is no time, not 1 January 1970")
+        XCTAssertEqual(accounts[1].problem, "Sign in first")
+    }
 }

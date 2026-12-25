@@ -72,11 +72,19 @@ public struct UsageAccount: Identifiable, Hashable, Sendable {
         public var title: String
         public var percent: Int
         public var reset: String
+        /// The window started over after this reading, so `percent` is what the last window ended with.
+        public var hasReset: Bool
 
-        public init(title: String, percent: Int, reset: String) {
+        public init(title: String, percent: Int, reset: String, hasReset: Bool = false) {
             self.title = title
             self.percent = min(100, max(0, percent))
             self.reset = reset
+            self.hasReset = hasReset
+        }
+
+        var value: String {
+            if hasReset { return "Reset since the last reading" }
+            return reset.isEmpty ? "\(percent)%" : "\(percent)% · \(reset)"
         }
     }
 
@@ -105,7 +113,26 @@ public struct UsageAccount: Identifiable, Hashable, Sendable {
         self.meters = meters
     }
 
-    public var almostFull: Bool { meters.contains { $0.percent >= 90 } }
+    public var full: Bool { meters.contains { $0.percent >= 100 && !$0.hasReset } }
+    public var almostFull: Bool { !full && meters.contains { $0.percent >= 90 && !$0.hasReset } }
+
+    func note(now: Date) -> String? {
+        if stale {
+            if let updatedAt { return "Last known usage, \(Format.longAgo(updatedAt, now: now))" }
+            return meters.isEmpty ? nil : "Last known usage"
+        }
+        if isDefault { return "Default account" }
+        return updatedAt.map { "Updated \(Format.ago($0, now: now))" }
+    }
+
+    /// The age of all the readings together. The computer may answer a refresh with an older reading for some
+    /// accounts, so the newest one never speaks for the rest.
+    static func updated(_ accounts: [UsageAccount], now: Date) -> String? {
+        let dates = accounts.compactMap(\.updatedAt)
+        guard let oldest = dates.min(), let newest = dates.max() else { return nil }
+        let age = Format.ago(oldest, now: now)
+        return age == Format.ago(newest, now: now) ? "Updated \(age)" : "Oldest reading: \(age)"
+    }
 }
 
 public struct RunningSession: Identifiable, Hashable, Sendable {
