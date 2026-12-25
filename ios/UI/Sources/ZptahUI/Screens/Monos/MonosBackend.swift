@@ -17,8 +17,11 @@ public protocol MonosBackend: Backend {
     func board(of mono: String) async throws -> MonoBoard
     func change(_ change: MonoTaskChange, task: String, of mono: String) async throws -> MonoBoard
     func log(of mono: String, kind: String?, outcome: String?, before: Int?) async throws -> MonoLogPage
-    /// The new Mono, with its name, look and projects saved.
-    func createMono(name: String, look: MonoLook, projects: [String]) async throws -> ChatRef
+    /// What a new Mono can be given.
+    func newMonoOptions() async throws -> NewMonoOptions
+    /// The new Mono, with its name, look, projects and settings saved. Full access is not set here: it is asked of an
+    /// existing Mono, with `turnOnFullAccess`. Throws only when no Mono was made.
+    func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono
     func update(_ change: MonoChange, mono: String) async throws
     func browser(of mono: String) async throws -> MonoBrowser
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser

@@ -78,6 +78,8 @@ final class FakeLink: LinkClient, @unchecked Sendable {
     var rids: [UInt32] { lock.withLock { _rids } }
     var stopped: [UInt32] { lock.withLock { _stopped } }
     var isClosed: Bool { lock.withLock { _closed } }
+    /// What was asked, in order.
+    var methods: [String] { lock.withLock { _requests.map(\.method) } }
     func requests(_ method: String) -> [Request] { lock.withLock { _requests.filter { $0.method == method } } }
     func answer(_ method: String, _ result: Result<String, Error>) { lock.withLock { answers[method] = result } }
     /// One answer for each of the next calls, then whatever `answer` set.

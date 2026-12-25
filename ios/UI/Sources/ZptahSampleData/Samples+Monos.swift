@@ -198,7 +198,7 @@ extension SampleBackend: MonosBackend {
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
     public func details(of mono: String) async throws -> MonoDetails {
-        var details = Samples.monoDetails
+        var details = monoDetails[mono] ?? Samples.monoDetails
         // S52 shows the Mono idle.
         if store.monoAnchor == "mind" { details.working = false }
         return details
@@ -232,14 +232,38 @@ extension SampleBackend: MonosBackend {
 
     public func log(of mono: String, kind: String?, outcome: String?, before: Int?) async throws -> MonoLogPage { Samples.log }
 
-    public func createMono(name: String, look: MonoLook, projects: [String]) async throws -> ChatRef {
+    public func newMonoOptions() async throws -> NewMonoOptions {
+        var catalog = Samples.catalog(access: NewMonoDraft.access)
+        catalog.harness = ""
+        catalog.model = ""
+        catalog.account = nil
+        return NewMonoOptions(catalog: catalog, accounts: ["claude": "work"])
+    }
+
+    public func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono {
         let id = "sample-new-\(store.monos.count)"
         let mono = MonoSummary(id: id, name: name, look: look, line: "No messages yet", activity: .idle, at: Self.now)
         store.monos.append(mono)
-        return mono.chat
+        var catalog = Samples.catalog(access: setup.wantsFullAccess ? NewMonoDraft.access : setup.access ?? NewMonoDraft.access)
+        if let model = setup.model { catalog.model = model }
+        catalog.settings = setup.settings
+        if let account = setup.account { catalog.account = account }
+        monoCatalogs[id] = catalog
+        return MadeMono(chat: mono.chat)
     }
 
     public func update(_ change: MonoChange, mono: String) async throws {
+        var details = monoDetails[mono] ?? Samples.monoDetails
+        switch change {
+        case .heartbeat(let minutes): details.heartbeatMinutes = minutes
+        case .acceptsPeerMessages(let on): details.acceptsPeerMessages = on
+        case .subsessions(_, let model): details.subsessionsModel = model
+        case .subsessionsInherit: details.subsessionsModel = nil
+        case .addProject(let id): details.projectIds.append(id)
+        case .removeProject(let id): details.projectIds.removeAll { $0 == id }
+        case .name, .look: break
+        }
+        monoDetails[mono] = details
         guard let at = store.monos.firstIndex(where: { $0.id == mono }) else { return }
         if case .name(let name) = change { store.monos[at].name = name }
         if case .look(let look) = change { store.monos[at].look = look }
@@ -271,5 +295,9 @@ extension SampleBackend: MonosBackend {
         openChats.filter { $0.ref.id == mono }.forEach { $0.items = []; $0.isNew = true }
     }
 
-    public func turnOnFullAccess(mono: String) async throws {}
+    public func turnOnFullAccess(mono: String) async throws {
+        var catalog = monoCatalogs[mono] ?? Samples.catalog(access: "auto")
+        catalog.access = "full-access"
+        monoCatalogs[mono] = catalog
+    }
 }

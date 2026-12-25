@@ -86,20 +86,72 @@ extension LinkBackend: MonosBackend {
         return Wire.log(try await ask("mono.actionLog", params), now: Date())
     }
 
-    func createMono(name: String, look: MonoLook, projects: [String]) async throws -> ChatRef {
+    func newMonoOptions() async throws -> NewMonoOptions {
+        guard let options = Wire.newMonoOptions(try await ask("models.list", [:])) else { throw BackendError("\(store.computer.name) sent no models.") }
+        return options
+    }
+
+    func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono {
         guard let id = try await ask("mono.create", [:])["monoId"] as? String else { throw BackendError("No Mono was created") }
-        // The Mono exists from here on: a failed change is reported in its chat's place, never by creating another.
-        do {
+        // The Mono exists from here on: a failed change is reported, never followed by another Mono.
+        var unsaved: [String] = []
+        var reason: String?
+        func save(_ part: String, _ change: () async throws -> Void) async -> Bool {
+            do { try await change(); return true } catch {
+                unsaved.append(part)
+                reason = reason ?? error.localizedDescription
+                return false
+            }
+        }
+        _ = await save("the name, look and projects") {
             var params = Wire.updateParams(.name(name)).merging(Wire.updateParams(.look(look))) { $1 }
             params["monoId"] = id
             if let first = projects.first { params["addProject"] = first }
             _ = try await ask("mono.update", params)
             for project in projects.dropFirst() { try await update(.addProject(project), mono: id) }
-        } catch {
-            store.toast = "Created, but not everything was saved: \(error.localizedDescription)"
         }
+        let access = setup.wantsFullAccess ? nil : setup.access
+        if setup.model != nil || setup.account != nil || setup.access != nil { await chatOpened(of: id) }
+        var modelSaved = true
+        if let model = setup.model, let harness = setup.harness {
+            modelSaved = await save("the model") {
+                var params: [String: Any] = ["model": model, "harness": harness]
+                if !setup.settings.isEmpty { params["modelSettings"] = setup.settings }
+                try await configure(params, mono: id)
+            }
+        }
+        if let account = setup.account {
+            // Not without its model: it may belong to another provider than the one the Mono has.
+            if modelSaved {
+                _ = await save("the account") { try await configure(["providerAccountId": account, "switchAccount": true], mono: id) }
+            } else {
+                unsaved.append("the account")
+            }
+        }
+        if let access { _ = await save("the access") { try await configure(["runtimeMode": access], mono: id) } }
         await refresh()
-        return ChatRef(.mono, id: id, title: name)
+        let message = unsaved.isEmpty ? nil
+            : "\(name) was created, but \(unsaved.formatted(.list(type: .and))) \(unsaved.count == 1 ? "was" : "were") not saved: \(reason ?? "") Set it in Edit Mono."
+        return MadeMono(chat: ChatRef(.mono, id: id, title: name), unsaved: message)
+    }
+
+    /// The computer opens a new Mono's chat on its own time, and takes no setting for it before that. Waits a few
+    /// seconds; a chat that still is not there is reported by the change that needs it.
+    private func chatOpened(of mono: String) async {
+        for attempt in 0..<10 {
+            do { _ = try await ask("models.list", ["conversationId": "mono:\(mono)"]); return } catch {
+                guard Self.isStillOpening(error), attempt < 9 else { return }
+                try? await Task.sleep(for: .milliseconds(500))
+            }
+        }
+    }
+
+    private static func isStillOpening(_ error: Error) -> Bool { error.localizedDescription.contains("still opening") }
+
+    private func configure(_ params: [String: Any], mono: String) async throws {
+        var params = params
+        params["conversationId"] = "mono:\(mono)"
+        _ = try await ask("session.configure", params)
     }
 
     func update(_ change: MonoChange, mono: String) async throws {
@@ -131,7 +183,9 @@ extension LinkBackend: MonosBackend {
 
     func turnOnFullAccess(mono: String) async throws {
         if let fullAccessElsewhere { throw BackendError(fullAccessElsewhere) }
-        let name = store.monos.first { $0.id == mono }?.name ?? "Mono"
+        // A Mono just made may not be in the list on screen yet.
+        let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }
+        let name = listed?.name ?? "Mono"
         let ticket = try await model.ticket(.monoFullAccess, mono: (mono, name))
         _ = try await ask("session.configure", ["conversationId": "mono:\(mono)", "runtimeMode": "full-access", "confirmFullAccess": true, "ticket": ticket])
         await refresh()

@@ -267,6 +267,111 @@ final class WebHandoffTests: XCTestCase {
         XCTAssertTrue(FakeServer.calls("POST /api/app/actions/exchange").isEmpty)
     }
 
+    // MARK: New Mono
+
+    private let chosen = MonoSetup(model: "claude:opus", harness: "claude", settings: ["effort": "high"], account: "work", access: "supervised")
+
+    private func makeMono(_ backend: LinkBackend, _ setup: MonoSetup) async throws -> MadeMono {
+        try await backend.createMono(name: "Scout", look: MonoLook(.dino, MonoLook.violet), projects: [], setup: setup)
+    }
+
+    /// The calls about the new Mono, in order; the list the app reads for itself is left out.
+    private var monoCalls: [String] {
+        (link?.methods ?? []).filter { ["mono.create", "mono.update", "models.list", "session.configure"].contains($0) }
+    }
+
+    private func refusal(_ message: String) -> Result<String, Error> { .failure(LinkError.Desktop(message: message, code: nil, retryAfter: nil)) }
+
+    func testAnUntouchedNewMonoSendsNoSetting() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("mono.create", .success(#"{"monoId":"m9"}"#))
+        let made = try await makeMono(backend, MonoSetup())
+        XCTAssertNil(made.unsaved)
+        XCTAssertEqual(made.chat.id, "m9")
+        XCTAssertEqual(monoCalls, ["mono.create", "mono.update"])
+    }
+
+    func testANewMonosSettingsAreSentOnceItsChatIsOpen() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("mono.create", .success(#"{"monoId":"m9"}"#))
+        link?.script("models.list", [refusal("This conversation is still opening on desktop; try again")])
+        let made = try await makeMono(backend, chosen)
+        XCTAssertNil(made.unsaved)
+        XCTAssertEqual(monoCalls, ["mono.create", "mono.update", "models.list", "models.list", "session.configure", "session.configure", "session.configure"])
+        let sent = link?.requests("session.configure").map(\.params) ?? []
+        XCTAssertEqual(sent.map { $0["conversationId"] as? String }, ["mono:m9", "mono:m9", "mono:m9"])
+        XCTAssertEqual(sent.first?["model"] as? String, "claude:opus")
+        XCTAssertEqual(sent.first?["harness"] as? String, "claude")
+        XCTAssertEqual(sent.first?["modelSettings"] as? [String: String], ["effort": "high"])
+        XCTAssertEqual(sent.dropFirst().first?["providerAccountId"] as? String, "work")
+        XCTAssertEqual(sent.dropFirst().first?["switchAccount"] as? Bool, true)
+        XCTAssertEqual(sent.last?["runtimeMode"] as? String, "supervised")
+    }
+
+    func testAPartThatWasNotSavedIsNamedAndNoSecondMonoIsMade() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("mono.create", .success(#"{"monoId":"m9"}"#))
+        link?.script("session.configure", [refusal("Unknown model")])
+        let made = try await makeMono(backend, chosen)
+        XCTAssertEqual(made.unsaved, "Scout was created, but the model and the account were not saved: Unknown model Set it in Edit Mono.")
+        // The account is not sent without its model; the access still is.
+        XCTAssertEqual(link?.requests("session.configure").count, 2)
+        XCTAssertEqual(link?.requests("session.configure").last?.params["runtimeMode"] as? String, "supervised")
+        XCTAssertEqual(link?.requests("mono.create").count, 1)
+    }
+
+    func testFullAccessOfANewMonoAsksForThePasskeyAfterItIsMade() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("mono.create", .success(#"{"monoId":"m9"}"#))
+        let made = try await makeMono(backend, MonoSetup(access: "full-access"))
+        XCTAssertNil(made.unsaved)
+        XCTAssertTrue(link?.requests("session.configure").isEmpty ?? false, "not before the passkey")
+        XCTAssertTrue(FakeServer.calls("POST /api/app/actions/start").isEmpty)
+        try await backend.turnOnFullAccess(mono: made.chat.id)
+        XCTAssertEqual(body("POST /api/app/actions/start")["monoId"] as? String, "m9")
+        XCTAssertEqual(monoCalls, ["mono.create", "mono.update", "models.list", "session.configure"])
+        XCTAssertEqual(link?.requests("session.configure").last?.params["ticket"] as? String, "ticket-1")
+    }
+
+    func testACancelledPasskeyLeavesTheNewMonoWithoutFullAccess() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("mono.create", .success(#"{"monoId":"m9"}"#))
+        let made = try await makeMono(backend, MonoSetup(access: "full-access"))
+        page { "error=cancelled&state=\($0)" }
+        do { try await backend.turnOnFullAccess(mono: made.chat.id); XCTFail("turned on") } catch {}
+        XCTAssertTrue(link?.requests("session.configure").isEmpty ?? false)
+        XCTAssertEqual(link?.requests("mono.create").count, 1)
+    }
+
+    func testNewMonoOptionsChooseNothingAndGiveAuto() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        link?.answer("models.list", .success(JSON.text([
+            "models": [["id": "claude:opus", "harness": "claude", "name": "Opus"]],
+            "accounts": [["id": "default", "provider": "claude", "label": "Default"], ["id": "work", "provider": "claude", "label": "Work"]],
+            "selectedAccounts": ["claude": "work"], "runtimeModes": [["id": "auto"], ["id": "supervised"]],
+            "current": ["harness": "codex", "model": "codex:x", "runtimeMode": "supervised"],
+        ])))
+        let options = try await backend.newMonoOptions()
+        XCTAssertEqual(options.catalog.access, "auto")
+        XCTAssertNil(options.catalog.current)
+        XCTAssertEqual(options.accounts["claude"], "work")
+        XCTAssertNil(link?.requests("models.list").last?.params["conversationId"])
+        var draft = NewMonoDraft(options)
+        XCTAssertEqual(draft.setup, MonoSetup())
+        draft.apply(.model(id: "claude:opus", harness: "claude"))
+        XCTAssertEqual(draft.catalog.account, "work")
+        XCTAssertNil(draft.setup.account, "shown, not sent: it is the computer's own choice")
+        draft.apply(.account("default"))
+        draft.apply(.access("full-access"))
+        XCTAssertEqual(draft.setup, MonoSetup(model: "claude:opus", harness: "claude", account: "default", access: "full-access"))
+    }
+
     func testATicketIsDroppedWhenTheComputerWasLeftMeanwhile() async {
         let backend = await connect()
         defer { backend.close() }

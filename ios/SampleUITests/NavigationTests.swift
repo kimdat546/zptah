@@ -485,6 +485,45 @@ final class FinalReviewUITests: XCTestCase {
         XCTAssertTrue(app.staticTexts["New session"].waitForExistence(timeout: 5))
     }
 
+    /// The Access row follows Full access while Edit Mono stays open.
+    func testEditMonoShowsFullAccessWithoutBeingOpenedAgain() {
+        launch("-screen", "s49")
+        let access = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Access'")).firstMatch
+        XCTAssertTrue(access.waitForExistence(timeout: 10))
+        XCTAssertFalse(access.label.contains("Full access"))
+        access.tap()
+        app.buttons["Full access…"].tap()
+        let confirm = app.buttons["Turn on Full access"]
+        XCTAssertTrue(confirm.waitForExistence(timeout: 5))
+        confirm.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Access' AND label CONTAINS 'Full access'")).firstMatch.waitForExistence(timeout: 5))
+        shot("edit-mono-full-access")
+    }
+
+    func testNewMonoOffersTheModelTheAccountAndTheAccess() {
+        launch("-screen", "s41")
+        let row = { (title: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", title)).firstMatch }
+        XCTAssertTrue(row("Model").waitForExistence(timeout: 10))
+        XCTAssertTrue(row("Model").label.contains("Computer default"))
+        XCTAssertTrue(row("Account").label.contains("Computer default"))
+        XCTAssertTrue(row("Access").label.contains("Auto"))
+        row("Model").tap()
+        Thread.sleep(forTimeInterval: 1) // the sheet slides up, and a tap on the way misses
+        row("Opus 5.6").tap()
+        XCTAssertTrue(row("Personal").waitForExistence(timeout: 5), "the accounts of the chosen model")
+        row("Personal").tap()
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(row("Model").label.contains("Opus 5.6 · Low"))
+        XCTAssertTrue(row("Account").label.contains("Personal"))
+        row("Access").tap()
+        app.buttons["Full access…"].tap()
+        let use = app.buttons["Use Full access"]
+        XCTAssertTrue(use.waitForExistence(timeout: 5))
+        use.tap()
+        XCTAssertTrue(app.staticTexts["Your passkey is asked after the Mono is made."].waitForExistence(timeout: 5))
+        shot("new-mono-settings")
+    }
+
     func testAStartWithALostAnswerIsStillThereAfterLeavingThePage() {
         launch("-screen", "s60", "-startLost", "YES")
         let box = app.textViews.firstMatch.exists ? app.textViews.firstMatch : app.textFields.firstMatch

@@ -241,6 +241,8 @@ struct ContextSheet: View {
 struct ModelSheet: View {
     let store: AppStore
     let chat: ChatStore
+    /// Set for a chat that does not exist yet: a choice is kept here instead of sent, and every provider is offered.
+    var draft: ((SessionChange) -> Void)?
     let close: () -> Void
 
     var body: some View {
@@ -251,7 +253,7 @@ struct ModelSheet: View {
                     models(catalog)
                     efforts(catalog)
                     options(catalog)
-                    if catalog.usableAccounts.count > 1 { Text("Switching accounts opens a new chat.").type(.meta, Tone.muted).padding(.horizontal, 4) }
+                    if catalog.usableAccounts.count > 1, draft == nil { Text("Switching accounts opens a new chat.").type(.meta, Tone.muted).padding(.horizontal, 4) }
                 }
                 .disabled(!canSend)
             } else {
@@ -288,7 +290,7 @@ struct ModelSheet: View {
     private func models(_ catalog: ModelCatalog) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(title: "Model")
-            RowGroup(catalog.models.filter { $0.harness == catalog.harness }) { model in
+            RowGroup(draft == nil ? catalog.models.filter { $0.harness == catalog.harness } : catalog.models) { model in
                 Button { if model.id != catalog.model { change(.model(id: model.id, harness: model.harness)) } } label: {
                     ListRow(icon: .sparkle, title: model.name, subtitle: model.note, trailing: .check(model.id == catalog.model))
                 }
@@ -339,6 +341,7 @@ struct ModelSheet: View {
     }
 
     private func change(_ change: SessionChange) {
+        if let draft { draft(change); return }
         guard let composer = store.composer else { return }
         Task {
             do { try await composer.configure(change, in: chat) } catch { store.toast = error.localizedDescription }

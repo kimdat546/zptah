@@ -6,6 +6,8 @@ struct MonoDetailsScreen: View {
     let mono: String
     @State private var details: MonoDetails?
     @State private var allDocuments = false
+    /// Counts the reads, so that an answer that comes late does not undo a newer one.
+    @State private var reads = 0
     /// The action just run, or why it did not run.
     @State private var ran: Ran?
 
@@ -29,6 +31,14 @@ struct MonoDetailsScreen: View {
                 }
             }
         }
+        .keepsReading(store, every: 15) { await reread() }
+    }
+
+    private func reread() async {
+        guard details != nil, let backend = store.monosBackend else { return }
+        reads += 1
+        let mine = reads
+        if let next = try? await backend.details(of: mono), mine == reads { details = next }
     }
 
     private var subtitle: String? {
