@@ -80,7 +80,14 @@ struct MonoCreateScreen: View {
     @State private var usesBrowser = false
     @State private var creating = false
     @State private var failure: String?
+    @State private var draft: NewMonoDraft?
+    @State private var noSettings: String?
+    @State private var sheet: Choosing?
+    /// What the model sheet reads; the draft holds the choices.
+    @State private var box = ChatStore(ChatRef(.mono, id: "new", title: "New Mono"))
     @FocusState private var typing: Bool
+
+    private enum Choosing: String, Identifiable { case model, fullAccess; var id: String { rawValue } }
 
     var body: some View {
         let offersBrowser = store.monosBackend?.canUsePasskey == true
@@ -91,6 +98,7 @@ struct MonoCreateScreen: View {
                 .frame(maxWidth: .infinity)
                 .padding(.top, 2)
             MonoLookPicker(name: $name, look: $look, focus: $typing).padding(.top, 18)
+            settings.padding(.top, 14)
             Text("Projects it works in").type(.metaMedium, Tone.muted).padding(.horizontal, 4).padding(.top, 14)
             if store.projectList.isEmpty {
                 FootNote("This phone sees no projects, so the Mono starts without one.").padding(.top, 8).padding(.horizontal, 4)
@@ -122,20 +130,86 @@ struct MonoCreateScreen: View {
             if chosen.isEmpty, let first = store.projectList.first { chosen = [first.id] }
             if let draft = store.monoDraftName { name = draft }
         }
+        .task(id: store.canAnswerNow) { await load() }
+        .bottomSheet(item: $sheet, height: { $0 == .model ? 772 : 520 }) { choosing in
+            switch choosing {
+            case .model: ModelSheet(store: store, chat: box, draft: choose) { sheet = nil }
+            case .fullAccess:
+                FullAccessConfirm(store: store, name: trimmed.isEmpty ? "This Mono" : trimmed, title: "Use Full access") {
+                    choose(.access("full-access"))
+                    sheet = nil
+                } close: {
+                    sheet = nil
+                }
+            }
+        }
+    }
+
+    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+
+    @ViewBuilder private var settings: some View {
+        if let draft {
+            let catalog = draft.catalog
+            let computerDefault = "Computer default"
+            Card {
+                MonoModelRows(catalog: catalog, model: draft.hasModel ? catalog.modelLabel : computerDefault,
+                              account: draft.hasModel ? catalog.accountLabel : computerDefault, access: catalog.access,
+                              openModel: { sheet = .model }, chooseAccess: { choose(.access($0)) }, chooseFullAccess: { sheet = .fullAccess })
+            }
+            if !draft.hasModel { FootNote("Choose a model to choose its effort and account.").padding(.top, 8).padding(.horizontal, 4) }
+            if catalog.access == "full-access" {
+                FootNote("Your passkey is asked after the Mono is made.").padding(.top, 8).padding(.horizontal, 4)
+            }
+        } else if let noSettings {
+            FootNote("The model and access could not be read: \(noSettings) The Mono gets the computer's own; change them in Edit Mono.")
+                .padding(.horizontal, 4)
+        }
+    }
+
+    private func load() async {
+        guard draft == nil, store.canAnswerNow, let backend = store.monosBackend else { return }
+        do {
+            let loaded = NewMonoDraft(try await backend.newMonoOptions())
+            draft = loaded
+            box.catalog = loaded.catalog
+            noSettings = nil
+        } catch {
+            noSettings = error.localizedDescription
+        }
+    }
+
+    private func choose(_ change: SessionChange) {
+        draft?.apply(change)
+        box.catalog = draft?.catalog
     }
 
     private func create() {
-        guard let backend = store.monosBackend else { return }
+        guard let backend = store.monosBackend, !creating else { return }
         let projects = store.projectList.map(\.id).filter(chosen.contains)
+        let setup = draft?.setup ?? MonoSetup()
+        let name = trimmed
         creating = true
         failure = nil
         Task {
             defer { creating = false }
             do {
-                let chat = try await backend.createMono(name: name.trimmingCharacters(in: .whitespaces), look: look, projects: projects)
+                let made = try await backend.createMono(name: name, look: look, projects: projects, setup: setup)
+                // The Mono exists from here on: whatever else fails is said, and nothing makes another.
+                var problems = [made.unsaved].compactMap { $0 }
+                var done: String?
+                if setup.wantsFullAccess {
+                    do {
+                        try await backend.turnOnFullAccess(mono: made.chat.id)
+                        done = "Full access is on"
+                    } catch {
+                        problems.append("Full access was not confirmed, so check Access in Edit Mono: \(error.localizedDescription)")
+                    }
+                    store.monoChanges += 1
+                }
+                if !problems.isEmpty { store.toast = problems.joined(separator: " ") } else if let done { store.succeeded = done; store.toast = done }
                 store.path.removeAll { $0 == .monos(.create) }
-                store.open(chat)
-                if usesBrowser { store.path.append(.monos(.createBrowser(mono: chat.id))) }
+                store.open(made.chat)
+                if usesBrowser { store.path.append(.monos(.createBrowser(mono: made.chat.id))) }
             } catch {
                 failure = error.localizedDescription
             }

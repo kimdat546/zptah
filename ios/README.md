@@ -153,7 +153,7 @@ Apple ID (personal team) cannot use Associated Domains, and LiveContainer runs a
 | Sign in | the web page |
 | Connect the phone to a computer | on the computer: Settings, Devices, Web app, Confirm. It also sets projects, Monos and Read or Control |
 | Show more projects or Monos | on the computer, or in the app under Settings, On this phone, with the web page (needs Control) |
-| Full access for a Mono | on the computer, or in the app under Edit Mono, Access, with the web page (needs Control) |
+| Full access for a Mono | on the computer, or in the app under Edit Mono or New Mono, Access, with the web page (needs Control) |
 | Terminal, vault values, a Mono's browser and reset, revoking devices, passkeys, recovery codes | in the web app or on the computer; the app says where |
 
 ## Share sheet and widgets

@@ -232,11 +232,24 @@ extension SampleBackend: MonosBackend {
 
     public func log(of mono: String, kind: String?, outcome: String?, before: Int?) async throws -> MonoLogPage { Samples.log }
 
-    public func createMono(name: String, look: MonoLook, projects: [String]) async throws -> ChatRef {
+    public func newMonoOptions() async throws -> NewMonoOptions {
+        var catalog = Samples.catalog(access: NewMonoDraft.access)
+        catalog.harness = ""
+        catalog.model = ""
+        catalog.account = nil
+        return NewMonoOptions(catalog: catalog, accounts: ["claude": "work"])
+    }
+
+    public func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono {
         let id = "sample-new-\(store.monos.count)"
         let mono = MonoSummary(id: id, name: name, look: look, line: "No messages yet", activity: .idle, at: Self.now)
         store.monos.append(mono)
-        return mono.chat
+        var catalog = Samples.catalog(access: setup.wantsFullAccess ? NewMonoDraft.access : setup.access ?? NewMonoDraft.access)
+        if let model = setup.model { catalog.model = model }
+        catalog.settings = setup.settings
+        if let account = setup.account { catalog.account = account }
+        monoCatalogs[id] = catalog
+        return MadeMono(chat: mono.chat)
     }
 
     public func update(_ change: MonoChange, mono: String) async throws {

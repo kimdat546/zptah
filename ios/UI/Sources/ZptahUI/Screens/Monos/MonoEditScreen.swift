@@ -49,19 +49,14 @@ struct MonoEditScreen: View {
 
     private func content(_ summary: MonoSummary, _ details: MonoDetails) -> some View {
         let catalog = box.catalog
-        let account = catalog?.usableAccounts.first { $0.id == catalog?.account }
         return VStack(alignment: .leading, spacing: 0) {
             Card {
                 button("Name", .edit, summary.name) { sheet = .name }
                 if let catalog {
                     RowDivider()
-                    button("Model", .sparkle, catalog.modelLabel) { sheet = .model }
-                    if let account {
-                        RowDivider()
-                        button("Account", .account, account.label) { sheet = .model }
-                    }
-                    RowDivider()
-                    access(summary, catalog)
+                    MonoModelRows(catalog: catalog, model: catalog.modelLabel, account: catalog.accountLabel, access: catalog.access,
+                                  openModel: { sheet = .model }, chooseAccess: { configure(.access($0)) },
+                                  chooseFullAccess: { store.monoSheet = .fullAccess(summary) })
                     RowDivider()
                     subsessions(summary, details, catalog)
                 }
@@ -102,21 +97,6 @@ struct MonoEditScreen: View {
 
     private func button(_ title: String, _ icon: IconName, _ value: String, _ action: @escaping () -> Void) -> some View {
         Button(action: action) { ListRow(icon: icon, title: title, value: value) }.buttonStyle(RowButtonStyle())
-    }
-
-    private func access(_ summary: MonoSummary, _ catalog: ModelCatalog) -> some View {
-        Menu {
-            ForEach(catalog.accessModes.filter { $0.id != "full-access" }) { mode in
-                Button { configure(.access(mode.id)) } label: {
-                    if mode.id == catalog.access { Label(mode.label, systemImage: "checkmark") } else { Text(mode.label) }
-                }
-            }
-            if catalog.access != "full-access" {
-                Button("Full access…") { store.monoSheet = .fullAccess(summary) }
-            }
-        } label: {
-            ListRow(icon: .shield, title: "Access", value: catalog.access == "auto-accept-edits" ? "Auto-accept edits" : catalog.accessLabel)
-        }
     }
 
     private func subsessions(_ summary: MonoSummary, _ details: MonoDetails, _ catalog: ModelCatalog) -> some View {

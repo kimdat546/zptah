@@ -43,6 +43,20 @@ public extension Wire {
         return ModelCatalog(models: models, accounts: accounts, accessModes: access, harness: harness, model: model, settings: settings, access: string(current["runtimeMode"]) ?? "supervised", account: account)
     }
 
+    /// The reply of `models.list` asked for no chat, as New Mono takes it: nothing chosen, and the access every new
+    /// Mono gets rather than the computer's default for chats.
+    public static func newMonoOptions(_ json: Object) -> NewMonoOptions? {
+        var json = json
+        json["current"] = ["model": "", "harness": "", "runtimeMode": NewMonoDraft.access]
+        guard let catalog = catalog(json) else { return nil }
+        var accounts: [String: String] = [:]
+        for (provider, id) in json["selectedAccounts"] as? Object ?? [:] { accounts[provider] = string(id) }
+        for account in catalog.accounts where accounts[account.provider]?.isEmpty != false {
+            accounts[account.provider] = catalog.accounts.first { $0.provider == account.provider }?.id
+        }
+        return NewMonoOptions(catalog: catalog, accounts: accounts)
+    }
+
     /// The reply of `accounts.usage`: per account, its fullest meter.
     static func usage(_ json: Object) -> [String: AccountUsage] {
         var result: [String: AccountUsage] = [:]

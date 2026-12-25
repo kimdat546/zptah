@@ -293,6 +293,9 @@ public struct ModelCatalog: Hashable, Sendable {
         harness.hasPrefix("claude") ? "claude" : harness.hasPrefix("codex") ? "codex" : nil
     }
 
+    /// The name of the chosen account, when it is one that can run the model.
+    public var accountLabel: String? { usableAccounts.first { $0.id == account }?.label }
+
     /// "Sonnet 5.6 · High"
     public var modelLabel: String {
         let effort = current?.efforts.first { $0.id == self.effort }?.label

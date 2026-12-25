@@ -122,16 +122,34 @@ private struct ResetMonoSheet: View {
     }
 }
 
-/// S51. Full access takes a passkey: when it cannot be asked for from here the sheet says where to do it.
 private struct FullAccessSheet: View {
     let store: AppStore
     let mono: MonoSummary
 
     var body: some View {
+        FullAccessConfirm(store: store, name: mono.name) {
+            let id = mono.id
+            store.monoChange("Full access is on") { backend in try await backend.turnOnFullAccess(mono: id) }
+            store.monoSheet = nil
+        } close: {
+            store.monoSheet = nil
+        }
+    }
+}
+
+/// S51. Full access takes a passkey: when it cannot be asked for from here the sheet says where to do it.
+struct FullAccessConfirm: View {
+    let store: AppStore
+    let name: String
+    var title = "Turn on Full access"
+    let confirm: () -> Void
+    let close: () -> Void
+
+    var body: some View {
         let elsewhere = store.monosBackend.map(\.fullAccessElsewhere) ?? "Turn it on at \(store.computer.name)."
         ConfirmSheet(
             icon: .warning, color: Tone.warning, fill: Tone.warningFill, title: "Turn on Full access?",
-            message: "\(mono.name) and the sessions it runs will act without asking first: any command, any file change, and the network.",
+            message: "\(name) and the sessions it runs will act without asking first: any command, any file change, and the network.",
             messageAlignment: .leading
         ) {
             Text("Something harmful in a page it reads could make it do damage. Turn this on only for a Mono you trust. Payments still ask.")
@@ -142,15 +160,11 @@ private struct FullAccessSheet: View {
             }
         } buttons: {
             if elsewhere == nil {
-                Button {
-                    let id = mono.id
-                    store.monoChange("Full access is on") { backend in try await backend.turnOnFullAccess(mono: id) }
-                    store.monoSheet = nil
-                } label: { Label { Text("Turn on Full access") } icon: { Icon(.fingerprint, size: 18) } }
+                Button(action: confirm) { Label { Text(title) } icon: { Icon(.fingerprint, size: 18) } }
                     .buttonStyle(PillButtonStyle(variant: .warning, height: 50))
                     .disabled(!store.canAnswerNow)
             }
-            Button(elsewhere == nil ? "Cancel" : "Close") { store.monoSheet = nil }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
+            Button(elsewhere == nil ? "Cancel" : "Close", action: close).buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
         }
     }
 }
