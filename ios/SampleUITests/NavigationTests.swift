@@ -47,6 +47,23 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(later.waitForNonExistence(timeout: 5), "the offer to save the password is gone")
     }
 
+    func testTheLoadingScreenSaysWhatItWaitsForAndGivesWayToHome() {
+        launch("-screen", "launch", "-launchSeconds", "6", "-launchStatus", "Connecting to Studio Mac")
+        let cover = app.descendants(matching: .any).matching(identifier: "launch-screen").firstMatch
+        XCTAssertTrue(cover.waitForExistence(timeout: 5))
+        XCTAssertEqual(cover.label, "zptah. Connecting to Studio Mac.")
+        XCTAssertFalse(app.buttons["Sessions"].firstMatch.isHittable, "nothing behind it is tapped")
+        let status = app.staticTexts["Connecting to Studio Mac"].firstMatch
+        XCTAssertTrue(app.windows.firstMatch.frame.contains(status.frame), "the status is on the screen")
+        shot("launch")
+        XCTAssertTrue(cover.waitForNonExistence(timeout: 10))
+        let tab = app.buttons["Sessions"].firstMatch
+        let tappable = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in tab.isHittable }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [tappable], timeout: 5), .completed, "Home is in front")
+        tab.tap()
+        XCTAssertTrue(tab.isSelected)
+    }
+
     func testTabsOpenTheirScreens() {
         launch()
         for (tab, row) in [("Sessions", "Working now"), ("Inbox", "Approvals"), ("Settings", "Vault"), ("Home", "Monos")] {

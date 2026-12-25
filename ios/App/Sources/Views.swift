@@ -7,7 +7,10 @@ final class AppDelegate: NSObject, UIApplicationDelegate, ObservableObject {
     private(set) lazy var model = MainActor.assumeIsolated { AppModel() }
 
     func application(_ application: UIApplication, didFinishLaunchingWithOptions options: [UIApplication.LaunchOptionsKey: Any]? = nil) -> Bool {
-        _ = model
+        let model = model
+        // The limit of the loading screen counts from here, not from the first screen: a process iOS started on its own, for
+        // a notification button or the location keep-alive, is past it by the time someone opens the app.
+        Task { @MainActor in await model.limitLaunch() }
         return true
     }
 }
@@ -26,6 +29,7 @@ struct ZptahApp: App {
                 .onOpenURL { model.handle(url: $0) }
                 .onChange(of: phase) { phase in
                     if phase == .active { model.foreground() }
+                    if phase == .background { model.endLaunch() }
                 }
         }
     }
@@ -35,6 +39,10 @@ struct RootView: View {
     @EnvironmentObject var model: AppModel
 
     var body: some View {
+        screen.launchCover(model.launching ? model.launchStatus : nil)
+    }
+
+    @ViewBuilder private var screen: some View {
         if !model.signedIn {
             SignInFlow()
         } else if model.needsCodes {
