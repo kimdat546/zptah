@@ -1,5 +1,7 @@
 // Order matters: the Trusted Types policy must exist before any other module runs (security.md 8.2).
 import "./trusted-types-init";
+// Second: it takes the request of `/authorize` out of the address before the router below reads it.
+import "./features/appHandoff/fragment";
 
 import { QueryClientProvider } from "@tanstack/react-query";
 import { RouterProvider } from "@tanstack/react-router";

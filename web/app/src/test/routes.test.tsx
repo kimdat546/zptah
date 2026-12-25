@@ -17,6 +17,7 @@ const CASES: ReadonlyArray<{ url: string; route: string; params: Record<string, 
   { url: "/", route: "/settings/desktops", params: {}, fullPath: "/settings/desktops/" },
   { url: "/login", route: "/login", params: {}, fullPath: "/login" },
   { url: "/register#invite=ABC", route: "/register", params: {}, fullPath: "/register" },
+  { url: "/authorize", route: "/authorize", params: {}, fullPath: "/authorize" },
   { url: "/recover", route: "/recover", params: {}, fullPath: "/recover" },
   { url: "/install", route: "/install", params: {}, fullPath: "/install" },
   { url: "/pair", route: "/pair", params: {}, fullPath: "/pair/" },
@@ -184,6 +185,7 @@ function installAccount(url: string) {
 const SCREENS: Record<string, string> = {
   "/login": "Sign in to zptah",
   "/register": "Create your account",
+  "/authorize": "Open this page from the app",
   "/recover": "Recover your account",
   "/settings": "Profile",
   "/settings/profile": "Profile",
@@ -311,7 +313,7 @@ describe("route stubs", () => {
       // The /d routes have no header: their nav sits in the desktop-switcher slot (not registered here, see Shell.test.tsx).
       const path = router.state.location.pathname;
       if (path.startsWith("/settings")) expectSettingsFrame();
-      else if (["/login", "/register", "/recover", "/install"].includes(path) || path.startsWith("/d/")) expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
+      else if (["/login", "/register", "/recover", "/install", "/authorize"].includes(path) || path.startsWith("/d/")) expect(screen.queryByRole("navigation", { name: "Main" })).toBeNull();
       else expect(screen.getByRole("navigation", { name: "Main" })).toBeInTheDocument();
       return;
     }

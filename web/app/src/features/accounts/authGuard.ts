@@ -27,7 +27,7 @@ export interface AuthGuardArgs {
 
 export type AuthGuard = (args: AuthGuardArgs) => void | Promise<void>;
 
-export const PUBLIC_PATHS: readonly string[] = ["/login", "/register", "/recover", "/install"];
+export const PUBLIC_PATHS: readonly string[] = ["/login", "/register", "/recover", "/install", "/authorize"];
 /** Where a session with `recoveryAckAt === null` must go before anything else (the /settings layout shows the regenerate gate). */
 export const RECOVERY_REGENERATE_PATH = "/settings/profile";
 export const RECOVERY_ADD_PASSKEY_PATH = "/recover";

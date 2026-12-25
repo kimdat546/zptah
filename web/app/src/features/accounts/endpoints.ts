@@ -1,6 +1,11 @@
 // Every `/api/*` route the account screens (W-02, W-03, W-10, W-11) call, typed once.
 import {
   AckRecoveryBody,
+  AppHandoffApproveBody,
+  AppHandoffApproveResponse,
+  AppHandoffDescribeResponse,
+  AppHandoffOptionsResponse,
+  AppHandoffRequestBody,
   AddPasskeyOptionsResponse,
   AddPasskeyVerifyBody,
   CreateInviteResponse,
@@ -51,6 +56,10 @@ export const endpoints = {
   reauthVerify: endpoint("POST", "/api/auth/reauth/verify", ReauthVerifyResponse, ReauthVerifyBody),
   recover: endpoint("POST", "/api/auth/recover", RecoverResponse, RecoverBody),
   logout: endpoint("POST", "/api/auth/logout", Ok),
+
+  handoffDescribe: endpoint("POST", "/api/auth/app/describe", AppHandoffDescribeResponse, AppHandoffRequestBody),
+  handoffOptions: endpoint("POST", "/api/auth/app/options", AppHandoffOptionsResponse, AppHandoffRequestBody),
+  handoffApprove: endpoint("POST", "/api/auth/app/approve", AppHandoffApproveResponse, AppHandoffApproveBody),
 
   me: endpoint("GET", "/api/me", MeResponse),
   patchMe: endpoint("PATCH", "/api/me", PatchMeResponse, PatchMeBody),

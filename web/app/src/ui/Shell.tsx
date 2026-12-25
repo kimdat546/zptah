@@ -17,7 +17,7 @@ import { ViewportDebugGate } from "./ViewportDebugGate";
 export const MAIN_ID = "main-content";
 
 /** Screens of a visitor who has no session yet: no app navigation, no header. They show the brand block above the card instead. */
-const SIGN_IN_FAMILY: readonly string[] = ["/login", "/register", "/recover"];
+const SIGN_IN_FAMILY: readonly string[] = ["/login", "/register", "/recover", "/authorize"];
 
 /** Shared Wave 0 shell: 44px header on a glass pill (outside /d and /settings routes), safe-area padding, one scrolling main. */
 export function Shell() {

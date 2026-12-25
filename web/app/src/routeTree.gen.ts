@@ -11,6 +11,7 @@
 import { Route as rootRouteImport } from './routes/__root'
 import { Route as IndexRouteImport } from './routes/index'
 import { Route as AppRouteImport } from './routes/app'
+import { Route as AuthorizeRouteImport } from './routes/authorize'
 import { Route as InstallRouteImport } from './routes/install'
 import { Route as LoginRouteImport } from './routes/login'
 import { Route as RecoverRouteImport } from './routes/recover'
@@ -46,8 +47,8 @@ import { Route as DDesktopIdSSessionIdRouteImport } from './routes/d/$desktopId/
 import { Route as DDesktopIdSettingsIndexRouteImport } from './routes/d/$desktopId/settings/index'
 import { Route as DDesktopIdTTerminalIdRouteImport } from './routes/d/$desktopId/t/$terminalId'
 import { Route as DDesktopIdTerminalIndexRouteImport } from './routes/d/$desktopId/terminal/index'
-import { Route as DDesktopIdWorkflowsIndexRouteImport } from './routes/d/$desktopId/workflows/index'
 import { Route as DDesktopIdVaultIndexRouteImport } from './routes/d/$desktopId/vault/index'
+import { Route as DDesktopIdWorkflowsIndexRouteImport } from './routes/d/$desktopId/workflows/index'
 import { Route as DDesktopIdWorkflowsWorkflowIdRouteImport } from './routes/d/$desktopId/workflows/$workflowId'
 import { Route as DDesktopIdMonosMonoIdIndexRouteImport } from './routes/d/$desktopId/monos/$monoId/index'
 import { Route as DDesktopIdMonosChiefIndexRouteImport } from './routes/d/$desktopId/monos/chief/index'
@@ -74,6 +75,11 @@ const IndexRoute = IndexRouteImport.update({
 const AppRoute = AppRouteImport.update({
   id: '/app',
   path: '/app',
+  getParentRoute: () => rootRouteImport,
+} as any)
+const AuthorizeRoute = AuthorizeRouteImport.update({
+  id: '/authorize',
+  path: '/authorize',
   getParentRoute: () => rootRouteImport,
 } as any)
 const InstallRoute = InstallRouteImport.update({
@@ -251,16 +257,15 @@ const DDesktopIdTerminalIndexRoute = DDesktopIdTerminalIndexRouteImport.update({
   path: '/terminal/',
   getParentRoute: () => DDesktopIdRouteRoute,
 } as any)
+const DDesktopIdVaultIndexRoute = DDesktopIdVaultIndexRouteImport.update({
+  id: '/vault/',
+  path: '/vault/',
+  getParentRoute: () => DDesktopIdRouteRoute,
+} as any)
 const DDesktopIdWorkflowsIndexRoute =
   DDesktopIdWorkflowsIndexRouteImport.update({
     id: '/workflows/',
     path: '/workflows/',
-    getParentRoute: () => DDesktopIdRouteRoute,
-  } as any)
-const DDesktopIdVaultIndexRoute =
-  DDesktopIdVaultIndexRouteImport.update({
-    id: '/vault/',
-    path: '/vault/',
     getParentRoute: () => DDesktopIdRouteRoute,
   } as any)
 const DDesktopIdWorkflowsWorkflowIdRoute =
@@ -368,6 +373,7 @@ export interface FileRoutesByFullPath {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/app': typeof AppRoute
+  '/authorize': typeof AuthorizeRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
@@ -403,8 +409,8 @@ export interface FileRoutesByFullPath {
   '/d/$desktopId/monos/': typeof DDesktopIdMonosIndexRoute
   '/d/$desktopId/settings/': typeof DDesktopIdSettingsIndexRoute
   '/d/$desktopId/terminal/': typeof DDesktopIdTerminalIndexRoute
-  '/d/$desktopId/workflows/': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/vault/': typeof DDesktopIdVaultIndexRoute
+  '/d/$desktopId/workflows/': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/monos/chief/machines': typeof DDesktopIdMonosChiefMachinesRoute
   '/d/$desktopId/monos/chief/profile': typeof DDesktopIdMonosChiefProfileRoute
   '/d/$desktopId/p/$projectId/git': typeof DDesktopIdPProjectIdGitRoute
@@ -425,6 +431,7 @@ export interface FileRoutesByFullPath {
 export interface FileRoutesByTo {
   '/': typeof IndexRoute
   '/app': typeof AppRoute
+  '/authorize': typeof AuthorizeRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
@@ -459,8 +466,8 @@ export interface FileRoutesByTo {
   '/d/$desktopId/monos': typeof DDesktopIdMonosIndexRoute
   '/d/$desktopId/settings': typeof DDesktopIdSettingsIndexRoute
   '/d/$desktopId/terminal': typeof DDesktopIdTerminalIndexRoute
-  '/d/$desktopId/workflows': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/vault': typeof DDesktopIdVaultIndexRoute
+  '/d/$desktopId/workflows': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/monos/chief/machines': typeof DDesktopIdMonosChiefMachinesRoute
   '/d/$desktopId/monos/chief/profile': typeof DDesktopIdMonosChiefProfileRoute
   '/d/$desktopId/p/$projectId/git': typeof DDesktopIdPProjectIdGitRoute
@@ -483,6 +490,7 @@ export interface FileRoutesById {
   '/': typeof IndexRoute
   '/settings': typeof SettingsRouteRouteWithChildren
   '/app': typeof AppRoute
+  '/authorize': typeof AuthorizeRoute
   '/install': typeof InstallRoute
   '/login': typeof LoginRoute
   '/recover': typeof RecoverRoute
@@ -518,8 +526,8 @@ export interface FileRoutesById {
   '/d/$desktopId/monos/': typeof DDesktopIdMonosIndexRoute
   '/d/$desktopId/settings/': typeof DDesktopIdSettingsIndexRoute
   '/d/$desktopId/terminal/': typeof DDesktopIdTerminalIndexRoute
-  '/d/$desktopId/workflows/': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/vault/': typeof DDesktopIdVaultIndexRoute
+  '/d/$desktopId/workflows/': typeof DDesktopIdWorkflowsIndexRoute
   '/d/$desktopId/monos/chief/machines': typeof DDesktopIdMonosChiefMachinesRoute
   '/d/$desktopId/monos/chief/profile': typeof DDesktopIdMonosChiefProfileRoute
   '/d/$desktopId/p/$projectId/git': typeof DDesktopIdPProjectIdGitRoute
@@ -543,6 +551,7 @@ export interface FileRouteTypes {
     | '/'
     | '/settings'
     | '/app'
+    | '/authorize'
     | '/install'
     | '/login'
     | '/recover'
@@ -578,8 +587,8 @@ export interface FileRouteTypes {
     | '/d/$desktopId/monos/'
     | '/d/$desktopId/settings/'
     | '/d/$desktopId/terminal/'
-    | '/d/$desktopId/workflows/'
     | '/d/$desktopId/vault/'
+    | '/d/$desktopId/workflows/'
     | '/d/$desktopId/monos/chief/machines'
     | '/d/$desktopId/monos/chief/profile'
     | '/d/$desktopId/p/$projectId/git'
@@ -600,6 +609,7 @@ export interface FileRouteTypes {
   to:
     | '/'
     | '/app'
+    | '/authorize'
     | '/install'
     | '/login'
     | '/recover'
@@ -634,8 +644,8 @@ export interface FileRouteTypes {
     | '/d/$desktopId/monos'
     | '/d/$desktopId/settings'
     | '/d/$desktopId/terminal'
-    | '/d/$desktopId/workflows'
     | '/d/$desktopId/vault'
+    | '/d/$desktopId/workflows'
     | '/d/$desktopId/monos/chief/machines'
     | '/d/$desktopId/monos/chief/profile'
     | '/d/$desktopId/p/$projectId/git'
@@ -657,6 +667,7 @@ export interface FileRouteTypes {
     | '/'
     | '/settings'
     | '/app'
+    | '/authorize'
     | '/install'
     | '/login'
     | '/recover'
@@ -692,8 +703,8 @@ export interface FileRouteTypes {
     | '/d/$desktopId/monos/'
     | '/d/$desktopId/settings/'
     | '/d/$desktopId/terminal/'
-    | '/d/$desktopId/workflows/'
     | '/d/$desktopId/vault/'
+    | '/d/$desktopId/workflows/'
     | '/d/$desktopId/monos/chief/machines'
     | '/d/$desktopId/monos/chief/profile'
     | '/d/$desktopId/p/$projectId/git'
@@ -716,6 +727,7 @@ export interface RootRouteChildren {
   IndexRoute: typeof IndexRoute
   SettingsRouteRoute: typeof SettingsRouteRouteWithChildren
   AppRoute: typeof AppRoute
+  AuthorizeRoute: typeof AuthorizeRoute
   InstallRoute: typeof InstallRoute
   LoginRoute: typeof LoginRoute
   RecoverRoute: typeof RecoverRoute
@@ -746,6 +758,13 @@ declare module '@tanstack/react-router' {
       path: '/app'
       fullPath: '/app'
       preLoaderRoute: typeof AppRouteImport
+      parentRoute: typeof rootRouteImport
+    }
+    '/authorize': {
+      id: '/authorize'
+      path: '/authorize'
+      fullPath: '/authorize'
+      preLoaderRoute: typeof AuthorizeRouteImport
       parentRoute: typeof rootRouteImport
     }
     '/install': {
@@ -993,18 +1012,18 @@ declare module '@tanstack/react-router' {
       preLoaderRoute: typeof DDesktopIdTerminalIndexRouteImport
       parentRoute: typeof DDesktopIdRouteRoute
     }
-    '/d/$desktopId/workflows/': {
-      id: '/d/$desktopId/workflows/'
-      path: '/workflows'
-      fullPath: '/d/$desktopId/workflows/'
-      preLoaderRoute: typeof DDesktopIdWorkflowsIndexRouteImport
-      parentRoute: typeof DDesktopIdRouteRoute
-    }
     '/d/$desktopId/vault/': {
       id: '/d/$desktopId/vault/'
       path: '/vault'
       fullPath: '/d/$desktopId/vault/'
       preLoaderRoute: typeof DDesktopIdVaultIndexRouteImport
+      parentRoute: typeof DDesktopIdRouteRoute
+    }
+    '/d/$desktopId/workflows/': {
+      id: '/d/$desktopId/workflows/'
+      path: '/workflows'
+      fullPath: '/d/$desktopId/workflows/'
+      preLoaderRoute: typeof DDesktopIdWorkflowsIndexRouteImport
       parentRoute: typeof DDesktopIdRouteRoute
     }
     '/d/$desktopId/workflows/$workflowId': {
@@ -1173,8 +1192,8 @@ interface DDesktopIdRouteRouteChildren {
   DDesktopIdMonosIndexRoute: typeof DDesktopIdMonosIndexRoute
   DDesktopIdSettingsIndexRoute: typeof DDesktopIdSettingsIndexRoute
   DDesktopIdTerminalIndexRoute: typeof DDesktopIdTerminalIndexRoute
-  DDesktopIdWorkflowsIndexRoute: typeof DDesktopIdWorkflowsIndexRoute
   DDesktopIdVaultIndexRoute: typeof DDesktopIdVaultIndexRoute
+  DDesktopIdWorkflowsIndexRoute: typeof DDesktopIdWorkflowsIndexRoute
   DDesktopIdMonosChiefMachinesRoute: typeof DDesktopIdMonosChiefMachinesRoute
   DDesktopIdMonosChiefProfileRoute: typeof DDesktopIdMonosChiefProfileRoute
   DDesktopIdPProjectIdGitRoute: typeof DDesktopIdPProjectIdGitRoute
@@ -1203,8 +1222,8 @@ const DDesktopIdRouteRouteChildren: DDesktopIdRouteRouteChildren = {
   DDesktopIdMonosIndexRoute: DDesktopIdMonosIndexRoute,
   DDesktopIdSettingsIndexRoute: DDesktopIdSettingsIndexRoute,
   DDesktopIdTerminalIndexRoute: DDesktopIdTerminalIndexRoute,
-  DDesktopIdWorkflowsIndexRoute: DDesktopIdWorkflowsIndexRoute,
   DDesktopIdVaultIndexRoute: DDesktopIdVaultIndexRoute,
+  DDesktopIdWorkflowsIndexRoute: DDesktopIdWorkflowsIndexRoute,
   DDesktopIdMonosChiefMachinesRoute: DDesktopIdMonosChiefMachinesRoute,
   DDesktopIdMonosChiefProfileRoute: DDesktopIdMonosChiefProfileRoute,
   DDesktopIdPProjectIdGitRoute: DDesktopIdPProjectIdGitRoute,
@@ -1236,6 +1255,7 @@ const rootRouteChildren: RootRouteChildren = {
   IndexRoute: IndexRoute,
   SettingsRouteRoute: SettingsRouteRouteWithChildren,
   AppRoute: AppRoute,
+  AuthorizeRoute: AuthorizeRoute,
   InstallRoute: InstallRoute,
   LoginRoute: LoginRoute,
   RecoverRoute: RecoverRoute,

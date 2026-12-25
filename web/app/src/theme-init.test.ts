@@ -29,7 +29,7 @@ function run(storage: Record<string, string>, systemDark: boolean, pathname = "/
 
 describe("public/theme-init.js", () => {
   it("forces dark with the landing theme color on the sign-in family, with or without a trailing slash, and nowhere else", () => {
-    for (const p of ["/login", "/login/", "/register", "/recover"]) {
+    for (const p of ["/login", "/login/", "/register", "/recover", "/authorize"]) {
       expect(run({ "monoptah.appearance": "light" }, false, p)).toMatchObject({ scheme: "dark", color: "#0a0a0a" });
     }
     expect(run({ "monoptah.appearance": "light" }, false, "/install")).toMatchObject({ scheme: "light", color: "#f7f7f7" });

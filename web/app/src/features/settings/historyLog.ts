@@ -9,7 +9,7 @@ const KEY = "monoptah.historyLog";
  * Pages the exit never lands on: sign-in pages of a visitor who has no session (the sign-in flow would bounce back) and
  * one-shot pages (`/pair/CODE` shows an expired screen once the code was used, and `/pair` is where the exit sends an account with no desktop, so leaving settings after pairing must not return to it). Entries match by exact path or prefix.
  */
-const SKIPPED_PATHS: readonly string[] = ["/login", "/register", "/recover", "/pair", "/pair/"];
+const SKIPPED_PATHS: readonly string[] = ["/login", "/register", "/recover", "/authorize", "/pair", "/pair/"];
 
 type Log = (string | null)[];
 
