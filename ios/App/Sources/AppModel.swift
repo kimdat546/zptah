@@ -78,7 +78,7 @@ final class LinkEvents: LinkListener, @unchecked Sendable {
 
     func onStatus(status: LinkStatus) {
         deliver {
-            $0.linkStatus = status
+            $0.heard(status)
             if case .needsLogin = status { $0.sessionLost() }
             if case .confirmed(let permission) = status, let id = $0.currentDesktop?.id { $0.shared.setControl(permission == "control", id) }
             if let id = $0.currentDesktop?.id { $0.noteAccess(status, id) }
@@ -196,6 +196,11 @@ final class AppModel: ObservableObject {
     /// The pinned and the new fingerprint, while the link is stopped on a changed key.
     @Published private(set) var changedKey: (pinned: String, now: String)?
     private var pollTask: Task<Void, Never>?
+    /// The computer has yet to confirm this phone: the server said so, or the computer did.
+    private var awaitingConfirm = false
+    private var confirmRetry: Task<Void, Never>?
+    /// Before the link is opened again while the phone waits to be confirmed.
+    var confirmRetryPause: () async -> Void = { try? await Task.sleep(nanoseconds: 5_000_000_000) }
     private(set) var visibleChat: ChatTarget?
 
     var api: WorkerAPI { WorkerAPI(baseURL: prefs.baseURL) }
@@ -547,15 +552,49 @@ final class AppModel: ObservableObject {
         ))
     }
 
+    /// What the link says. While the phone waits to be confirmed it stays `.pending`: the computer may not answer
+    /// at all until then, and the link trying again is not news.
+    func heard(_ status: LinkStatus) {
+        switch status {
+        case .pending:
+            awaitingConfirm = true
+        case .connecting, .reconnecting, .offline:
+            if awaitingConfirm { return }
+        // A computer that has not heard of the request yet refuses the phone.
+        case .stopped("bye", _) where awaitingConfirm:
+            return reopenLater()
+        case .confirmed, .needsLogin, .stopped:
+            awaitingConfirm = false
+        }
+        linkStatus = status
+    }
+
+    /// Asks the server and the computer again, without leaving the confirm screen.
+    private func reopenLater() {
+        confirmRetry?.cancel()
+        guard let desktop = currentDesktop else { return }
+        confirmRetry = Task { [weak self, confirmRetryPause] in
+            await confirmRetryPause()
+            guard !Task.isCancelled, let self, self.currentDesktop?.id == desktop.id else { return }
+            await self.openLink(desktop)
+        }
+    }
+
     func open(_ desktop: Desktop) async {
         disconnect()
         leaveActivities(for: desktop.id)
         currentDesktop = desktop
         prefs.lastDesktopId = desktop.id
         linkStatus = .connecting
+        await openLink(desktop)
+    }
+
+    private func openLink(_ desktop: Desktop) async {
         await connection.open(desktop.id) { outcome in
             switch outcome {
-            case .connected:
+            case .connected(let pending):
+                awaitingConfirm = pending && !confirmed
+                if awaitingConfirm { linkStatus = .pending }
                 startPolling()
                 shareWithExtensions()
             case .signedOut: sessionLost()
@@ -573,6 +612,7 @@ final class AppModel: ObservableObject {
             case .failed(let e as APIError) where e.needsLogin: sessionLost()
             case .failed(let e as APIError) where e.code == "not_found" || e.code == "forbidden": linkStatus = .stopped(reason: "404", message: e.message)
             case .failed(let e as APIError) where e.code == "blocked": linkStatus = .stopped(reason: "4011", message: e.message)
+            case .failed where awaitingConfirm: reopenLater()
             case .failed(let error): linkStatus = .stopped(reason: "connect", message: error.localizedDescription)
             }
         }
@@ -580,6 +620,8 @@ final class AppModel: ObservableObject {
 
     func disconnect() {
         pollTask?.cancel(); pollTask = nil
+        confirmRetry?.cancel(); confirmRetry = nil
+        awaitingConfirm = false
         connection.close()
         watches.reset()
         lastWorkspaceJson = nil

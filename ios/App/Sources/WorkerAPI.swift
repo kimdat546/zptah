@@ -215,7 +215,11 @@ final class WorkerAPI {
     func requestGrant(desktopId: String, deviceId: String) async throws -> GrantAnswer {
         do {
             let json = try await call("POST", "/api/desktops/\(desktopId)/grants", body: ["deviceId": deviceId])
-            return (json["grant"] as? [String: Any])?["state"] as? String == "revoked" ? .revoked : .granted
+            return switch (json["grant"] as? [String: Any])?["state"] as? String {
+            case "revoked": .revoked
+            case "pending": .pending
+            default: .granted
+            }
         } catch let error as APIError {
             guard let answer = GrantAnswer(status: error.status, code: error.code) else { throw error }
             return answer

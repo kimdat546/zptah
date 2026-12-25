@@ -90,7 +90,7 @@ final class World {
 
     static func name(_ outcome: LinkConnection<String>.Outcome) -> String {
         switch outcome {
-        case .connected: "connected"
+        case .connected(let pending): pending ? "waiting" : "connected"
         case .signedOut: "signedOut"
         case .revoked: "revoked"
         case .phoneUnknown: "phoneUnknown"
@@ -226,6 +226,15 @@ do {
     await world.open("C").value
     do { try await refresh("fourth").value } catch { failed = true }
     check(failed, "a failed read of the open link is one")
+}
+
+// A grant the computer has not confirmed still opens the link, and says that it waits.
+do {
+    let world = World()
+    world.steps.free = true
+    world.grants = ["A": .pending]
+    await world.open("A").value
+    check(world.reports == ["A waiting"] && world.opened == ["A"], "a pending grant: \(world.reports) \(world.opened)")
 }
 
 // Access: taken away by the computer, a phone the server does not know, a computer it does not know.

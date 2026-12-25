@@ -135,7 +135,7 @@ public struct WaitingScreen: View {
                     .background(Tone.accentFill, in: Circle())
                     .accessibilityHidden(true)
                 Text("Confirm this device").type(.title).padding(.top, 30).accessibilityAddTraits(.isHeader)
-                Text("On \(computer), open Settings, Devices, Web app and choose Confirm on the device whose fingerprint matches this one.").type(.body, Tone.muted).padding(.top, 4)
+                Text("On \(computer), open zptah, then Settings, Devices, Web app. Compare the code there with the one below, then choose Confirm.").type(.body, Tone.muted).padding(.top, 4)
             }
             .multilineTextAlignment(.center)
             .frame(maxWidth: .infinity)

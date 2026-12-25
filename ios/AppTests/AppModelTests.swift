@@ -367,6 +367,74 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(links.count, 1)
     }
 
+    // MARK: Waiting to be confirmed
+
+    /// Opens a computer whose confirmation the server still waits for.
+    private func openPending(_ id: String) async -> FakeLink {
+        FakeServer.on("POST /api/desktops/\(id)/grants", 201, ["grant": ["state": "pending"]])
+        let before = links.count
+        model.switchTo(desktop(id))
+        await until("a link to \(id)") { links.count > before }
+        await until("waiting") { model.linkStatus == .pending }
+        return links.last!
+    }
+
+    /// The statuses are delivered in order, after a hop.
+    private func say(_ statuses: [LinkStatus], on link: FakeLink) async {
+        statuses.forEach { link.listener.onStatus(status: $0) }
+        link.listener.onPresence(online: false)
+        await until("told") { !model.desktopOnline }
+        model.desktopOnline = true
+    }
+
+    func testAPendingGrantAsksToConfirmThoughTheComputerNeverAnswers() async {
+        let link = await openPending("B")
+        await say([.connecting, .reconnecting(inSeconds: 4), .offline, .connecting], on: link)
+        XCTAssertEqual(model.linkStatus, .pending)
+        XCTAssertEqual(model.currentDesktop?.name, "Mac B")
+        XCTAssertNotNil(model.deviceFingerprint)
+
+        await say([.confirmed(permission: "control")], on: link)
+        XCTAssertTrue(model.confirmed)
+        // Confirmed: a lost connection is one again.
+        await say([.reconnecting(inSeconds: 1)], on: link)
+        XCTAssertEqual(model.linkStatus, .reconnecting(inSeconds: 1))
+    }
+
+    func testASlowConfirmedConnectionIsStillConnecting() async {
+        model.switchTo(desktop("A"))
+        await until("a link") { !links.isEmpty }
+        await say([.connecting], on: links[0])
+        XCTAssertEqual(model.linkStatus, .connecting)
+    }
+
+    func testTheComputersPendingOutlivesAReconnect() async {
+        model.switchTo(desktop("A"))
+        await until("a link") { !links.isEmpty }
+        await say([.pending, .reconnecting(inSeconds: 1), .connecting], on: links[0])
+        XCTAssertEqual(model.linkStatus, .pending)
+    }
+
+    func testARefusalBeforeTheComputerHeardOfTheRequestTriesAgain() async {
+        model.confirmRetryPause = {}
+        let first = await openPending("A")
+        first.listener.onStatus(status: .stopped(reason: "bye", message: "refused"))
+        await until("another link") { links.count == 2 }
+        XCTAssertTrue(first.isClosed)
+        XCTAssertEqual(model.linkStatus, .pending)
+        // Denied on the computer: the server says so on the next try.
+        FakeServer.refuse("POST /api/desktops/A/grants", 409, "conflict")
+        links[1].listener.onStatus(status: .stopped(reason: "bye", message: "refused"))
+        await until("revoked") { reason() == "revoked" }
+    }
+
+    func testPickingAnotherComputerStopsWaiting() async {
+        _ = await openPending("A")
+        model.switchTo(desktop("B"))
+        await until("a link to B") { links.count == 2 }
+        XCTAssertEqual(model.linkStatus, .connecting)
+    }
+
     // MARK: Notifications and the start (minor 6 and 14)
 
     func testANotificationOpensItsOwnComputerFirst() async {

@@ -22,6 +22,8 @@ enum PinVerdict { case new, match, changed, invalid }
 /// What the server says to a request for access (`requestOnce` in web/app/src/features/desktops/useLazyGrant.ts).
 enum GrantAnswer: Equatable {
     case granted
+    /// The computer has not confirmed this phone yet.
+    case pending
     /// 409: the computer took this device's access away.
     case revoked
     /// 403 or 404: the server does not know the computer, or does not know this phone.
@@ -56,7 +58,9 @@ final class LinkConnection<Link> {
     }
 
     enum Outcome {
-        case connected, signedOut, revoked, badDirectory
+        /// `pending`: the server says the computer has yet to confirm this phone.
+        case connected(pending: Bool)
+        case signedOut, revoked, badDirectory
         /// The computer is there and the server does not know this phone: it was forgotten.
         case phoneUnknown
         case keyChanged(pinned: Data?, now: Data)
@@ -133,7 +137,7 @@ final class LinkConnection<Link> {
         case .invalid: return .badDirectory
         }
         link = try steps.connect(desktopId, device, key, ticket)
-        return .connected
+        return .connected(pending: answer == .pending)
     }
 }
 
