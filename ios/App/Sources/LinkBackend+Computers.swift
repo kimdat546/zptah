@@ -12,6 +12,7 @@ extension LinkBackend: ComputersBackend {
         await model.loadDesktops()
         show(cards: model.desktops)
         guard let current = model.currentDesktop else { return }
+        if !model.confirmed { machinesMissed = true }
         if model.confirmed, let machines = try? await model.request("chief.machines", [:]) { chiefMachines = machines["machines"] as? [[String: Any]] ?? [] }
         if let peers = try? await model.api.peers(current.id) {
             let linked = Wire.peers(peers, machines: chiefMachines, now: Date())

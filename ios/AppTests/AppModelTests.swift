@@ -435,6 +435,121 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(model.linkStatus, .connecting)
     }
 
+    // MARK: The list once the link is confirmed (the poll alone would take 15 s, more than `until` waits)
+
+    private static func list(_ title: String) -> Result<String, Error> {
+        .success(#"{"sessions":[{"id":"s1","title":"\#(title)","busy":false}],"monos":[]}"#)
+    }
+
+    /// Opens a computer that has not said anything yet.
+    private func openSilent(_ id: String) async -> FakeLink {
+        let before = links.count
+        model.switchTo(desktop(id))
+        await until("a link to \(id)") { links.count > before }
+        return links.last!
+    }
+
+    private func reads(_ link: FakeLink) -> Int { link.requests("workspace.list").count }
+
+    /// Long enough for a request that should not be made.
+    private func settle() async { for _ in 0..<20 { await Task.yield(); try? await Task.sleep(nanoseconds: 2_000_000) } }
+
+    func testTheListIsReadWhenTheLinkIsFirstConfirmed() async {
+        let link = await openSilent("A")
+        link.answer("workspace.list", Self.list("One"))
+        XCTAssertEqual(reads(link), 0)
+        link.listener.onStatus(status: .confirmed(permission: "control"))
+        await until("the list") { model.sessions.first?.title == "One" }
+        // The computer says its state again, which is no new confirmation.
+        link.listener.onStatus(status: .confirmed(permission: "read"))
+        await settle()
+        XCTAssertEqual(reads(link), 1)
+    }
+
+    func testTheListIsReadAgainAfterAReconnect() async {
+        let link = await openSilent("A")
+        link.answer("workspace.list", Self.list("One"))
+        await say([.confirmed(permission: "control")], on: link)
+        await until("the list") { model.sessions.first?.title == "One" }
+        link.answer("workspace.list", Self.list("Two"))
+        await say([.reconnecting(inSeconds: 0), .connecting, .confirmed(permission: "control")], on: link)
+        await until("the new list") { model.sessions.first?.title == "Two" }
+        XCTAssertEqual(reads(link), 2)
+    }
+
+    func testTheListIsReadOnceTheComputerConfirmsAWaitingPhone() async {
+        let link = await openPending("A")
+        link.answer("workspace.list", Self.list("One"))
+        link.listener.onStatus(status: .confirmed(permission: "control"))
+        await until("the list") { model.sessions.first?.title == "One" }
+        XCTAssertEqual(reads(link), 1)
+    }
+
+    func testAReadUnderWayIsNotAskedForTwice() async {
+        let link = await openSilent("A")
+        link.hold("workspace.list")
+        link.answer("workspace.list", Self.list("One"))
+        await say([.confirmed(permission: "control")], on: link)
+        await until("a read") { reads(link) == 1 }
+        await say([.reconnecting(inSeconds: 0), .confirmed(permission: "control")], on: link)
+        await settle()
+        XCTAssertEqual(reads(link), 1)
+        link.release("workspace.list")
+        await until("the list") { model.sessions.first?.title == "One" }
+        await settle()
+        XCTAssertEqual(reads(link), 1)
+    }
+
+    func testAReadThatFailsAfterANewConfirmationIsMadeAgain() async {
+        let link = await openSilent("A")
+        link.hold("workspace.list")
+        link.script("workspace.list", [.failure(LinkError.SessionEnded), Self.list("Two")])
+        await say([.confirmed(permission: "control")], on: link)
+        await until("a read") { reads(link) == 1 }
+        await say([.reconnecting(inSeconds: 0), .confirmed(permission: "control")], on: link)
+        link.release("workspace.list")
+        await until("the list") { model.sessions.first?.title == "Two" }
+        XCTAssertEqual(reads(link), 2)
+        XCTAssertFalse(model.workspaceFailed)
+    }
+
+    func testAReadOfTheComputerThatWasLeftDoesNotHoldUpTheNextOne() async {
+        let old = await openSilent("A")
+        old.hold("workspace.list")
+        old.answer("workspace.list", Self.list("Old"))
+        await say([.confirmed(permission: "control")], on: old)
+        await until("a read") { reads(old) == 1 }
+        let link = await openSilent("B")
+        link.answer("workspace.list", Self.list("New"))
+        old.listener.onStatus(status: .confirmed(permission: "control"))
+        await settle()
+        XCTAssertEqual(reads(link), 0, "the link that was closed confirms nothing")
+        link.listener.onStatus(status: .confirmed(permission: "control"))
+        await until("the list of B") { model.sessions.first?.title == "New" }
+        old.release("workspace.list")
+        await settle()
+        XCTAssertEqual(model.sessions.first?.title, "New")
+        XCTAssertEqual(reads(link), 1)
+    }
+
+    func testAnOpenPageReadsWhatItCouldNotBeforeTheConfirmation() async {
+        let link = await openSilent("A")
+        link.script("models.list", [.failure(LinkError.NotReady)])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let chat = ChatStore(ChatRef(.mono, id: "m1", title: "Pixel"))
+        backend.open(chat)
+        await backend.loadComputers()
+        await until("the models were asked for") { link.requests("models.list").count == 1 }
+        await settle()
+        XCTAssertTrue(link.requests("mono.browserApprovals").isEmpty)
+        XCTAssertTrue(link.requests("chief.machines").isEmpty)
+        link.listener.onStatus(status: .confirmed(permission: "control"))
+        await until("the browser cards") { link.requests("mono.browserApprovals").count == 1 }
+        await until("the models") { link.requests("models.list").count == 2 }
+        await until("the machines") { link.requests("chief.machines").count == 1 }
+    }
+
     // MARK: Notifications and the start (minor 6 and 14)
 
     func testANotificationOpensItsOwnComputerFirst() async {

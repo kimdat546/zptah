@@ -75,6 +75,9 @@ final class LinkConnection<Link> {
 
     func isCurrent(_ ticket: Ticket) -> Bool { ticket == current }
 
+    /// That of the link there is, or is being opened.
+    var ticket: Ticket { current }
+
     /// Closes the link, and gives up on one that is still being opened.
     func close() {
         current = Ticket(number: current.number + 1)
