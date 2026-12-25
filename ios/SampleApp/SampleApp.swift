@@ -12,11 +12,14 @@ import ZptahUI
 ///   -longChat YES                               every chat is a long one, with earlier pages; its first turns come after
 ///                                               -itemsAfter ms and a page after -olderAfter ms;
 ///                                               -longKind live|twice|ids|tall (`SampleLongChat.kind`)
+///   -screen launch              the loading screen over Home, for `-launchSeconds` (default 3)
+///   -launchStatus "…"           what it says it waits for
 ///   -hideSampleTag YES                          leaves out the "Sample data" tag, to compare with the design
 ///   -solidGlass YES                             the Reduce Transparency look
 @main
 struct SampleApp: App {
     @State private var backend = SampleApp.makeBackend()
+    @State private var launching = UserDefaults.standard.string(forKey: "screen") == "launch"
     private let defaults = UserDefaults.standard
     @ObservedObject private var notifications = SampleNotifications.shared
 
@@ -33,8 +36,14 @@ struct SampleApp: App {
                     widgets
                 } else {
                     RootView(store: backend.store)
+                        .launchCover(launching ? defaults.string(forKey: "launchStatus") ?? "Loading" : nil)
                 }
             }
+                .task {
+                    let seconds = defaults.double(forKey: "launchSeconds")
+                    try? await Task.sleep(for: .seconds(seconds > 0 ? seconds : 3))
+                    launching = false
+                }
                 .environment(\.solidGlass, defaults.bool(forKey: "solidGlass"))
                 .task {
                     let screen = defaults.string(forKey: "screen") ?? ""

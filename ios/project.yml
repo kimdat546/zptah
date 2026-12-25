@@ -52,7 +52,8 @@ targets:
         NSSupportsLiveActivities: true
         CFBundleShortVersionString: "$(MARKETING_VERSION)"
         CFBundleVersion: "$(CURRENT_PROJECT_VERSION)"
-        UILaunchScreen: {}
+        # The same colour and mark as the loading screen that takes over (UI/.../LaunchScreen.swift).
+        UILaunchScreen: { UIColorName: LaunchBackground, UIImageName: LaunchMark }
         # The design is dark only.
         UIUserInterfaceStyle: Dark
         UIApplicationSceneManifest:
@@ -289,6 +290,8 @@ targets:
     platform: iOS
     sources:
       - SampleApp
+      # For the launch screen, as the app's.
+      - App/Assets.xcassets
     dependencies:
       - package: ZptahUI
         product: ZptahUI
@@ -312,7 +315,7 @@ targets:
         NSCameraUsageDescription: "Used to take a photo you attach to a message."
         NSMicrophoneUsageDescription: "Used only while you dictate a message."
         NSSpeechRecognitionUsageDescription: "Turns what you dictate into text, on this iPhone."
-        UILaunchScreen: {}
+        UILaunchScreen: { UIColorName: LaunchBackground, UIImageName: LaunchMark }
         UIUserInterfaceStyle: Dark
     settings:
       base:

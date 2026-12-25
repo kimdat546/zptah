@@ -1,3 +1,4 @@
+import Combine
 import Foundation
 import SwiftUI
 import UIKit
@@ -128,9 +129,9 @@ final class AppModel: ObservableObject {
     @Published var monos: [MonoCard] = []
     @Published var sessions: [SessionCard] = []
     /// A chat to open from a deep link.
-    @Published var pendingRoute: ChatTarget?
+    @Published var pendingRoute: ChatTarget? { didSet { if pendingRoute != nil { endLaunch() } } }
     /// A notification tap or a Live Activity button, until a screen takes it.
-    @Published var pendingOpen: PendingOpen?
+    @Published var pendingOpen: PendingOpen? { didSet { if pendingOpen != nil { endLaunch() } } }
     /// A link of this app that leads nowhere was opened.
     @Published var unknownLink = false
     @Published var deviceFingerprint: String?
@@ -139,7 +140,13 @@ final class AppModel: ObservableObject {
     @Published var invitesLeft: Int?
 
     /// A screen to open from a widget or the share sheet.
-    @Published var pendingScreen: AppScreen?
+    @Published var pendingScreen: AppScreen? { didSet { if pendingScreen != nil { endLaunch() } } }
+
+    /// The loading screen of a cold start is up. It goes once and never comes back in this run.
+    @Published private(set) var launching = false
+    /// The longest it stays when the list does not come.
+    var launchPause: () async -> Void = { try? await Task.sleep(for: .seconds(4)) }
+    private var launchWatch: AnyCancellable?
 
     /// What the extensions have of the account.
     var mirror = ExtensionMirror()
@@ -240,6 +247,48 @@ final class AppModel: ObservableObject {
         if signedIn { shared.signedIn = true }
         // Here, not where a computer is opened: a session can end before one was.
         accountData.onClear("session defaults") { SessionDefault.clear() }
+        watchLaunch()
+    }
+
+    // MARK: The loading screen
+
+    /// Only a signed-in app that is past the first-run steps has a Home to wait for.
+    private func watchLaunch() {
+        launching = signedIn && prefs.onboarded
+        guard launching else { return }
+        // `objectWillChange` fires before the change; one hop later the values are the new ones.
+        launchWatch = objectWillChange
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { if self?.nothingToWaitFor == true { self?.endLaunch() } } }
+    }
+
+    /// The list is here, or the screen underneath now has something to say that the user should read.
+    private var nothingToWaitFor: Bool {
+        if !signedIn || needsCodes || lastWorkspaceJson != nil || workspaceFailed || error != nil || !desktopOnline { return true }
+        // The computers are known and none of them is opened by itself.
+        if desktopsRead, currentDesktop == nil { return true }
+        switch linkStatus {
+        case .connecting, .confirmed: return false
+        case .offline, .reconnecting, .pending, .stopped, .needsLogin: return true
+        }
+    }
+
+    /// What it says it waits for.
+    var launchStatus: String {
+        if let currentDesktop, !confirmed { return "Connecting to \(currentDesktop.name)" }
+        return "Loading"
+    }
+
+    func limitLaunch() async {
+        guard launching else { return }
+        await launchPause()
+        endLaunch()
+    }
+
+    func endLaunch() {
+        guard launching else { return }
+        launchWatch = nil
+        launching = false
     }
 
     // MARK: The account
@@ -985,6 +1034,7 @@ final class AppModel: ObservableObject {
     // MARK: Deep links
 
     func handle(url: URL) {
+        endLaunch()
         if let link = ActivityLink(url) {
             Task { await open(pending: .activity(link)) }
             return
