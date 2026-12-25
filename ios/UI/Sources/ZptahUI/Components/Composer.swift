@@ -26,6 +26,10 @@ struct Composer: View {
     var onPastePictures: (([NSItemProvider]) -> Void)?
     var focus: Binding<Bool>
     @ScaledMetric(relativeTo: .body) private var textScale: CGFloat = 1
+    /// The attached picture that is open full screen.
+    @State private var previewed: ComposerAttachment?
+    /// The keyboard was up when the picture was opened, so it comes back.
+    @State private var typedBeforePreview = false
 
     private var expanded: Bool { blocked == nil && (!attachments.isEmpty || focus.wrappedValue && model != nil) }
 
@@ -60,6 +64,18 @@ struct Composer: View {
         }
         .glass(RoundedRectangle(cornerRadius: 26, style: .continuous), elevation: .bar)
         .padding(.horizontal, expanded ? 12 : Metric.margin)
+        .fullScreenCover(item: $previewed, onDismiss: { if typedBeforePreview { focus.wrappedValue = true } }) { file in
+            AttachmentPreview(files: attachments.filter(\.isImage), shown: file.id, onRemove: { file in
+                previewed = nil
+                onRemove(file)
+            }, onClose: { previewed = nil })
+        }
+    }
+
+    private func preview(_ file: ComposerAttachment) {
+        typedBeforePreview = focus.wrappedValue
+        focus.wrappedValue = false
+        previewed = file
     }
 
     private var field: some View {
@@ -85,15 +101,29 @@ struct Composer: View {
             HStack(spacing: 8) {
                 ForEach(attachments) { file in
                     HStack(spacing: 8) {
-                        Icon(file.isImage ? .image : .file, size: 18).foregroundStyle(Tone.soft)
-                        Text(file.name).type(.labelRegular).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160).fixedSize()
+                        if file.isImage {
+                            Button { preview(file) } label: {
+                                HStack(spacing: 8) {
+                                    AttachmentThumbnail(file: file)
+                                    name(file)
+                                }
+                                .frame(height: 44)
+                                .contentShape(Rectangle())
+                            }
+                            .buttonStyle(PressableStyle())
+                            .accessibilityLabel("Picture \(file.name)")
+                            .accessibilityHint("Shows it full screen")
+                        } else {
+                            Icon(.file, size: 18).foregroundStyle(Tone.soft)
+                            name(file)
+                        }
                         Button { onRemove(file) } label: {
                             Icon(.close, size: 14).foregroundStyle(Tone.muted).frame(width: 24, height: 44).contentShape(Rectangle())
                         }
                         .buttonStyle(PressableStyle())
                         .accessibilityLabel("Remove \(file.name)")
                     }
-                    .padding(.leading, 10)
+                    .padding(.leading, file.isImage ? 6 : 10)
                     .padding(.trailing, 5)
                     .frame(height: 44)
                     .background(Tone.raised, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))
@@ -102,6 +132,10 @@ struct Composer: View {
             .padding(.horizontal, 14)
         }
         .padding(.top, 14)
+    }
+
+    private func name(_ file: ComposerAttachment) -> some View {
+        Text(file.name).type(.labelRegular).lineLimit(1).truncationMode(.middle).frame(maxWidth: 160).fixedSize()
     }
 
     private var controls: some View {

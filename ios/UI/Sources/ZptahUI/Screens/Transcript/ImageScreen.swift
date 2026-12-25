@@ -7,20 +7,13 @@ struct ImageScreen: View {
     @State private var image: UIImage?
     @State private var file: FileContent?
     @State private var problem: String?
-    @State private var zoom: CGFloat = 1
-    @State private var pinched: CGFloat = 1
-    @State private var offset: CGSize = .zero
-    @State private var dragged: CGSize = .zero
+    @State private var zoom = ImageZoom()
 
     var body: some View {
         Page(title: HiddenText.name(ref.name), subtitle: subtitle, action: file.map { _ in (.download, "Save the image", { share() }) }, scrolls: false) {
             ZStack {
                 if let image {
-                    Image(uiImage: image).resizable().scaledToFit()
-                        .padding(EdgeInsets(top: 33, leading: 59, bottom: 33, trailing: 59))
-                        .scaleEffect(zoom * pinched)
-                        .offset(x: offset.width + dragged.width, y: offset.height + dragged.height)
-                        .accessibilityLabel(ref.name)
+                    ZoomableImage(image: image, label: ref.name, insets: EdgeInsets(top: 33, leading: 59, bottom: 33, trailing: 59), zoom: $zoom)
                 } else if let problem {
                     EmptyState(icon: .image, title: "Can't show this image", message: problem)
                 } else {
@@ -32,11 +25,6 @@ struct ImageScreen: View {
             .background(Tone.sheet)
             .clipShape(RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous))
             .overlay(RoundedRectangle(cornerRadius: Metric.cardRadius, style: .continuous).strokeBorder(Tone.border, lineWidth: 1))
-            .gesture(MagnifyGesture().onChanged { pinched = $0.magnification }.onEnded { _ in set(zoom * pinched); pinched = 1 })
-            .simultaneousGesture(DragGesture().onChanged { if zoom > 1 { dragged = $0.translation } }.onEnded { _ in
-                offset.width += dragged.width; offset.height += dragged.height; dragged = .zero
-            })
-            .onTapGesture(count: 2) { set(1) }
             .padding(.top, 2)
             .padding(.bottom, 16)
             if image != nil { toolbar }
@@ -58,10 +46,10 @@ struct ImageScreen: View {
 
     private var toolbar: some View {
         HStack(spacing: 0) {
-            tool(.minus, "Zoom out") { set(zoom / 1.5) }
-            tool(.add, "Zoom in") { set(zoom * 1.5) }
-            Button { set(1) } label: { Text("Fit").type(.label).frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(PressableStyle())
-            Text("\(Int((zoom * pinched * 100).rounded()))%").type(.label, Tone.muted).frame(maxWidth: .infinity)
+            tool(.minus, "Zoom out") { zoom.set(zoom.scale / 1.5) }
+            tool(.add, "Zoom in") { zoom.set(zoom.scale * 1.5) }
+            Button { zoom.set(1) } label: { Text("Fit").type(.label).frame(maxWidth: .infinity, minHeight: 52) }.buttonStyle(PressableStyle())
+            Text("\(zoom.percent)%").type(.label, Tone.muted).frame(maxWidth: .infinity)
             if file != nil {
                 Button { share() } label: { Icon(.share).frame(maxWidth: .infinity, minHeight: 52).contentShape(Rectangle()) }
                     .foregroundStyle(Tone.text)
@@ -80,11 +68,6 @@ struct ImageScreen: View {
     /// Written for the moment of sharing, and removed when the share sheet closes.
     private func share() {
         if let file, let url = ShareFile.url(name: ref.name, data: file.data) { Self.share(url) }
-    }
-
-    private func set(_ value: CGFloat) {
-        zoom = min(max(value, 1), 8)
-        if zoom == 1 { offset = .zero }
     }
 
     static func share(_ url: URL) {

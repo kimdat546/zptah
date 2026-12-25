@@ -1,6 +1,5 @@
 import CoreGraphics
 import Foundation
-import ImageIO
 import Observation
 import ZptahGroup
 
@@ -227,15 +226,9 @@ public final class ShareModel {
             defer { reading.done += 1 }
             guard let url = file.url, let data = try? Data(contentsOf: url) else { content.unsupported = true; continue }
             attachments.append(ComposerAttachment(id: file.id, name: file.name, mimeType: file.mimeType, data: data))
-            if file.isImage { thumbnails[file.id] = Self.thumbnail(data) }
+            if file.isImage { thumbnails[file.id] = PictureData.image(data, maxSide: 720) }
         }
         content.files.removeAll { file in !attachments.contains { $0.id == file.id } }
-    }
-
-    private static func thumbnail(_ data: Data) -> CGImage? {
-        guard let source = CGImageSourceCreateWithData(data as CFData, nil) else { return nil }
-        let options: [CFString: Any] = [kCGImageSourceCreateThumbnailFromImageAlways: true, kCGImageSourceCreateThumbnailWithTransform: true, kCGImageSourceThumbnailMaxPixelSize: 720]
-        return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
     public func loadComputers() async {
