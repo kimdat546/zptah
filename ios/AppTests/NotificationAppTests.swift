@@ -104,11 +104,14 @@ final class NotificationAppTests: XCTestCase {
         return payload
     }
 
-    private func connect(_ id: String) async -> FakeLink {
+    /// `list` is what the computer holds, read as soon as it confirms.
+    @discardableResult
+    private func connect(_ id: String, list: String? = nil) async -> FakeLink {
         let before = links.count
         model.switchTo(Desktop(["id": id, "name": "Mac \(id)"])!)
         await until("a link to \(id)") { links.count > before }
         let link = links.last!
+        if let list { link.answer("workspace.list", .success(list)) }
         link.listener.onStatus(status: .confirmed(permission: "control"))
         await until("confirmed") { model.confirmed }
         return link
@@ -349,9 +352,8 @@ final class NotificationAppTests: XCTestCase {
 
     func testARequestLeftOverFromBeforeTheStartIsTakenAway() async {
         shelf.onScreen = [("A:s9:ask", "r9"), ("A:s1:ask", "r0"), ("B:s9:ask", "r9")]
-        let link = await connect("A")
-        link.answer("workspace.list", .success(Self.asking))
-        await model.refreshWorkspace()
+        await connect("A", list: Self.asking)
+        await until("the list is followed up") { !shelf.added.isEmpty }
         XCTAssertTrue(shelf.removed.contains("A:s9:ask"))
         XCTAssertFalse(shelf.removed.contains("A:s1:ask"))
         XCTAssertFalse(shelf.removed.contains("B:s9:ask"))

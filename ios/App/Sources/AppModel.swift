@@ -196,6 +196,10 @@ final class AppModel: ObservableObject {
     /// The pinned and the new fingerprint, while the link is stopped on a changed key.
     @Published private(set) var changedKey: (pinned: String, now: String)?
     private var pollTask: Task<Void, Never>?
+    /// The link of each read of the workspace that waits for its answer.
+    private var reading: [LinkConnection<LinkClient>.Ticket] = []
+    /// How often the link became confirmed.
+    private var confirmations = 0
     /// The computer has yet to confirm this phone: the server said so, or the computer did.
     private var awaitingConfirm = false
     private var confirmRetry: Task<Void, Never>?
@@ -566,7 +570,13 @@ final class AppModel: ObservableObject {
         case .confirmed, .needsLogin, .stopped:
             awaitingConfirm = false
         }
+        let was = confirmed
         linkStatus = status
+        // The computer can be read from now on; the poll would only do so at its next turn.
+        guard confirmed, !was else { return }
+        confirmations += 1
+        let ticket = connection.ticket
+        Task { if connection.isCurrent(ticket) { await readWorkspaceIfIdle() } }
     }
 
     /// Asks the server and the computer again, without leaving the confirm screen.
@@ -900,10 +910,21 @@ final class AppModel: ObservableObject {
 
     // MARK: Workspace polling and local alerts
 
+    /// For the poll and a new confirmation, which want the list and not a second request for it.
+    private func readWorkspaceIfIdle() async {
+        if !reading.contains(connection.ticket) { await refreshWorkspace() }
+    }
+
     func refreshWorkspace() async {
         guard confirmed else { return }
+        let ticket = connection.ticket
+        let confirmation = confirmations
         do { try await connection.refresh(
-            load: { try await $0.request(method: "workspace.list", paramsJson: "{}", commandId: nil) },
+            load: { link in
+                reading.append(ticket)
+                defer { if let index = reading.firstIndex(of: ticket) { reading.remove(at: index) } }
+                return try await link.request(method: "workspace.list", paramsJson: "{}", commandId: nil)
+            },
             show: { text -> [Alert] in
                 let json = JSON.object(text)
                 monos = (json["monos"] as? [[String: Any]] ?? []).compactMap(MonoCard.init)
@@ -926,6 +947,8 @@ final class AppModel: ObservableObject {
         )
         await followRequests()
         await followActivities() } catch {
+            // Confirmed again while this read ran, so that one left the reading to this: it failed, read once more.
+            if confirmations != confirmation, connection.isCurrent(ticket) { return await readWorkspaceIfIdle() }
             // The next poll retries; the status line shows a dropped link.
             if lastWorkspaceJson == nil, confirmed, desktopOnline { workspaceFailed = true }
         }
@@ -935,7 +958,7 @@ final class AppModel: ObservableObject {
         pollTask?.cancel()
         pollTask = Task { [weak self] in
             while !Task.isCancelled {
-                await self?.refreshWorkspace()
+                await self?.readWorkspaceIfIdle()
                 try? await Task.sleep(nanoseconds: 15_000_000_000)
             }
         }

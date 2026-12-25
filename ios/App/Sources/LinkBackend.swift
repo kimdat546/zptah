@@ -35,6 +35,8 @@ final class LinkBackend: Backend {
     let id = UUID()
     /// By the id of the `ChatStore`.
     private(set) var chats: [UUID: OpenChat] = [:]
+    /// The Chief's machines were asked for before the link was confirmed.
+    var machinesMissed = false
     private var updates: Set<AnyCancellable> = []
 
     init(model: AppModel) {
@@ -54,6 +56,14 @@ final class LinkBackend: Backend {
             store?.terminal.wipe()
             store?.cloud.wipe()
         }
+        model.$linkStatus
+            .map { if case .confirmed = $0 { true } else { false } }
+            .removeDuplicates()
+            .filter { $0 }
+            // The model has the new status one hop later.
+            .receive(on: DispatchQueue.main)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.linkConfirmed() } }
+            .store(in: &updates)
         sync()
         offerNotifications()
     }
@@ -78,6 +88,23 @@ final class LinkBackend: Backend {
         }
         Task { [weak self] in
             if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined { self?.store.nextSteps = [.notifications] }
+        }
+    }
+
+    /// What an open page could not read before the link was confirmed is read now, not at its next turn or never.
+    private func linkConfirmed() {
+        guard model.currentDesktop?.id == desktopId else { return }
+        for open in chats.values {
+            guard let chat = open.store else { continue }
+            if chat.ref.kind == .mono {
+                open.cardPoll?.cancel()
+                pollCards(chat, open)
+            }
+            if chat.catalog == nil { Task { [weak self, weak chat] in if let chat { try? await self?.loadCatalog(chat) } } }
+        }
+        if machinesMissed {
+            machinesMissed = false
+            Task { [weak self] in await self?.loadComputers() }
         }
     }
 
