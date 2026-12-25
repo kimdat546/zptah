@@ -11,7 +11,7 @@ struct HomeScreen: View {
         let now = store.clock()
         // What a computer that cannot be reached last said.
         let stale = store.computer.status != .online
-        TabScreen(store: store, title: "Home", showsHeader: !store.noComputers, topInset: 19, topRequest: topRequest) {
+        TabScreen(store: store, title: "Home", showsHeader: !store.noComputers, topInset: 19, createsMono: true, topRequest: topRequest) {
             if store.noComputers {
                 NoComputers(
                     pair: store.computersBackend?.canPair == true ? { store.path.append(.pairing(.pair)) } : nil,

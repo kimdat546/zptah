@@ -94,6 +94,8 @@ struct TabScreen<Content: View>: View {
     var showsHeader = true
     /// Above the title, without a header.
     var topInset: CGFloat = 15
+    /// Home lists the Monos first, so its button makes one; the other tabs start a session.
+    var createsMono = false
     let topRequest: Int
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
@@ -123,7 +125,9 @@ struct TabScreen<Content: View>: View {
                         if store.computersBackend != nil { store.sessionSheet = .switchComputer } else { store.backend?.switchComputer() }
                     },
                     onSearch: { store.path.append(.computers(.search)) },
-                    onCompose: { store.path.append(.sessions(.new)) }
+                    create: createsMono
+                        ? (.add, "New Mono", !store.canAnswerNow || store.monosBackend == nil, { store.path.append(.monos(.create)) })
+                        : (.compose, "New session", false, { store.path.append(.sessions(.new)) })
                 )
                 .background { HeaderFade() }
             } else {
