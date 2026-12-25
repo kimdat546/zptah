@@ -157,6 +157,7 @@ extension SampleBackend {
 
 extension SampleBackend: TranscriptBackend {
     public func loadOlder(_ chat: ChatStore) async {
+        if let long = sampleLongChat { return await loadOlderLong(chat, long) }
         // S164 keeps showing the wait.
         try? await Task.sleep(for: .seconds(3600))
     }

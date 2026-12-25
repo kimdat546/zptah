@@ -86,6 +86,9 @@ public final class SampleBackend: Backend {
         DeviceAccess(id: "phone", name: "This phone", fingerprint: "9c41 e07d 52ba", access: .control, form: .phone, current: true),
         DeviceAccess(id: "laptop", name: "Work laptop browser", fingerprint: "4be2 90ac 17d5", access: .read, form: .laptop, lastUsed: Samples.ago(minutes: 120)),
     ], webTerminal: true)
+    /// Every chat is this long one, and how many of its earlier pages were asked for.
+    public var sampleLongChat: SampleLongChat?
+    public internal(set) var sampleOlderAsked = 0
     public private(set) var sent: [String] = []
     /// What was taken back from the list of allowed actions.
     var revoked: Set<String> = []
@@ -127,7 +130,9 @@ public final class SampleBackend: Backend {
         guard chats[chat.ref] !== chat else { return }
         chats[chat.ref] = chat
         chat.opensAtTop = chatsOpenAtTop
-        if let setup = setups[chat.ref] {
+        if let long = sampleLongChat {
+            openLong(chat, long)
+        } else if let setup = setups[chat.ref] {
             setup(chat)
         } else if chat.ref == Samples.pixel {
             chat.subtitle = "Working · storefront"

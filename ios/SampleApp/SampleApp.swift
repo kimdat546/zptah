@@ -9,6 +9,8 @@ import ZptahUI
 ///   -screen home|sessions|inbox|settings|chat   what to open
 ///   -screen s05 … s187                          the state of one design screen
 ///   -scenario full|homeFrame|empty|loading|offline|readOnly
+///   -longChat YES                               every chat is a long one, with earlier pages; its first turns come after
+///                                               -itemsAfter ms and a page after -olderAfter ms
 ///   -hideSampleTag YES                          leaves out the "Sample data" tag, to compare with the design
 ///   -solidGlass YES                             the Reduce Transparency look
 @main
@@ -61,6 +63,12 @@ struct SampleApp: App {
         if loading > 0 { backend.sampleCloudLoadingUntil = Date().addingTimeInterval(loading) }
         backend.sampleStartLost = arguments.bool(forKey: "startLost")
         if arguments.bool(forKey: "cloudStopsElsewhere") { backend.sampleCloudHoldsStill() }
+        if arguments.bool(forKey: "longChat") {
+            var long = SampleLongChat()
+            if arguments.object(forKey: "itemsAfter") != nil { long.items = .milliseconds(arguments.integer(forKey: "itemsAfter")) }
+            if arguments.object(forKey: "olderAfter") != nil { long.older = .milliseconds(arguments.integer(forKey: "olderAfter")) }
+            backend.sampleLongChat = long
+        }
         if let tab = AppStore.Tab(rawValue: screen) { backend.store.tab = tab }
         if screen == "chat", let mono = backend.store.monos.first { backend.store.open(mono.chat) }
         backend.show(screen)
