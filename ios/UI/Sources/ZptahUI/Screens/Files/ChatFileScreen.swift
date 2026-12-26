@@ -32,7 +32,7 @@ struct ChatFileScreen: View {
             case .value(let opened):
                 if let file = opened.text {
                     // Text of any length is quick as lines; a very long one is slow to set as Markdown.
-                    FileViewer(name: ref.name, file: file, preview: opened.data.count < 200_000)
+                    FileViewer(name: ref.name, file: file, preview: opened.data.count < 200_000, onAdd: store.addsLines(of: file))
                 }
             }
         }

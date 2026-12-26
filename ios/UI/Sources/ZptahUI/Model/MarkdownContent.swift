@@ -29,6 +29,18 @@ public final class MarkdownContent: Sendable {
         return plain
     }
 
+    /// Whether `words` are all of one block as it is drawn, or of one cell of a table.
+    func shows(_ words: String) -> Bool {
+        blocks.contains { block in
+            switch block {
+            case .heading(_, let text), .paragraph(let text), .item(_, _, let text), .quote(let text): String(inline(text).characters) == words
+            case .table(let rows): rows.joined().contains { String(inline($0).characters) == words }
+            case .code(_, let code): code == words
+            case .rule: false
+            }
+        }
+    }
+
     // MARK: Kept texts
 
     private final class Key: NSObject {

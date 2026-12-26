@@ -85,6 +85,8 @@ final class ScrollDriver {
     var aboveFirst: CGFloat = 0
     /// Called after a change of the offset or of a size, once the layout that made it is done.
     var changed: (() -> Void)?
+    /// What "Add to chat" does with selected text.
+    var selected: ((SelectionMenu.Selected) -> (() -> Void)?)?
     private weak var view: UIScrollView?
     private var observers: [NSKeyValueObservation] = []
     private var waiting = false

@@ -21,7 +21,7 @@ struct FileScreen: View {
                 case .failed(let failure):
                     FileProblem(store: store, project: ref.name, path: path, failure: failure) { store.wait("read/file", load) }
                 case .value(let file):
-                    FileViewer(name: name, file: file)
+                    FileViewer(name: name, file: file, onAdd: store.addsLines(of: file))
                 }
             }
             .task(id: path) { await load() }
@@ -49,16 +49,26 @@ struct FileScreen: View {
     }
 }
 
+extension AppStore {
+    /// Names a line of `file` in the chat this page was opened from; `nil` when there is none.
+    func addsLines(of file: ProjectFile) -> ((Int) -> Void)? {
+        chatTakingSelection.map { chat in { line in self.addToChat(file.path, lines: line...line, in: chat) } }
+    }
+}
+
 /// The words of a file: its lines, and for Markdown also how it reads.
 struct FileViewer: View {
     let name: String
     let file: ProjectFile
+    /// "Add to chat" for a line. As on the desktop there is none in the preview, which has no lines to name.
+    let onAdd: ((Int) -> Void)?
     @State private var preview: Bool
     @State private var wraps = true
 
-    init(name: String, file: ProjectFile, preview: Bool = false) {
+    init(name: String, file: ProjectFile, preview: Bool = false, onAdd: ((Int) -> Void)? = nil) {
         self.name = name
         self.file = file
+        self.onAdd = onAdd
         _preview = State(initialValue: preview && Self.isMarkdown(name))
     }
 
@@ -76,7 +86,7 @@ struct FileViewer: View {
             if preview {
                 MarkdownView(text: file.text)
             } else {
-                CodeView(lines: file.lines, wraps: wraps)
+                CodeView(lines: file.lines, wraps: wraps, onAdd: onAdd)
                 HStack(spacing: 14) {
                     Icon(.list)
                     Toggle(isOn: $wraps) { Text("Wrap lines").type(.row) }.toggleStyle(PillToggleStyle())

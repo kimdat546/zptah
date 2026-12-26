@@ -33,7 +33,7 @@ struct MarkdownView: View {
     @ViewBuilder private func view(_ block: MarkdownBlock, _ content: MarkdownContent) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(content.inline(text, files: opener != nil)).type(level <= 2 ? .title : .headline)
+            Text(content.inline(text, files: opener != nil)).type(level <= 2 ? .title : .headline).textSelection(.enabled)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
             Text(content.inline(text, files: opener != nil)).type(.body, color).textSelection(.enabled)
@@ -57,24 +57,11 @@ struct MarkdownView: View {
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Tone.rail).frame(width: 3)
-                Text(content.inline(text, files: opener != nil)).type(.body, Tone.muted)
+                Text(content.inline(text, files: opener != nil)).type(.body, Tone.muted).textSelection(.enabled)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let rows):
-            ScrollView(.horizontal, showsIndicators: false) {
-                Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
-                    ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
-                        GridRow {
-                            ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                Text(content.inline(cell, files: opener != nil)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
-                            }
-                        }
-                        if index == 0 { Rectangle().fill(Tone.border).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
-                    }
-                }
-                .padding(12)
-            }
-            .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))
+            MarkdownTable(rows: rows, content: content, files: opener != nil, color: color)
         case .rule:
             Rectangle().fill(Tone.border).frame(height: 1)
         }
@@ -87,6 +74,44 @@ struct MarkdownView: View {
         case (.item, .code), (.paragraph, .code): 16
         default: 10
         }
+    }
+}
+
+/// A table. Each cell that can be selected costs a view of its own, which made chats with long tables slow to open: a long
+/// one gets them at the first tap on it.
+struct MarkdownTable: View {
+    static let mostCells = 40
+    let rows: [[String]]
+    let content: MarkdownContent
+    let files: Bool
+    let color: Color
+    @State private var tapped = false
+
+    static func isSmall(_ rows: [[String]]) -> Bool { rows.reduce(0) { $0 + $1.count } <= mostCells }
+
+    var body: some View {
+        ScrollView(.horizontal, showsIndicators: false) {
+            if tapped || Self.isSmall(rows) {
+                grid.textSelection(.enabled)
+            } else {
+                grid.contentShape(Rectangle()).onTapGesture { tapped = true }
+            }
+        }
+        .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))
+    }
+
+    private var grid: some View {
+        Grid(alignment: .leading, horizontalSpacing: 16, verticalSpacing: 6) {
+            ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
+                GridRow {
+                    ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
+                        Text(content.inline(cell, files: files)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
+                    }
+                }
+                if index == 0 { Rectangle().fill(Tone.border).frame(height: 1).gridCellUnsizedAxes(.horizontal) }
+            }
+        }
+        .padding(12)
     }
 }
 

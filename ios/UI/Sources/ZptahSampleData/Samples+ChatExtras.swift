@@ -56,6 +56,33 @@ extension SampleBackend {
                     ChatItem(id: "text", .text("The notes are ready. Shall I publish them?")),
                 ]
             }
+        case "selection":
+            openChat(pixel) { chat in
+                chat.subtitle = "Online · storefront"
+                chat.items = [
+                    ChatItem(id: "ask", .user("What did you change?")),
+                    ChatItem(id: "who", .speaker(name: "Pixel", look: Samples.ghost, time: "9:40")),
+                    ChatItem(id: "text", .text("""
+                    ## Heading
+
+                    Phiên **đăng nhập** 🎉 lasts longer now, see `README.md`.
+
+                    - Listed
+
+                    > Quoted
+
+                    | Column | Lines |
+                    |---|---|
+                    | Celled | 12 |
+
+                    ```swift
+                    let first = 1
+                    let second = 2
+                    ```
+                    """)),
+                    ChatItem(id: "long", .text("| Long | B | C |\n|---|---|---|\n" + (1...15).map { "| Row\($0) | b | c |" }.joined(separator: "\n"))),
+                ]
+            }
         case "ownMessages":
             openChat(pixel) { chat in
                 chat.subtitle = "Online · storefront"

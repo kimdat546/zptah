@@ -394,6 +394,21 @@ public final class AppStore {
         if let at = path.lastIndex(of: .chat(chat)) { path.removeSubrange((at + 1)...) }
     }
 
+    /// The chat that takes what is selected on a page opened from it: the nearest one under the page. Without one, or when
+    /// nothing can be typed there now, there is nothing to add to.
+    var chatTakingSelection: ChatRef? {
+        guard canAnswerNow else { return nil }
+        return path.reversed().lazy.compactMap { if case .chat(let chat) = $0 { chat } else { nil } }.first
+    }
+
+    /// Names lines of a file in the message box of `chat` and goes back there, with the keyboard up.
+    func addToChat(_ path: String, lines: ClosedRange<Int>, in chat: ChatRef) {
+        let writing = shelf.writing(chat)
+        writing.draft = SelectionText.paragraph(SelectionText.reference(path, lines: lines), after: writing.draft)
+        keyboardChat = chat
+        if let at = self.path.lastIndex(of: .chat(chat)) { self.path.removeSubrange((at + 1)...) }
+    }
+
     public func mono(_ id: String) -> MonoSummary? { monos.first { $0.id == id } }
 
     var canAnswerNow: Bool { computer.canControl && computer.status == .online }
@@ -731,6 +746,14 @@ public final class ChatStore: Identifiable {
     func put(_ text: String) {
         let typed = draft.trimmingCharacters(in: .whitespacesAndNewlines)
         if typed.isEmpty { draft = text } else if typed != text.trimmingCharacters(in: .whitespacesAndNewlines) { draft += "\n\n" + text }
+    }
+
+    /// "Add to chat": selected words of an answer as a quote after what is typed. Nothing is sent.
+    func quote(_ words: String) { draft = SelectionText.quote(words, after: draft) }
+
+    /// Whether `words` are a whole paragraph, cell or block of code of an answer here, and not of a card.
+    func isAnswer(_ words: String) -> Bool {
+        items.reversed().contains { if case .text(let text) = $0.content { MarkdownContent.of(text).shows(words) } else { false } }
     }
 
     /// Words another page left for this chat. `true` when there were some.
