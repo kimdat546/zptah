@@ -4,7 +4,7 @@ import ZptahGroup
 /// What was typed and not sent, and the page that was open, on this phone's disk: iOS ends an app in the background
 /// without a word. One file for each computer.
 ///
-/// Only the words of a message box are kept, and which tab and chat were open. Files, answers to questions, forms, and
+/// Only the words of a message box and of an unsaved edit of a waiting message are kept, and which tab and chat were open. Files, answers to questions, forms, and
 /// everything of the vault are never written.
 public struct WritingDisk {
     struct Kept: Codable, Equatable {
@@ -19,7 +19,9 @@ public struct WritingDisk {
         var draft = ""
         var replyTo: String?
         var unsent: Unsent?
-        var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && unsent == nil }
+        /// Words written over a waiting message and not saved.
+        var edit: QueueEdit?
+        var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && unsent == nil && edit == nil }
     }
 
     struct Unsent: Codable, Equatable {
@@ -98,7 +100,7 @@ extension AppStore {
 
 extension Writing {
     func kept(_ chat: ChatRef) -> WritingDisk.Chat {
-        var kept = WritingDisk.Chat(isMono: chat.kind == .mono, id: chat.id, draft: draft, replyTo: replyTo)
+        var kept = WritingDisk.Chat(isMono: chat.kind == .mono, id: chat.id, draft: draft, replyTo: replyTo, edit: queueEdit)
         if let unsent, !unsent.text.isEmpty {
             kept.unsent = .init(text: unsent.text, mayHaveArrived: unsent.mayHaveArrived, before: unsent.before.map { $0.sorted() }, hadFiles: !unsent.attachments.isEmpty)
         } else if let waking, !waking.text.isEmpty {
@@ -113,6 +115,7 @@ extension Writing {
     func restore(_ kept: WritingDisk.Chat) {
         draft = kept.draft
         replyTo = kept.replyTo
+        queueEdit = kept.edit
         guard let old = kept.unsent else { return }
         let files = old.hadFiles ? " Add its files again." : ""
         // What made a second try safe is gone with the app, so the words must not promise it.

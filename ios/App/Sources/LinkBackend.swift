@@ -153,6 +153,8 @@ final class LinkBackend: Backend {
         if let offered = model.desktopState["capabilities"] as? [String] {
             let sends = offered.contains("messageAttachments")
             if store.sendsPictures != sends { store.sendsPictures = sends }
+            let queues = offered.contains("messageQueue")
+            if store.offersQueue != queues { store.offersQueue = queues }
         }
         if let text = model.lastWorkspaceJson, text != shownWorkspace {
             shownWorkspace = text
@@ -384,6 +386,8 @@ final class LinkBackend: Backend {
         if chat.cloudInstance != instance { chat.cloudInstance = instance }
         let cloud = link.cloud.flatMap(Wire.sessionCloud)
         if chat.cloud != cloud { chat.cloud = cloud }
+        let queue = link.queue.flatMap(Wire.queue)
+        if chat.messageQueue != queue { chat.messageQueue = queue }
         if link.loaded, link.cloud == nil { returning.remove(chat.ref.id) }
         let back = returning.contains(chat.ref.id) ? Self.waitingToReturn(on: store.computer.name) : nil
         if chat.moveBack != back { chat.moveBack = back }

@@ -16,6 +16,8 @@ pub struct Applied {
     pub usage_limit: Option<Value>,
     /// The last `cloud` a frame carried; `None` when unchanged.
     pub cloud: Option<Value>,
+    /// The last `queue` a frame carried (`Value::Null`: nothing waits); `None` when unchanged.
+    pub queue: Option<Value>,
 }
 
 fn edit_value(
@@ -99,6 +101,9 @@ pub fn apply_frames(previous: &[Value], frames: &[Value]) -> Option<Applied> {
         }
         if let Some(v) = frame.get("cloud") {
             out.cloud = Some(v.clone());
+        }
+        if let Some(v) = frame.get("queue") {
+            out.queue = Some(v.clone());
         }
         if let Some(v) = frame.get("busy").and_then(Value::as_bool) {
             out.busy = Some(v);

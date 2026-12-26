@@ -424,6 +424,8 @@ pub struct TranscriptUpdate {
     pub usage_limit_json: Option<String>,
     /// The latest cloud instance state (`"null"` clears it), or None when unchanged.
     pub cloud_json: Option<String>,
+    /// The messages waiting (`"null"`: none), or None when unchanged.
+    pub queue_json: Option<String>,
     pub error: Option<String>,
 }
 
@@ -453,6 +455,7 @@ impl Transcript {
             approvals_json: applied.approvals.map(|v| v.to_string()),
             usage_limit_json: applied.usage_limit.map(|v| v.to_string()),
             cloud_json: applied.cloud.map(|v| v.to_string()),
+            queue_json: applied.queue.map(|v| v.to_string()),
             error: applied.error,
         })
     }

@@ -138,6 +138,10 @@ final class ChatModel: ObservableObject {
     /// `usageLimit` and `cloud` of the watch, as sent.
     @Published var usageLimit: [String: Any]?
     @Published var cloud: [String: Any]?
+    /// `queue` of the watch, as sent.
+    @Published var queue: [String: Any]?
+    /// No frame of the watch that is open now has been applied yet.
+    private var freshWatch = false
     @Published var older = false
     @Published var approvals: [Approval] = []
     @Published var question: QuestionPrompt?
@@ -163,6 +167,7 @@ final class ChatModel: ObservableObject {
         Task {
             do {
                 reader.reset()
+                freshWatch = true
                 try await app.watch(conversationId: target.conversationId, tail: 40, from: earlier.first ?? turns.first?.id, opened: { [weak self] new in
                     guard let self else { return false }
                     self.opening = false
@@ -216,6 +221,10 @@ final class ChatModel: ObservableObject {
         if let older = update.older { self.older = older }
         if let limit = update.usageLimitJson.map(JSON.object) { usageLimit = limit.isEmpty ? nil : limit }
         if let field = update.cloudJson.map(JSON.object) { cloud = field.isEmpty ? nil : field }
+        // A new watch says `queue` only while something waits, a later frame `null` once nothing does.
+        let first = freshWatch && update.error == nil
+        if first { freshWatch = false }
+        if let field = update.queueJson.map(JSON.object) { queue = field.isEmpty ? nil : field } else if first { queue = nil }
         if let q = update.questionJson { question = JSON.object(q).isEmpty ? nil : QuestionPrompt(JSON.object(q)) }
         if let a = update.approvalsJson {
             approvalLists += 1

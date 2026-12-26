@@ -377,6 +377,8 @@ public enum ChatSheet: Hashable, Identifiable, Sendable {
     case commands
     case wake(WakeRequest)
     case alwaysAllow(ApprovalRequest)
+    /// The messages waiting to be sent.
+    case queue
 
     public var id: Self { self }
 }

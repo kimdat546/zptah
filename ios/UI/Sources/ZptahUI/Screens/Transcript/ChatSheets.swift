@@ -106,6 +106,7 @@ struct ChatSheetView: View {
         case .link(let url): LinkSheet(url: url, onDone: close, onCopied: { store.toast = "Link copied" })
         case .failure(let failure): FailureSheet(failure: failure, onDone: close)
         case .actions: EmptyView()
+        case .queue: QueueSheet(store: store, chat: chat, close: close)
         case .alwaysAllow(let request):
             AlwaysAllowSheet(request: request) {
                 close()
@@ -130,6 +131,7 @@ struct ChatSheetView: View {
         case .metrics: 560
         case .link: 500
         case .commands: 716
+        case .queue: 640
         case .context: 560
         case .model: 772
         case .wake: 520

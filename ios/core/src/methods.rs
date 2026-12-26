@@ -17,6 +17,10 @@ pub const APP_METHODS: &[&str] = &[
     "conversation.read",
     "conversation.watch",
     "conversation.send",
+    // The messages waiting to be sent (capability `messageQueue`), see `AHEAD_OF_REGISTRY`.
+    "conversation.waitingEdit",
+    "conversation.waitingRemove",
+    "conversation.waitingSend",
     "session.cancel",
     "session.answerApproval",
     "session.answerQuestion",
@@ -116,7 +120,15 @@ pub const APP_METHODS: &[&str] = &[
 /// when the desktop lists its capability. The registry wins once it has the method; the entry can go then.
 ///
 /// `conversation.attachment`: capability `messageAttachments`, https://github.com/hhoangg/zptah/pull/355.
-pub const AHEAD_OF_REGISTRY: &[(&str, &str)] = &[("conversation.attachment", "read")];
+///
+/// `conversation.waiting*`: capability `messageQueue`, https://github.com/hhoangg/zptah/pull/356. Remove them once it is
+/// merged.
+pub const AHEAD_OF_REGISTRY: &[(&str, &str)] = &[
+    ("conversation.attachment", "read"),
+    ("conversation.waitingEdit", "control"),
+    ("conversation.waitingRemove", "control"),
+    ("conversation.waitingSend", "control"),
+];
 
 /// Methods that methods.json still denies while a newer desktop already takes them. The app offers `mono.delete` only to a
 /// desktop that advertises `monoDelete`; every other desktop refuses it. Remove an entry once its class is an allowed one.

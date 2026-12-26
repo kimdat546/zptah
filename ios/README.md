@@ -172,6 +172,12 @@ shows "2 attachments" on it. Pictures sent from this phone are kept small in the
 after the first unlock, no words in the list) and shown on their message when exactly one message can be it. Signing
 out and forgetting the computer remove them.
 
+**Waiting messages** (`ZptahUI/Model/MessageQueue.swift`, capability `messageQueue`, hhoangg/zptah#356). A row above the
+message box says how many messages the computer holds until the agent can take them, and opens the list. Edit, delete
+and send now are offered only where the computer allows them, and only with Control. Each change names the message and
+the version on screen. After a lost answer the conversation is read again before anything is said, and nothing is sent
+again by itself. A half-written edit is kept like a draft.
+
 **Share** (`Share/`, views in `ZptahUI/Screens/Share`). The app leaves a ticket in the shared keychain (server,
 session cookie, device key, the computers whose key is pinned), readable only while the phone is unlocked. The
 extension opens its own link beside the app's, on another channel.

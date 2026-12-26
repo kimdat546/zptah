@@ -195,6 +195,8 @@ public final class AppStore {
     }
     /// The pictures sent from this phone to this computer.
     @ObservationIgnored public var sentFiles: SentFilesOfComputer?
+    /// The computer has the capability `messageQueue`: the messages waiting there are shown.
+    public var offersQueue = false
     /// The computer names the files of a message and sends its pictures (capability `messageAttachments`).
     public var sendsPictures = false
     /// The pictures this computer sent.
@@ -519,6 +521,7 @@ public final class Writing {
     var attachments: [ComposerAttachment] = []
     var unsent: UnsentMessage? { didSet { if unsent != oldValue { changed?() } } }
     var question: QuestionDraft?
+    var queueEdit: QueueEdit? { didSet { if queueEdit != oldValue { changed?() } } }
     var sending = false
     /// A message with files that is not in the chat yet.
     var outgoing: OutgoingFiles? { didSet { if outgoing != oldValue { changed?() } } }
@@ -703,6 +706,12 @@ public final class ChatStore: Identifiable {
     public var info: String?
     /// Held until the turn ends. No computer sends this yet.
     public var queued: [QueuedMessage] = []
+    /// The messages the computer holds until the agent can take them; `nil` when none wait or it does not say.
+    public var messageQueue: MessageQueue?
+    /// Words being written over one of them.
+    public var queueEdit: QueueEdit? { get { writing.queueEdit } set { writing.queueEdit = newValue } }
+    /// Whether there is something to open the list for.
+    var showsQueue: Bool { messageQueue?.isEmpty == false || queueEdit != nil }
     public var unsent: UnsentMessage? { get { writing.unsent } set { writing.unsent = newValue } }
     public var usageLimit: UsageLimit?
     /// The models, accounts and access modes of this chat; `nil` until the computer told.

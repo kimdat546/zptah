@@ -716,7 +716,8 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
     // Named ahead of methods.json: nothing but a read, and the same class once the registry has it.
     let registry: Value = serde_json::from_str(methods::METHODS_JSON).unwrap();
     for (method, class) in methods::AHEAD_OF_REGISTRY {
-        assert_eq!(*class, "read", "{method}");
+        let waiting = method.starts_with("conversation.waiting");
+        assert_eq!(*class, if waiting { "control" } else { "read" }, "{method}");
         assert!(methods::APP_METHODS.contains(method), "{method}");
         for entry in registry["methods"].as_array().unwrap() {
             assert!(
@@ -726,6 +727,12 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
         }
     }
     assert!(!methods::keeps_command_id("conversation.attachment"));
+    // A change to a waiting message is retried under its id, so the desktop answers from its receipt.
+    for method in ["waitingEdit", "waitingRemove", "waitingSend"] {
+        let method = format!("conversation.{method}");
+        assert!(methods::is_allowed(&method), "{method}");
+        assert!(methods::keeps_command_id(&method), "{method}");
+    }
     // In the registry and open to a web device, but not part of the phone: the list alone keeps them out.
     for method in ["workflows.list", "mono.saveFile", "device.enroll"] {
         assert!(
@@ -1385,4 +1392,22 @@ fn usage_limit_and_cloud_state_are_passed_on() {
         .expect("a frame that clears the limit");
     assert_eq!(update.usage_limit_json.as_deref(), Some("null"));
     assert_eq!(update.cloud_json, None, "not sent again, not changed");
+}
+
+#[test]
+fn the_waiting_messages_are_passed_on_and_cleared() {
+    let transcript = crate::ffi::Transcript::new();
+    let queue = json!({ "paused": false, "items": [] });
+    let update = transcript
+        .apply(json!({ "queue": queue }).to_string())
+        .expect("a frame with a queue");
+    assert_eq!(update.queue_json, Some(queue.to_string()));
+    let update = transcript
+        .apply(json!({ "busy": true }).to_string())
+        .expect("a frame that says nothing of it");
+    assert_eq!(update.queue_json, None, "not sent again, not changed");
+    let update = transcript
+        .apply(json!({ "queue": null }).to_string())
+        .expect("a frame that empties it");
+    assert_eq!(update.queue_json.as_deref(), Some("null"));
 }

@@ -109,6 +109,9 @@ public final class SampleBackend: Backend {
     /// How long the computer takes over a picture of a message.
     public var samplePicturesTake = Duration.milliseconds(300)
     public internal(set) var sent: [String] = []
+    /// What waits on the sample computer, and how the next changes to it end.
+    public var sampleQueues: [ChatRef: MessageQueue] = [:]
+    public var sampleQueueOutcomes: [QueueOutcome] = []
     /// What was taken back from the list of allowed actions.
     var revoked: Set<String> = []
     public var confirmOnOpen: String?

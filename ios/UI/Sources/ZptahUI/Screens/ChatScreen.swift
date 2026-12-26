@@ -134,6 +134,8 @@ struct ChatScreen: View {
                 if driver.scroll.follows, now != [0, 0, 0] { scrollToEnd(proxy) }
             }
             .onChange(of: chat.outgoing == nil) { _, isGone in if !isGone { scrollToEnd(proxy) } }
+            // The row of waiting messages takes room under the list: a reader at the end stays there, others are not moved.
+            .onChange(of: showsQueue) { if driver.scroll.follows { scrollToEnd(proxy) } }
             .onChange(of: typing) { if typing, driver.scroll.follows { scrollToEnd(proxy) } }
             .onAppear {
                 driver.changed = { [weak driver] in if let driver { listMoved(driver, proxy) } }
@@ -217,6 +219,8 @@ struct ChatScreen: View {
                 if case .waiting(let waiting) = item { waiting.kind == .approval && waiting.chat.id == chat.ref.id } else { false }
             })
     }
+
+    private var showsQueue: Bool { store.offersQueue && chat.showsQueue && store.queueBackend != nil }
 
     /// With approvals off the request has no card of its own.
     private func isHidden(_ item: ChatItem) -> Bool {
@@ -386,6 +390,11 @@ struct ChatScreen: View {
                     Text(error).type(.meta, Tone.danger).padding(.horizontal, 24).frame(maxWidth: .infinity, alignment: .leading)
                 }
                 if !chat.queued.isEmpty { queue }
+                if showsQueue, chat.dictation == nil {
+                    QueueRow(chat: chat) { typing = false; chat.sheet = .queue }
+                        // The bar that stands in for the box on a phone that may only read reaches up a little.
+                        .padding(.bottom, readOnly ? 4 : 0)
+                }
                 if let heard = chat.dictation {
                     DictationCard(text: heard.text).padding(.bottom, 16)
                     DictationBar(state: heard) { dictation.stop(chat) }
