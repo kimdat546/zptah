@@ -19,8 +19,15 @@ public final class MarkdownContent: Sendable {
         self.marked = marked
     }
 
-    /// The words of a block of this text, with their marks.
-    func inline(_ text: String) -> AttributedString { marked[text] ?? Self.read(text) }
+    /// The words of a block of this text, with their marks. `files`: a tap on a path opens it here; elsewhere it is not
+    /// drawn as a link.
+    func inline(_ text: String, files: Bool = true) -> AttributedString {
+        let words = marked[text] ?? Self.read(text)
+        guard !files, words.runs.contains(where: { $0.link.map { !MarkdownLink.isWeb($0) } == true }) else { return words }
+        var plain = words
+        for run in words.runs { if let link = run.link, !MarkdownLink.isWeb(link) { plain[run.range].link = nil } }
+        return plain
+    }
 
     // MARK: Kept texts
 
@@ -58,7 +65,7 @@ public final class MarkdownContent: Sendable {
     /// Making one takes longer than using it.
     private static let detector = try? NSDataDetector(types: NSTextCheckingResult.CheckingType.link.rawValue)
 
-    /// Bold, italics, code and links; a bare web address becomes a link too.
+    /// Bold, italics, code and links; a bare web address and a file named in code become links too.
     private static func read(_ text: String) -> AttributedString {
         var result = (try? AttributedString(markdown: text, options: .init(interpretedSyntax: .inlineOnlyPreservingWhitespace))) ?? AttributedString(text)
         let plain = String(result.characters)
@@ -68,6 +75,11 @@ public final class MarkdownContent: Sendable {
                 let lower = result.index(result.startIndex, offsetByCharacters: plain.distance(from: plain.startIndex, to: found.lowerBound))
                 let upper = result.index(lower, offsetByCharacters: plain.distance(from: found.lowerBound, to: found.upperBound))
                 if result[lower..<upper].link == nil { result[lower..<upper].link = url }
+            }
+        }
+        if text.contains("`") {
+            for run in result.runs where run.link == nil && run.inlinePresentationIntent?.contains(.code) == true {
+                if let path = FileLink.path(inCode: String(result[run.range].characters)) { result[run.range].link = FileLink.url(path) }
             }
         }
         return result

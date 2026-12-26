@@ -64,6 +64,32 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(tab.isSelected)
     }
 
+    // MARK: What a chat opens
+
+    func testFilesNamedInAChatOpen() {
+        launch("-screen", "chatFiles")
+        let link = { (name: String) in self.app.links.matching(NSPredicate(format: "label CONTAINS %@", name)).firstMatch }
+        XCTAssertTrue(link("README.md").waitForExistence(timeout: 5))
+        XCTAssertFalse(link("console.log").exists, "code is no link")
+        shot("files-chat")
+        tapAtRest(link("README.md"))
+        XCTAssertTrue(title("Storefront").waitForExistence(timeout: 5), "Markdown opens as it reads")
+        shot("files-markdown")
+        app.buttons["Back"].firstMatch.tap()
+        tapAtRest(link("session.ts"))
+        XCTAssertTrue(app.staticTexts["Wrap lines"].waitForExistence(timeout: 5) || app.switches["Wrap lines"].exists, "code opens as lines")
+        shot("files-code")
+        app.buttons["Back"].firstMatch.tap()
+        for (name, words) in [("orders-2023.csv", "Too large to preview"), ("manual.pdf", "No preview for this file"), ("old-notes.md", "File not found")] {
+            tapAtRest(link(name))
+            XCTAssertTrue(title(words).waitForExistence(timeout: 5), words)
+            shot("files-\(name)")
+            app.buttons["Back"].firstMatch.tap()
+        }
+    }
+
+    // MARK: Tabs
+
     func testTabsOpenTheirScreens() {
         launch()
         for (tab, row) in [("Sessions", "Working now"), ("Inbox", "Approvals"), ("Settings", "Vault"), ("Home", "Monos")] {

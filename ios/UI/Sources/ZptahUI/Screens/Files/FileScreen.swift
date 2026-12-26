@@ -6,12 +6,9 @@ struct FileScreen: View {
     let ref: ProjectRef
     let path: String
     @State private var content: Loaded<ProjectFile> = .loading
-    @State private var preview = false
-    @State private var wraps = true
 
     private var name: String { ProjectPath.name(path) }
     private var folder: String { ProjectPath.folder(content.value?.path ?? path) }
-    private var isMarkdown: Bool { ["md", "markdown"].contains((name as NSString).pathExtension.lowercased()) }
 
     var body: some View {
         if store.showsStateGallery {
@@ -22,35 +19,12 @@ struct FileScreen: View {
                 case .loading:
                     Spinner(size: 28).foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 80).accessibilityLabel("Loading the file")
                 case .failed(let failure):
-                    FileProblem(store: store, ref: ref, path: path, failure: failure) { store.wait("read/file", load) }
+                    FileProblem(store: store, project: ref.name, path: path, failure: failure) { store.wait("read/file", load) }
                 case .value(let file):
-                    viewer(file)
+                    FileViewer(name: name, file: file)
                 }
             }
             .task(id: path) { await load() }
-        }
-    }
-
-    @ViewBuilder private func viewer(_ file: ProjectFile) -> some View {
-        if isMarkdown {
-            Segmented(options: [("code", "Code"), ("preview", "Preview")], selected: preview ? "preview" : "code") { preview = $0 == "preview" }
-                .padding(.bottom, 14)
-        }
-        if file.truncated {
-            Banner(icon: .warning, title: "Large file", subtitle: "Only the first part is shown.", style: .warning).padding(.bottom, 12)
-        }
-        if preview, isMarkdown {
-            MarkdownView(text: file.text)
-        } else {
-            CodeView(lines: file.lines, wraps: wraps)
-            HStack(spacing: 14) {
-                Icon(.list)
-                Toggle(isOn: $wraps) { Text("Wrap lines").type(.row) }.toggleStyle(PillToggleStyle())
-            }
-            .padding(.horizontal, 16)
-            .frame(minHeight: 54)
-            .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
-            .padding(.top, 12)
         }
     }
 
@@ -71,6 +45,47 @@ struct FileScreen: View {
             content = .value(try await backend.projectFile(ref, path: path))
         } catch {
             content = .failed(error as? FileFailure ?? .unreadable)
+        }
+    }
+}
+
+/// The words of a file: its lines, and for Markdown also how it reads.
+struct FileViewer: View {
+    let name: String
+    let file: ProjectFile
+    @State private var preview: Bool
+    @State private var wraps = true
+
+    init(name: String, file: ProjectFile, preview: Bool = false) {
+        self.name = name
+        self.file = file
+        _preview = State(initialValue: preview && Self.isMarkdown(name))
+    }
+
+    static func isMarkdown(_ name: String) -> Bool { ["md", "markdown", "mdx"].contains((name as NSString).pathExtension.lowercased()) }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 0) {
+            if Self.isMarkdown(name) {
+                Segmented(options: [("code", "Code"), ("preview", "Preview")], selected: preview ? "preview" : "code") { preview = $0 == "preview" }
+                    .padding(.bottom, 14)
+            }
+            if file.truncated {
+                Banner(icon: .warning, title: "Large file", subtitle: "Only the first part is shown.", style: .warning).padding(.bottom, 12)
+            }
+            if preview {
+                MarkdownView(text: file.text)
+            } else {
+                CodeView(lines: file.lines, wraps: wraps)
+                HStack(spacing: 14) {
+                    Icon(.list)
+                    Toggle(isOn: $wraps) { Text("Wrap lines").type(.row) }.toggleStyle(PillToggleStyle())
+                }
+                .padding(.horizontal, 16)
+                .frame(minHeight: 54)
+                .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
+                .padding(.top, 12)
+            }
         }
     }
 }

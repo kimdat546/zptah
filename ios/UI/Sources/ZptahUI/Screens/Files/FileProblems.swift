@@ -4,7 +4,8 @@ import UIKit
 /// In place of a file that does not open: the computer's reason, and what can still be done.
 struct FileProblem: View {
     let store: AppStore
-    let ref: ProjectRef
+    /// The project it is in. A file named in a chat has none.
+    let project: String?
     let path: String
     let failure: FileFailure
     let retry: () -> Void
@@ -14,17 +15,20 @@ struct FileProblem: View {
             EmptyState(icon: .file, title: title, message: message, spacing: 10, width: 300)
                 .padding(.top, 83)
             actions.padding(.top, 28)
-            if case .tooLarge = failure { others.padding(.top, 18) }
+            if case .tooLarge = failure, project != nil { others.padding(.top, 18) }
         }
     }
 
     private var title: String {
         switch failure {
         case .hidden: "Hidden by zptah"
-        case .outside: "Outside this project"
+        case .outside: project == nil ? "Outside this chat" : "Outside this project"
         case .tooLarge: "Too large to preview"
         case .busy: "The computer is busy"
         case .offline: "\(store.computer.name) is offline"
+        case .notOffered: "Update zptah on \(store.computer.name)"
+        case .binary where project == nil: "No preview for this file"
+        case .missing where project == nil: "File not found"
         case .binary, .missing, .unreadable, .notRepository: "Could not open this file"
         }
     }
@@ -32,13 +36,15 @@ struct FileProblem: View {
     private var message: String {
         switch failure {
         case .hidden: "Keys, tokens and .env files are not shown on the phone."
-        case .outside: "Only files of this project open."
+        case .outside: project == nil ? "Only files named in this chat open here." : "Only files of this project open."
         case .tooLarge(let megabytes?): "Files over \(megabytes) MB open on the computer."
         case .tooLarge: "You can open files of this size on the computer."
         case .busy: "Try again in a moment."
         case .offline: "Files are read from the computer."
-        case .binary: "It is not text."
-        case .missing: "It may have moved."
+        case .notOffered: "Its version does not send files of a chat to a phone."
+        case .binary: project == nil ? "It is not text, a picture or a web page. Open it on \(store.computer.name)." : "It is not text."
+        case .missing: project == nil ? "It may have been moved or deleted." : "It may have moved."
+        case .unreadable where project == nil: "\(store.computer.name) could not read it."
         case .unreadable, .notRepository: "It may have moved, or is not text."
         }
     }
@@ -48,8 +54,9 @@ struct FileProblem: View {
     private var choices: [Choice] {
         switch failure {
         case .busy, .offline, .unreadable: [.retry, .copy]
-        case .tooLarge, .binary: store.monos.isEmpty ? [.copy] : [.copy, .ask]
-        case .hidden, .outside, .missing, .notRepository: [.copy]
+        case .missing where project == nil: [.retry, .copy]
+        case .tooLarge, .binary: store.monos.isEmpty || project == nil ? [.copy] : [.copy, .ask]
+        case .hidden, .outside, .missing, .notRepository, .notOffered: [.copy]
         }
     }
 
@@ -76,8 +83,8 @@ struct FileProblem: View {
 
     /// Writes the message; sending it is the user's.
     private func ask() {
-        guard let mono = store.monos.first else { return }
-        store.drafts[mono.chat] = "Summarize \(path) in \(ref.name)."
+        guard let project, let mono = store.monos.first else { return }
+        store.drafts[mono.chat] = "Summarize \(path) in \(project)."
         store.path.append(.chat(mono.chat))
     }
 

@@ -1,0 +1,107 @@
+import SwiftUI
+import XCTest
+@testable import Zptah
+@testable import ZptahUI
+
+/// Files of a chat, asking for Control, and what is kept on disk, on the real app's code path.
+@MainActor
+final class ChatExtrasAppTests: XCTestCase {
+    private var model: AppModel!
+    private var links: [FakeLink] = []
+    private let server = "https://zptah.test"
+    private let key = Data(repeating: 7, count: 32)
+
+    override func setUp() async throws {
+        FakeServer.reset()
+        WorkerAPI.testProtocols = [FakeServer.self]
+        for name in ["deviceId", "owner", "lastDesktopId", "lastHandle", "keepAlive"] { UserDefaults.standard.removeObject(forKey: name) }
+        UserDefaults.standard.set(server, forKey: "baseURL")
+        for account in try Keychain().accounts() { try Keychain().remove(account) }
+        SessionCookie.store("cookie-1", from: server)
+        FakeServer.on("GET /api/me", 200, ["user": ["id": "u1", "handle": "u1"], "recoveryAckAt": 1, "recoveryCodesLeft": 10, "recoveryOnly": false])
+        FakeServer.on("POST /api/devices", 200, ["deviceId": "device-1"])
+        for id in ["A", "B"] {
+            FakeServer.on("GET /api/desktops/\(id)", 200, ["publicKey": Base64URL.encode(key), "fingerprint": keyFingerprint(publicKey: key)])
+            FakeServer.on("POST /api/desktops/\(id)/grants", 200, ["grant": ["state": "confirmed"]])
+        }
+        FakeServer.on("POST /api/auth/logout")
+        links = []
+        makeModel()
+    }
+
+    override func tearDown() async throws {
+        model.disconnect()
+        model = nil
+        WorkerAPI.testProtocols = []
+    }
+
+    private func makeModel() {
+        model = AppModel()
+        model.makeLink = { [unowned self] config, listener in
+            let link = FakeLink(config, listener)
+            self.links.append(link)
+            return link
+        }
+    }
+
+    @discardableResult
+    private func connect(_ id: String = "A", permission: String = "control", capabilities: [String] = ["mentionedFiles", "mentionedFiles2"]) async -> FakeLink {
+        let before = links.count
+        model.switchTo(Desktop(["id": id, "name": "Mac \(id)"])!)
+        await until("a link to \(id)") { links.count > before }
+        let link = links.last!
+        link.listener.onStatus(status: .confirmed(permission: permission))
+        await until("confirmed") { model.confirmed }
+        link.listener.onState(stateJson: JSON.text(["capabilities": capabilities]))
+        await until("capabilities") { model.desktopState["capabilities"] != nil }
+        return link
+    }
+
+    private func refused(_ code: String) -> Result<String, Error> { .failure(LinkError.Desktop(message: "no", code: code, retryAfter: nil)) }
+    private let session = ChatRef(.session, id: "s1", title: "One")
+
+    // MARK: Files
+
+    private func failure(of read: () async throws -> FileContent) async -> FileFailure? {
+        do { _ = try await read(); return nil } catch { return error as? FileFailure }
+    }
+
+    func testAMarkdownFileOfAChatIsReadInParts() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        link.script("chat.mentionedFile", [
+            .success(##"{"kind":"markdown","encoding":"utf8","data":"# On","size":8,"nextOffset":4}"##),
+            .success(#"{"kind":"markdown","encoding":"utf8","data":"e\n","size":8}"#),
+        ])
+        let file = try await backend.file(FileRef(chat: session, path: "docs/a.md"), asset: nil)
+        XCTAssertEqual(file.kind, .markdown)
+        XCTAssertEqual(String(decoding: file.data, as: UTF8.self), "# One\n")
+        XCTAssertEqual(link.requests("chat.mentionedFile").map { $0.params["path"] as? String }, ["docs/a.md", "docs/a.md"])
+    }
+
+    func testWhyAFileOfAChatDoesNotOpen() async {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let ref = FileRef(chat: session, path: "docs/a.md")
+        for (answer, expected) in [
+            (refused("not_found"), FileFailure.missing), (refused("path_denied"), .hidden), (refused("forbidden"), .outside), (refused("busy"), .busy),
+            (.success(#"{"kind":"text","encoding":"utf8","data":"","size":9000000}"#), .tooLarge(megabytes: 8)),
+            (.success(#"{"kind":"binary","encoding":"none","size":10}"#), .binary), (.failure(LinkError.SessionEnded), .offline),
+        ] {
+            link.answer("chat.mentionedFile", answer)
+            let said = await failure { try await backend.file(ref, asset: nil) }
+            XCTAssertEqual(said, expected)
+        }
+    }
+
+    func testAnOlderComputerIsNotAskedForAFile() async {
+        let link = await connect(capabilities: ["approvals"])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let said = await failure { try await backend.file(FileRef(chat: session, path: "a.md"), asset: nil) }
+        XCTAssertEqual(said, .notOffered)
+        XCTAssertTrue(link.requests("chat.mentionedFile").isEmpty)
+    }
+}

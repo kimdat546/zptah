@@ -7,7 +7,7 @@ extension SampleBackend {
     @discardableResult
     public func show(_ screen: String) -> Bool {
         self.screen = screen
-        return showTranscript(screen) || showComposer(screen) || showApprovals(screen) || showSessions(screen) || showComputers(screen) || showMonos(screen) || showChief(screen) || showPairing(screen) || showVault(screen) || showFiles(screen) || showChanges(screen) || showPreferences(screen) || showComputerSettings(screen) || showTerminal(screen) || showCloud(screen)
+        return showTranscript(screen) || showChatExtras(screen) || showComposer(screen) || showApprovals(screen) || showSessions(screen) || showComputers(screen) || showMonos(screen) || showChief(screen) || showPairing(screen) || showVault(screen) || showFiles(screen) || showChanges(screen) || showPreferences(screen) || showComputerSettings(screen) || showTerminal(screen) || showCloud(screen)
     }
 
     /// A chat on top of the tabs, in a chosen state.
@@ -197,6 +197,15 @@ extension SampleBackend: TranscriptBackend {
                 return FileContent(kind: .image, data: data, size: asset == "landing.png" ? 412 * 1024 : 208 * 1024)
             }
             return FileContent(kind: .html, data: Data(Samples.report.utf8), size: 84 * 1024, assets: ["landing.png", "channels.png", "map.svg"])
+        }
+        switch ref.name {
+        case "README.md": return Samples.text(Samples.readme, .markdown)
+        case "session.ts": return Samples.text(Samples.sessionFile.text, .text)
+        case "orders-2023.csv": throw FileFailure.tooLarge(megabytes: 8)
+        case "manual.pdf": return FileContent(kind: .binary, data: Data(), size: 0)
+        case "old-notes.md": throw FileFailure.missing
+        case ".gitignore": throw FileFailure.outside
+        default: break
         }
         if asset == "thumbnail" { return FileContent(kind: .image, data: Samples.signIn(), size: 24 * 1024) }
         return FileContent(kind: .image, data: Samples.checkout(), size: 1_258_291)

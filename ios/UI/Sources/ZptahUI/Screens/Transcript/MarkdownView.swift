@@ -33,10 +33,10 @@ struct MarkdownView: View {
     @ViewBuilder private func view(_ block: MarkdownBlock, _ content: MarkdownContent) -> some View {
         switch block {
         case .heading(let level, let text):
-            Text(content.inline(text)).type(level <= 2 ? .title : .headline)
+            Text(content.inline(text, files: opener != nil)).type(level <= 2 ? .title : .headline)
                 .accessibilityAddTraits(.isHeader)
         case .paragraph(let text):
-            Text(content.inline(text)).type(.body, color).textSelection(.enabled)
+            Text(content.inline(text, files: opener != nil)).type(.body, color).textSelection(.enabled)
         case .item(let marker, let depth, let text):
             HStack(alignment: marker == "•" ? .top : .firstTextBaseline, spacing: 11) {
                 if marker == "•" {
@@ -45,7 +45,7 @@ struct MarkdownView: View {
                 } else {
                     Text(marker).type(.body, Tone.muted)
                 }
-                Text(content.inline(text)).type(.body, color).textSelection(.enabled)
+                Text(content.inline(text, files: opener != nil)).type(.body, color).textSelection(.enabled)
             }
             .padding(.leading, 4 + CGFloat(depth) * 16)
         case .code(let language, let code):
@@ -57,7 +57,7 @@ struct MarkdownView: View {
         case .quote(let text):
             HStack(spacing: 10) {
                 Capsule().fill(Tone.rail).frame(width: 3)
-                Text(content.inline(text)).type(.body, Tone.muted)
+                Text(content.inline(text, files: opener != nil)).type(.body, Tone.muted)
             }
             .fixedSize(horizontal: false, vertical: true)
         case .table(let rows):
@@ -66,7 +66,7 @@ struct MarkdownView: View {
                     ForEach(Array(rows.enumerated()), id: \.offset) { index, row in
                         GridRow {
                             ForEach(Array(row.enumerated()), id: \.offset) { _, cell in
-                                Text(content.inline(cell)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
+                                Text(content.inline(cell, files: opener != nil)).type(index == 0 ? .metaMedium : .meta, index == 0 ? Tone.muted : color)
                             }
                         }
                         if index == 0 { Rectangle().fill(Tone.border).frame(height: 1).gridCellUnsizedAxes(.horizontal) }

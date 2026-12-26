@@ -237,11 +237,9 @@ struct ChatScreen: View {
 
     /// A web address asks first. A path opens the file the computer has; anything else does nothing.
     private func open(_ url: URL) {
-        let scheme = url.scheme?.lowercased()
         if MarkdownLink.isWeb(url) {
             chat.sheet = .link(url)
-        } else if scheme == nil || scheme == "file", !url.path().isEmpty {
-            let path = url.path(percentEncoded: false)
+        } else if let path = FileLink.path(of: url) {
             let ref = FileRef(chat: chat.ref, path: path, byline: chat.ref.kind == .mono ? "Made by \(chat.ref.title)" : nil)
             let kind = path.lowercased()
             if kind.hasSuffix(".html") || kind.hasSuffix(".htm") {
@@ -249,7 +247,7 @@ struct ChatScreen: View {
             } else if [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"].contains(where: kind.hasSuffix) {
                 store.path.append(.transcript(.image(ref)))
             } else {
-                store.toast = "Open this file on the computer"
+                store.path.append(.transcript(.file(ref)))
             }
         }
     }

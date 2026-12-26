@@ -30,20 +30,30 @@ extension LinkBackend: TranscriptBackend {
         let target = ChatTarget(kind: ref.chat.kind == .mono ? "mono" : "session", id: ref.chat.id, title: ref.chat.title)
         var params: [String: Any] = ["conversationId": target.conversationId, "path": ref.path]
         if let asset { params["asset"] = asset }
+        if let offered = model.desktopState["capabilities"] as? [String], !offered.contains(where: { $0.hasPrefix("mentionedFiles") }) { throw FileFailure.notOffered }
         var data = Data()
         var offset = 0
         while true {
             params["offset"] = offset
-            let reply = try await model.request("chat.mentionedFile", params)
+            let reply: [String: Any]
+            do {
+                reply = try await model.request("chat.mentionedFile", params)
+            } catch LinkError.Desktop(let message, let code, _) {
+                throw FileFailure.mentioned(code: code ?? "", message: message)
+            } catch is CancellationError {
+                throw CancellationError()
+            } catch {
+                throw FileFailure.offline
+            }
             let size = (reply["size"] as? NSNumber)?.intValue ?? 0
-            if size > Self.maxFile { throw BackendError("This file is too large for the phone (\(Format.bytes(size))).") }
+            if size > Self.maxFile { throw FileFailure.tooLarge(megabytes: Self.maxFile >> 20) }
             let part = reply["data"] as? String ?? ""
             switch reply["encoding"] as? String {
             case "base64": data.append(Data(base64Encoded: part) ?? Data())
             case "utf8": data.append(Data(part.utf8))
-            default: throw BackendError("The computer does not send this file to a phone.")
+            default: throw FileFailure.binary
             }
-            if data.count > Self.maxFile { throw BackendError("This file is too large for the phone.") }
+            if data.count > Self.maxFile { throw FileFailure.tooLarge(megabytes: Self.maxFile >> 20) }
             guard let next = (reply["nextOffset"] as? NSNumber)?.intValue, next > offset else {
                 let kind: FileContent.Kind = switch reply["kind"] as? String {
                 case "image": .image

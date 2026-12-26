@@ -75,6 +75,8 @@ public enum FileFailure: Error, Equatable, Sendable {
     case offline
     case notRepository
     case unreadable
+    /// The computer is too old to send this kind of file.
+    case notOffered
 
     public static func from(code: String, message: String) -> FileFailure {
         if code == "path_denied" { return .hidden }
@@ -88,5 +90,48 @@ public enum FileFailure: Error, Equatable, Sendable {
         if message.hasPrefix("Binary files") || message.contains("not valid UTF-8") { return .binary }
         if message.hasPrefix("No such file") || message == "Not a file" { return .missing }
         return .unreadable
+    }
+}
+
+extension FileFailure: LocalizedError {
+    /// Why `chat.mentionedFile` was refused, which says it with a code.
+    public static func mentioned(code: String, message: String) -> FileFailure {
+        switch code {
+        case "path_denied": .hidden
+        case "forbidden": .outside
+        case "not_found": .missing
+        case "too_large": .tooLarge(megabytes: nil)
+        case "busy", "rate_limited": .busy
+        case "unsupported", "unknown_method", "method_not_found": .notOffered
+        default: from(code: code, message: message)
+        }
+    }
+
+    /// In one sentence, for the pages of pictures and web pages.
+    public var errorDescription: String? {
+        switch self {
+        case .hidden: "Keys, tokens and .env files are not shown on the phone."
+        case .outside: "Only files named in this chat open here."
+        case .tooLarge(let megabytes?): "Files over \(megabytes) MB open on the computer."
+        case .tooLarge: "It is too large for the phone. Open it on the computer."
+        case .binary: "The phone cannot show this kind of file."
+        case .missing: "It may have been moved or deleted."
+        case .busy: "The computer is busy. Try again in a moment."
+        case .offline: "The computer is offline."
+        case .notRepository, .unreadable: "The computer could not read it."
+        case .notOffered: "Update zptah on the computer to open files of a chat."
+        }
+    }
+}
+
+extension ProjectFile {
+    /// What the phone draws of a long file; the rest is still handed on when it is shared.
+    static let shown = 1 << 20
+
+    /// The text of a file a chat named, or `nil` when it is not text.
+    init?(named path: String, data: Data) {
+        guard !data.prefix(8192).contains(0) else { return nil }
+        let cut = data.count > Self.shown
+        self.init(path: path, text: String(decoding: data.prefix(Self.shown), as: UTF8.self), truncated: cut)
     }
 }
