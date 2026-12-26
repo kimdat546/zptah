@@ -80,7 +80,8 @@ extension LinkBackend: VaultBackend {
         guard model.currentDesktop?.id == desktopId else { throw CancellationError() }
         do {
             return try await model.request(method, params)
-        } catch LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message) {
+        } catch LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message) || message == "Desktop is unavailable" {
+            // The last one can also come after the computer took the call.
             throw VaultError(method == "vault.list" ? .offline : lost)
         } catch LinkError.Desktop(let message, let code, _) {
             throw VaultError(.from(code: code ?? "", message: message, fallback: fallback))

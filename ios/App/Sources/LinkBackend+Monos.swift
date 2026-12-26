@@ -188,7 +188,10 @@ extension LinkBackend: MonosBackend {
             let (action, detail) = Self.handoff(change, known)
             params["ticket"] = try await model.ticket(action, on: desktopId, mono: (mono, name(of: mono)), detail: detail)
             // The page was open for a while: what it named must still be what this change lands on.
-            let now = try await browser(of: mono)
+            let now: MonoBrowser
+            do { now = try await browser(of: mono) } catch is CancellationError { throw CancellationError() } catch {
+                throw SendRefused(code: "not_sent", message: "\(store.computer.name) could not be asked again after the passkey. Nothing was changed.")
+            }
             guard now.enabled == known.enabled, now.profileId == known.profileId, now.trust == known.trust,
                   now.blocked == known.blocked, now.allowed == known.allowed else {
                 throw SendRefused(code: "changed", message: "The browser settings changed on \(store.computer.name) meanwhile. Nothing was changed from here: look at them and try again.")
@@ -203,9 +206,10 @@ extension LinkBackend: MonosBackend {
     /// What the server's page confirms for a change that raises something, and the profile or site it is about.
     private static func handoff(_ change: MonoBrowserChange, _ browser: MonoBrowser) -> (HandoffAction, String?) {
         func profile(_ id: String) -> String { browser.profiles.first { $0.id == id }?.name ?? id }
+        func level(_ profile: String) -> String { ([browser.trust.label] + (profile.isEmpty ? [] : [profile])).joined(separator: ", ") }
         return switch change {
-        case .turnOn(let id): (.browserOn, "\(browser.trust.label), \(profile(id))")
-        case .enabled: (.browserOn, "\(browser.trust.label), \(browser.profileName)")
+        case .turnOn(let id): (.browserOn, level(profile(id)))
+        case .enabled: (.browserOn, level(browser.profileName))
         case .profile(let id): (.browserProfile, profile(id))
         case .trust(let trust): (trust == .fullAuto ? .browserFullAuto : .browserAct, nil)
         case .unblock(let site), .block(let site): (.browserUnblock, site)
@@ -231,7 +235,7 @@ extension LinkBackend: MonosBackend {
             if try await turns(of: mono).isDisjoint(with: before) { return true }
         }
         // The computer stops waiting before a slow reset ends, so an old chat does not say that nothing was done.
-        throw BackendError("The chat is still there, but \(store.computer.name) may still be resetting it.")
+        throw BackendError("The chat still looks the same.")
     }
 
     private func turns(of mono: String) async throws -> Set<String> {
@@ -267,6 +271,8 @@ extension LinkBackend: MonosBackend {
         } catch let refused as SendRefused where refused.message == "Mono is no longer available" {
             // The same words can mean that its Monos are not loaded. The list tells the two apart.
             let list = Wire.workspace(try await ask("workspace.list", [:]))
+            // Without any Mono it says no more than the words did.
+            guard !list.monos.isEmpty else { throw BackendError("\(store.computer.name) sent no Monos, so it is not known whether this one is gone.") }
             guard !list.monos.contains(where: { $0.id == mono }) else { return false }
             deletedMonos.insert(mono)
             return true

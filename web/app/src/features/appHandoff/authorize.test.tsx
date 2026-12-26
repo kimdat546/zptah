@@ -176,6 +176,7 @@ describe("/authorize", () => {
     expect(await screen.findByRole("heading", { name: "Reset a Mono's conversation?" })).toBeInTheDocument();
     expect(screen.getByText(/on Work Mac will be deleted.*can't be undone.*soul, memory and habits will be kept/)).toBeInTheDocument();
     expect(screen.getByText(files)).toBeInTheDocument();
+    expect(screen.queryAllByText(/could use this to delete the AI provider's session files too/)).toHaveLength(action === "mono-reset" ? 1 : 0);
     expect(screen.getByText("Ops")).toBeInTheDocument();
     expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
     expect(screen.getByText(/The device that asks\. Its key: abab/)).toBeInTheDocument();
@@ -226,6 +227,7 @@ describe("/authorize", () => {
     expect(screen.getByText("Shop")).toBeInTheDocument();
     expect(screen.getByText(/Name given by the app\. Its id is entry-1/)).toBeInTheDocument();
     expect(screen.queryAllByText("New site. Named by the app")).toHaveLength(site ? 1 : 0);
+    expect(screen.queryAllByText(/new name, username or note typed with it is saved too/)).toHaveLength(["vault-remove", "vault-reveal"].includes(action) ? 0 : 1);
     expect(screen.getByText(/see, change or delete any one entry of the vault on Work Mac/)).toBeInTheDocument();
   });
 

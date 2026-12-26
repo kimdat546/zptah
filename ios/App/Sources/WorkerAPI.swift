@@ -121,7 +121,7 @@ final class WorkerAPI {
         return try Self.request(try await call("POST", "/api/app/actions/start", body: body))
     }
 
-    /// A server that was rolled back may give a ticket for something else: that one is dropped.
+    /// The answer has to be for the action that was asked for.
     func exchangeAction(_ proof: WebHandoff.Proof, for action: String) async throws -> String {
         let answer = try await exchange("/api/app/actions/exchange", proof)
         guard answer["action"] as? String == action, let ticket = answer["ticket"] as? String else {

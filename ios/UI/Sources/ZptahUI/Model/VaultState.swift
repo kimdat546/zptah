@@ -56,7 +56,10 @@ public final class VaultState {
         problem = nil
     }
 
-    public func endForm() { begin(nil) }
+    public func endForm() {
+        if !draft.value.isEmpty { generation += 1 }
+        begin(nil)
+    }
 
     /// The page that asked for a value is gone.
     public func leftEntry() {
@@ -77,7 +80,10 @@ public final class VaultState {
 
     /// Another page is on top of the form, or the app is out of sight.
     public func coverForm() {
-        if !draft.value.isEmpty { valueCleared = true }
+        if !draft.value.isEmpty {
+            valueCleared = true
+            generation += 1
+        }
         draft.value = VaultSecret("")
     }
 

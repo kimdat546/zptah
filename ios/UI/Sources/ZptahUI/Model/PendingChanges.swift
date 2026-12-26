@@ -189,7 +189,9 @@ extension AppStore {
         } catch {
             finished?(error)
             changes.end(key)
-            changes.report("Could not confirm the change", "\(computer.name) does not answer. It may have been done.", key: key, action: "Check again") { [weak self] in
+            // The check may know more than that nothing came back.
+            let why = "\((error as? BackendError)?.errorDescription ?? "\(computer.name) does not answer.") It may have been done."
+            changes.report("Could not confirm the change", why, key: key, action: "Check again") { [weak self] in
                 guard let self, self.changes.begin(key) else { return }
                 Task {
                     await self.lookAgain(key, failed: failed, retries: retries, check: check, applied: applied, finished: finished, done: done, error: error, again: again)

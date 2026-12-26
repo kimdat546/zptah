@@ -106,6 +106,11 @@ extension AppStore {
             if error is CancellationError { return }
             // The form is kept, so nothing has to be typed again.
             let failure = (error as? VaultError)?.failure ?? .notSaved
+            // The form is gone already; its problem must not show on another entry.
+            guard path.contains(where: \.isVaultForm) else {
+                say(failure == .maybeSaved ? "\(draft.name.trimmed) may have been saved. Look at the list" : "\(draft.name.trimmed) was not saved", mark: .warning)
+                return
+            }
             guard case .field(var errors) = failure else {
                 vault.problem = failure
                 // The list says whether it arrived.

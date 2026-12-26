@@ -53,7 +53,7 @@ exception: the server does not know them (see Limits).
    `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?, targetDeviceId?, entryId?}`. Start of an action needs the app's
    session, an own live device with a confirmed Control grant on an own live computer (to confirm a device any confirmed grant,
    as in the web app, and an own device that still waits there). Answer: `request` (5 minutes).
-2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono and `&d=<site or profile>` for its browser) in an ephemeral session.
+2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono or a vault entry, and `&d=` for a site, or a browser profile with its trust level) in an ephemeral session.
    A fragment is never sent to a server or in a referrer. The web app reads and removes it before its router starts and keeps
    it in memory only. `/authorize` is a public route: it never leads to `/login` and never loads the account.
 3. The page asks **describe** what the request is, and shows the app, the action and, for an action, the computer, the phone's
@@ -118,7 +118,7 @@ no more of those than today; it counts after the passkey check, so a session alo
 | H10 | Leaks through logs, history, referrer | Secrets only in bodies, a fragment and the final callback; `no-store`, `Referrer-Policy: no-referrer`; error logs hold the route pattern only; audit holds ids and enums |
 | H11 | Flooding | Limits above; expired rows are removed when a new request starts and by the daily cleanup |
 | H12 | Framing, clickjacking | Existing CSP `frame-ancestors 'self'`, COOP |
-| H13 | Rolling the Worker back | A version without the table ignores it and the app falls back when the routes are 404. A version with the page but without `APP_HANDOFF_ACTIONS` would take an open request for a further action as one for more projects, and give that ticket. So empty the list first and wait 6 minutes, until every open request is gone. The app also drops a ticket for another action than the one it asked for |
+| H13 | Rolling the Worker back | A version without the table ignores it and the app falls back when the routes are 404. A version with the page but without `APP_HANDOFF_ACTIONS` would take an open request for a further action as one for more projects, and give that ticket. So empty the list first and wait 6 minutes, until every open request is gone. Until then the app cannot tell, but the desktop refuses such a ticket for the action it was meant for |
 
 ## Limits
 

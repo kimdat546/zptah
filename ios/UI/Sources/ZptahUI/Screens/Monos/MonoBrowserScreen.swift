@@ -128,7 +128,13 @@ struct MonoBrowserScreen: View {
             let now = try await backend.browser(of: mono)
             browser = now
             return now.has(change)
-        }) { backend in browser = try await backend.change(change, browserOf: mono) }
+        }) { backend in
+            do { browser = try await backend.change(change, browserOf: mono) } catch let refused as SendRefused where refused.code == "changed" {
+                // What it says to look at.
+                if let now = try? await backend.browser(of: mono) { browser = now }
+                throw refused
+            }
+        }
     }
 }
 

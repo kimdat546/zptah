@@ -221,12 +221,13 @@ describe("the further actions", () => {
     expect(await start()).toBe(404);
   });
 
-  it("a device is not confirmed any more once the phone that asks lost its grant, its key or its session", async () => {
+  it("a device is not confirmed any more once the phone that asks lost its grant, its key, its computer or its session", async () => {
     const steps: [string, (p: Phone) => Promise<unknown>][] = [
       ["grant", (p) => reportState(p.desktop.token, p.device.deviceId, { state: "revoked" }, room)],
       ["device", (p) => env.DB.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").bind(now(), p.device.deviceId).run()],
       ["computer", (p) => env.DB.prepare("UPDATE desktops SET revoked_at = ? WHERE id = ?").bind(now(), p.desktop.desktopId).run()],
       ["user", (p) => env.DB.prepare("UPDATE users SET status = 'blocked' WHERE id = ?").bind(p.user.userId).run()],
+      ["session", (p) => env.DB.prepare("UPDATE sessions SET revoked_at = ? WHERE user_id = ?").bind(now(), p.user.userId).run()],
     ];
     for (const [what, lose] of steps) {
       const p = await phone();
