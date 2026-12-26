@@ -84,6 +84,25 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertEqual(backend.store.computers.count, 1)
     }
 
+    func testComputerSettingsNamesWhatItCouldNotRead() async {
+        let link = await connect(capabilities: ["hostHealth"])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        FakeServer.on("GET /api/desktops/A/grants", 503, ["error": "down"])
+        FakeServer.on("GET /api/desktops/A/peers", 200, ["peers": []])
+        link.answer("desktop.updateStatus", .success(#"{"current":"1.0.0","latest":"1.0.0","updateAvailable":false}"#))
+        link.answer("device.selection", refused("unknown_method"))
+        link.answer("host.health", .failure(LinkError.SessionEnded))
+        let summary = await backend.computerSummary()
+        XCTAssertEqual(summary.unread, [.devices, .health], "not what the computer is too old to know")
+        XCTAssertNil(summary.updateVersion)
+        XCTAssertEqual(summary.linkedComputers, 0)
+        link.listener.onStatus(status: .connecting)
+        await until("the link is away") { !model.confirmed }
+        let offline = await backend.computerSummary()
+        XCTAssertTrue(offline.unread.isSuperset(of: [.health, .update, .projects]))
+    }
+
     // MARK: Files
 
     private func failure(of read: () async throws -> FileContent) async -> FileFailure? {

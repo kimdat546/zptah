@@ -3,6 +3,9 @@ import Observation
 
 /// What the Computer settings page says next to each row. A value the computer did not send is left out.
 public struct ComputerSummary: Equatable, Sendable {
+    /// What is read on its own and may fail on its own.
+    public enum Part: Hashable, Sendable, CaseIterable { case health, update, projects, devices, linked }
+
     /// The computer's id in the account, for the pages that edit it.
     public var computerId: String?
     public var os: String?
@@ -13,6 +16,8 @@ public struct ComputerSummary: Equatable, Sendable {
     public var devicesToConfirm: Int?
     public var allowedActions: Int?
     public var linkedComputers: Int?
+    /// What could not be read. The page says so in place of the value.
+    public var unread: Set<Part> = []
 
     public init(computerId: String? = nil, os: String? = nil, fingerprint: String? = nil, healthNote: String? = nil, updateVersion: String? = nil,
                 projectsShared: String? = nil, devicesToConfirm: Int? = nil, allowedActions: Int? = nil, linkedComputers: Int? = nil) {

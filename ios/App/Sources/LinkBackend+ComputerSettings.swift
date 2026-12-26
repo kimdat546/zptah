@@ -22,23 +22,49 @@ extension LinkBackend: ComputerSettingsBackend {
         guard model.confirmed, model.desktopOnline else { throw BackendError("\(store.computer.name) cannot be reached now") }
     }
 
-    /// Each value is read on its own; one that fails is left out.
+    /// Each value is read on its own; one that fails is named, one this computer or account does not have is not.
     func computerSummary() async -> ComputerSummary {
         guard let desktop = model.currentDesktop else { return ComputerSummary() }
         var summary = ComputerSummary(computerId: desktop.id, os: desktop.os.map(Self.system), fingerprint: model.computerFingerprint(desktop.id).map(Self.short))
-        if let grants = try? await account("GET", "/api/desktops/\(Self.segment(desktop.id))/grants") {
+        func read(_ part: ComputerSummary.Part, _ value: () async throws -> Void) async {
+            do { try await value() } catch { if !Self.isUnknown(error) { summary.unread.insert(part) } }
+        }
+        await read(.devices) {
+            let grants = try await account("GET", "/api/desktops/\(Self.segment(desktop.id))/grants")
             summary.devicesToConfirm = (grants["grants"] as? [[String: Any]] ?? []).filter { $0["state"] as? String == "pending" }.count
         }
-        if let peers = try? await model.api.peers(desktop.id) { summary.linkedComputers = peers.count }
-        guard model.confirmed, model.desktopOnline, model.currentDesktop?.id == desktop.id else { return summary }
-        if let status = try? await updateStatus(), status.available { summary.updateVersion = status.latest }
-        if let shared = try? await selection(), !shared.projects.isEmpty {
-            summary.projectsShared = "\(shared.projects.filter(\.shared).count) of \(shared.projects.count)"
+        await read(.linked) { summary.linkedComputers = try await model.api.peers(desktop.id).count }
+        guard model.confirmed, model.desktopOnline, model.currentDesktop?.id == desktop.id else {
+            summary.unread.formUnion([.health, .update, .projects])
+            return summary
         }
-        if let health = try? await health(), let used = health.usedBytes, let total = health.totalBytes, total > 0, health.reasons.contains("memory") {
-            summary.healthNote = "Memory \(Int((used / total * 100).rounded()))%"
+        await read(.update) {
+            let status = try await updateStatus()
+            if status.available { summary.updateVersion = status.latest }
+        }
+        await read(.projects) {
+            let shared = try await selection()
+            if !shared.projects.isEmpty { summary.projectsShared = "\(shared.projects.filter(\.shared).count) of \(shared.projects.count)" }
+        }
+        if (model.desktopState["capabilities"] as? [String])?.contains("hostHealth") != false {
+            await read(.health) {
+                let health = try await self.health()
+                if let used = health.usedBytes, let total = health.totalBytes, total > 0, health.reasons.contains("memory") {
+                    summary.healthNote = "Memory \(Int((used / total * 100).rounded()))%"
+                }
+            }
         }
         return model.currentDesktop?.id == desktop.id ? summary : ComputerSummary()
+    }
+
+    /// An older computer that does not know what it was asked: there is no value to miss.
+    private static func isUnknown(_ error: any Error) -> Bool {
+        let code: String? = switch error {
+        case LinkError.Desktop(_, let code, _): code
+        case let refused as SendRefused: refused.code
+        default: nil
+        }
+        return code.map { ["unsupported", "unknown_method", "method_not_found"].contains($0) } ?? false
     }
 
     func devices() async throws -> DeviceList {

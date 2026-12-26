@@ -7,7 +7,12 @@ extension SampleBackend: ComputerSettingsBackend {
     public var canUsePasskeyForDevices: Bool { true }
 
     public func computerSummary() async -> ComputerSummary {
-        ComputerSummary(computerId: Samples.computers.first?.id, os: "macOS", fingerprint: "3f9a 07c2 e51b", healthNote: "Memory 94%", updateVersion: "0.58.0",
+        do { try await reading("summary") } catch {
+            var some = ComputerSummary(computerId: Samples.computers.first?.id, os: "macOS", fingerprint: "3f9a 07c2 e51b", updateVersion: "0.58.0", devicesToConfirm: 1)
+            some.unread = [.health, .projects, .linked]
+            return some
+        }
+        return ComputerSummary(computerId: Samples.computers.first?.id, os: "macOS", fingerprint: "3f9a 07c2 e51b", healthNote: "Memory 94%", updateVersion: "0.58.0",
                         projectsShared: "2 of 3", devicesToConfirm: 1, allowedActions: 4, linkedComputers: 2)
     }
 
