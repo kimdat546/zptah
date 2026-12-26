@@ -29,7 +29,7 @@ public extension Wire {
             switch string(item["type"]) {
             case "user":
                 // The files belong to the message; one of files only has no words.
-                let own = own(item)
+                let own = own(item, turnId: turnId)
                 if !text.isEmpty || (own?.files ?? 0) > 0 { result.append(ChatItem(id: id, .user(text), own: own)) }
             case "header":
                 if let speaker {
@@ -88,15 +88,39 @@ public extension Wire {
     }
 
     /// The time, the Mono's reaction and the Chief of a message of the user's own.
-    private static func own(_ item: Object) -> ChatItem.Own? {
+    private static func own(_ item: Object, turnId: String) -> ChatItem.Own? {
         let relay = item["chiefRelay"] as? Object
         // As the web app reads it: all three, or no relay.
         let via = relay.flatMap { string($0["proposalId"]) != nil && string($0["instruction"]) != nil ? string($0["chiefName"]) : nil }
         let at = date(item["at"])
         let time = item["compact"] as? Bool == true ? nil : at?.formatted(date: .omitted, time: .shortened)
         let files = number(item["attachments"]).map { Int(max(0, min($0, 1000))) } ?? 0
-        let own = ChatItem.Own(time: time, reaction: string(item["reaction"]).flatMap { $0.isEmpty ? nil : $0 }, via: via.flatMap { $0.isEmpty ? nil : $0 }, at: at, files: files)
+        let own = ChatItem.Own(time: time, reaction: string(item["reaction"]).flatMap { $0.isEmpty ? nil : $0 }, via: via.flatMap { $0.isEmpty ? nil : $0 }, at: at, files: files, listed: listed(item, turnId: turnId, count: files))
         return own == ChatItem.Own() ? nil : own
+    }
+
+    /// `files` of a user message. A file is asked for by its place in this list, so one that does not fit the count, or
+    /// has an entry without a name, is not used at all.
+    private static func listed(_ item: Object, turnId: String, count: Int) -> ListedFiles? {
+        guard count > 0, let itemId = string(item["id"]), !itemId.isEmpty, let json = item["files"] as? [Any], json.count == count else { return nil }
+        let files = json.compactMap { entry -> ListedFiles.File? in
+            guard let entry = entry as? Object, let name = string(entry["name"]), !name.isEmpty else { return nil }
+            return .init(name: name, isPicture: string(entry["kind"]) == "image")
+        }
+        return files.count == count ? ListedFiles(turnId: turnId, itemId: itemId, files: files) : nil
+    }
+
+    /// The most a picture may be, before base64 (web/docs/features.md, `conversation.attachment`).
+    static let maxPicture = 1024 * 1024
+
+    /// The reply of `conversation.attachment`. The rows may have moved while it was on its way: a picture with another
+    /// name than the one asked for is of another file.
+    static func picture(_ json: Object, name: String) throws -> Data {
+        guard string(json["name"]) == name else { throw PictureFailure.moved }
+        guard string(json["mime"]) == "image/jpeg", string(json["encoding"]) == "base64", let text = string(json["data"]),
+              text.utf8.count <= (maxPicture + 2) / 3 * 4, let data = Data(base64Encoded: text), data.count <= maxPicture,
+              data.starts(with: [0xFF, 0xD8, 0xFF]) else { throw PictureFailure.unreadable }
+        return data
     }
 
     /// An error of the computer, worded for the phone (web/app/src/features/transcript/sessionError.ts).

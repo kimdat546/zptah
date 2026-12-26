@@ -91,6 +91,7 @@ final class LongChatTests: XCTestCase {
     func testOpensAtItsEndWithASlowEarlierPage() { opensAtItsEnd("", items: 900, older: 1200) }
     func testOpensAtItsEndWithVeryTallMessages() { opensAtItsEnd("tall") }
     func testOpensAtItsEndWhenTheMessagesComeInTwoParts() { opensAtItsEnd("twice") }
+    func testOpensAtItsEndWhilePicturesLoad() { opensAtItsEnd("photos") }
     func testOpensAtItsEndWhileAnAnswerIsWritten() { opensAtItsEnd("live", last: "Writing. ") }
 
     /// Earlier messages come only once the user goes up, and what is read stays where it is.
@@ -121,6 +122,7 @@ final class LongChatTests: XCTestCase {
     }
 
     func testEarlierMessagesLeaveThePlace() { earlierMessagesLeaveThePlace("") }
+    func testEarlierMessagesLeaveThePlaceWhilePicturesLoad() { earlierMessagesLeaveThePlace("photos") }
     func testEarlierMessagesLeaveThePlaceBetweenVeryTallOnes() { earlierMessagesLeaveThePlace("tall") }
 
     /// New messages are followed at the end only, also over the keyboard.

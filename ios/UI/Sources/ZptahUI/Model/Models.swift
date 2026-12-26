@@ -384,15 +384,18 @@ public struct ChatItem: Identifiable, Hashable, Sendable {
         public var via: String?
         /// When it was sent, by the computer's clock; also of a message that leaves its time to the next one.
         public var at: Date?
-        /// How many files came with it. The computer says nothing else about them.
+        /// How many files came with it.
         public var files: Int
+        /// What they are, from a computer that says so.
+        public var listed: ListedFiles?
 
-        public init(time: String? = nil, reaction: String? = nil, via: String? = nil, at: Date? = nil, files: Int = 0) {
+        public init(time: String? = nil, reaction: String? = nil, via: String? = nil, at: Date? = nil, files: Int = 0, listed: ListedFiles? = nil) {
             self.time = time
             self.reaction = reaction
             self.via = via
             self.at = at
             self.files = files
+            self.listed = listed
         }
     }
 

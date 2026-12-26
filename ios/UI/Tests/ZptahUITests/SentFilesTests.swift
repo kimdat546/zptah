@@ -94,12 +94,12 @@ final class SentFilesTests: XCTestCase {
     }
 
     func testTilesKeepTheShapeWithinBounds() {
-        let one = { MessageFiles.tile(SentFile(self.picture("x", $0, $1)), of: 1) }
+        let one = { MessageFiles.tile(MessageFile(SentFile(self.picture("x", $0, $1))), of: 1) }
         XCTAssertEqual(one(400, 200), CGSize(width: 240, height: 120))
         XCTAssertEqual(one(600, 1300).height, 280)
         XCTAssertGreaterThanOrEqual(one(100, 3000).width, 96)
         XCTAssertGreaterThanOrEqual(one(3000, 100).height, 72)
-        let rows = { (count: Int) in MessageFiles.rows((0..<count).map { SentFile(self.picture("\($0)")) }).map(\.count) }
+        let rows = { (count: Int) in MessageFiles.rows((0..<count).map { MessageFile(SentFile(self.picture("\($0)"))) }).map(\.count) }
         XCTAssertEqual(rows(1), [1])
         XCTAssertEqual(rows(2), [2])
         XCTAssertEqual(rows(3), [3])

@@ -70,6 +70,68 @@ final class SentFilesTests: XCTestCase {
         waitForExpectations(timeout: 5)
     }
 
+    private func loaded(_ picture: XCUIElement, _ value: String = "", line: UInt = #line) {
+        expectation(for: NSPredicate { element, _ in (element as? XCUIElement)?.value as? String ?? "" == value }, evaluatedWith: picture)
+        waitForExpectations(timeout: 10) { if $0 != nil { XCTFail("is \(String(describing: picture.value))", line: line) } }
+    }
+
+    /// From a computer that names the files and sends the pictures.
+    func testFilesFromAnotherDeviceHaveNamesAndPictures() {
+        launch("sentElsewhere")
+        let shot1 = button("picture, shot.png"), notes = button("notes.pdf")
+        XCTAssertTrue(notes.waitForExistence(timeout: 10))
+        let place = shot1.frame
+        XCTAssertEqual(place.size, CGSize(width: 160, height: 160))
+        loaded(shot1)
+        XCTAssertEqual(shot1.frame, place, "nothing moves when it is there")
+        belongs(notes, to: words("The width is wrong here"))
+        let gone = button("picture 2 of 3, gone.png")
+        loaded(button("picture 1 of 3, home.png"))
+        loaded(gone, "Not loaded")
+        shot("elsewhere")
+        notes.tap()
+        XCTAssertTrue(app.alerts["See it on Studio Mac"].waitForExistence(timeout: 5))
+        app.alerts.buttons["OK"].tap()
+        shot1.tap()
+        XCTAssertTrue(app.images["shot.png"].waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.5)
+        shot("elsewhere-preview")
+        app.buttons["Close the preview"].tap()
+        XCTAssertTrue(gone.waitForExistence(timeout: 5))
+        gone.tap()
+        XCTAssertTrue(words("Can't show this picture").waitForExistence(timeout: 5))
+        XCTAssertTrue(app.buttons["Try again"].exists)
+        shot("elsewhere-gone")
+        app.swipeLeft()
+        XCTAssertTrue(app.images["cart.png"].waitForExistence(timeout: 5), "the next one")
+    }
+
+    func testAPictureThatDidNotComeIsAskedForAgain() {
+        // The four thumbnails, asked for once each, and then the large one.
+        launch("sentElsewhere", "-readsFail", "picture,picture,picture,picture,picture")
+        let picture = button("picture, shot.png")
+        XCTAssertTrue(picture.waitForExistence(timeout: 10))
+        loaded(picture, "Not loaded")
+        loaded(button("picture 3 of 3"), "Not loaded")
+        picture.tap()
+        let again = app.buttons["Try again"]
+        XCTAssertTrue(again.waitForExistence(timeout: 5))
+        shot("elsewhere-failed")
+        again.tap()
+        XCTAssertTrue(app.images["shot.png"].waitForExistence(timeout: 5))
+        app.buttons["Close the preview"].tap()
+        loaded(picture)
+    }
+
+    func testAnOlderComputerStillSaysHowMany() {
+        launch("sentElsewhereOld")
+        XCTAssertTrue(button("3 attachments").waitForExistence(timeout: 10))
+        XCTAssertTrue(button("2 attachments").exists)
+        XCTAssertFalse(button("picture").exists)
+        XCTAssertFalse(button("notes.pdf").exists)
+        shot("elsewhere-old")
+    }
+
     func testLargeText() {
         launch("sent", "-UIPreferredContentSizeCategoryName", "UICTContentSizeCategoryAccessibilityXL")
         XCTAssertTrue(button("error.log").waitForExistence(timeout: 10))

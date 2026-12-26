@@ -25,6 +25,7 @@ pub const APP_METHODS: &[&str] = &[
     "host.health",
     // 3.4: the transcript.
     "conversation.older",
+    "conversation.attachment",
     "chat.mentionedFile",
     "file.prepare",
     "visual.dispatch",
@@ -107,6 +108,12 @@ pub const APP_METHODS: &[&str] = &[
     "device.deny",
 ];
 
+/// Methods of a protocol change that is not in methods.json yet, with the class it gives them. The app asks for one only
+/// when the desktop lists its capability. The registry wins once it has the method; the entry can go then.
+///
+/// `conversation.attachment`: capability `messageAttachments`, https://github.com/hhoangg/zptah/pull/355.
+pub const AHEAD_OF_REGISTRY: &[(&str, &str)] = &[("conversation.attachment", "read")];
+
 /// Classes a web device may use. `denied`, `unsupportedWeb` and `terminal` (needs a passkey ticket) are not sent.
 pub const ALLOWED_CLASSES: &[&str] = &["read", "control", "param"];
 
@@ -133,9 +140,14 @@ fn registry() -> &'static HashMap<String, String> {
     })
 }
 
-/// The class of `method` in methods.json.
+/// The class of `method` in methods.json, or in `AHEAD_OF_REGISTRY` while it is not there.
 pub fn method_class(method: &str) -> Option<&'static str> {
-    registry().get(method).map(String::as_str)
+    registry().get(method).map(String::as_str).or_else(|| {
+        AHEAD_OF_REGISTRY
+            .iter()
+            .find(|(name, _)| *name == method)
+            .map(|(_, class)| *class)
+    })
 }
 
 /// True when this client may send `method`.

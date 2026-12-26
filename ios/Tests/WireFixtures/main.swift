@@ -238,5 +238,14 @@ if let offered = Wire.catalog(object("projectModels")) {
 let project = workspace.projects[0]
 check(!Wire.sessionPage(object("sessionsPage"), project: project).sessions.isEmpty, "a page of sessions")
 
+// The files of a message: written here from web/docs/features.md, as no desktop with `messageAttachments` was recorded yet.
+let filed = Wire.chat(turns: [["id": "p42t7", "items": [["type": "user", "id": "r7", "text": "Look", "at": 1_800_000_000_000, "attachments": 2,
+                                                         "files": [["name": "shot.png", "kind": "image"], ["name": "notes.pdf", "kind": "file"]]]]]], speaker: nil, now: Date())
+check(filed.first?.own?.listed?.files.map(\.isPicture) == [true, false] && filed.first?.own?.listed?.turnId == "p42t7", "names and kinds: \(filed)")
+let jpeg = Data([0xFF, 0xD8, 0xFF, 0xD9])
+let answer: [String: Any] = ["name": "shot.png", "mime": "image/jpeg", "encoding": "base64", "width": 1, "height": 1, "data": jpeg.base64EncodedString()]
+check((try? Wire.picture(answer, name: "shot.png")) == jpeg, "a picture")
+check((try? Wire.picture(answer, name: "other.png")) == nil, "a picture of another file")
+
 print("\(count - failures)/\(count) wire fixture checks passed")
 exit(failures == 0 ? 0 : 1)

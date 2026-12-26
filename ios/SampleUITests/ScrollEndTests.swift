@@ -193,6 +193,7 @@ final class ScrollEndTests: XCTestCase {
     func testALongChatStaysAtItsEndInLargeText() { staysAtTheEnd("", large: true) }
     func testAShortChatStaysAtItsEnd() { staysAtTheEnd("short") }
     func testAChatThatEndsWithAPictureStaysAtItsEnd() { staysAtTheEnd("picture") }
+    func testAChatWithPicturesStaysAtItsEnd() { staysAtTheEnd("photos") }
     func testAChatThatComesInTwoPartsStaysAtItsEnd() { staysAtTheEnd("twice") }
 
     func testAnAnswerBeingWrittenIsFollowedToItsEnd() {

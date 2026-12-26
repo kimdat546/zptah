@@ -106,6 +106,8 @@ public final class SampleBackend: Backend {
     /// The next message with files is refused, or takes this long.
     public var sampleRefusesFiles = false
     public var sampleFilesTake = Duration.zero
+    /// How long the computer takes over a picture of a message.
+    public var samplePicturesTake = Duration.milliseconds(300)
     public internal(set) var sent: [String] = []
     /// What was taken back from the list of allowed actions.
     var revoked: Set<String> = []

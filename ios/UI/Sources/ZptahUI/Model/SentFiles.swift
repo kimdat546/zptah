@@ -28,9 +28,9 @@ public enum KnownFiles: Hashable, Sendable {
     case unsure([SentFile])
 }
 
-/// The pictures sent from this phone, made small, so that they can be seen on their messages: the computer sends only
-/// how many files a message has. In the caches folder, at most `limit` bytes; signing out and forgetting a computer
-/// remove them.
+/// The pictures sent from this phone, made small, so that they can be seen on their messages at once, and from a computer
+/// that says only how many files a message has. In the caches folder, at most `limit` bytes; signing out and forgetting
+/// a computer remove them. The pictures a computer sent are kept beside them, under the same rules.
 ///
 /// The computer does not say which message a send became. One is taken for it only when its words and number of files
 /// are the same, it came after the send, and there are exactly as many such messages as sends. Once the chat has come
@@ -64,19 +64,23 @@ public final class SentFiles {
 
     let folder: URL?
     let limit: Int
+    let receivedLimit: Int
     private(set) var sends: [Send] = []
     private var isRead = false
     /// Goes up with each wipe: what was on its way then is not counted.
     private var wipes = 0
+    /// Goes up when anything received was removed: a picture asked for before that is not kept.
+    private(set) var forgotten = 0
     /// Pictures whose small copy is not written; all of them without a folder.
     private var fresh: [String: Data] = [:]
     /// Everything on disk happens here in order, so a wipe is never followed by a write that was on its way.
     private let queue = DispatchQueue(label: "app.zptah.sent-pictures", qos: .utility)
 
     /// `nil` keeps them in memory only (samples and tests).
-    public init(folder: URL?, limit: Int = 40 * 1024 * 1024) {
+    public init(folder: URL?, limit: Int = 40 * 1024 * 1024, receivedLimit: Int = 40 * 1024 * 1024) {
         self.folder = folder
         self.limit = limit
+        self.receivedLimit = receivedLimit
     }
 
     // MARK: Sending
@@ -85,7 +89,7 @@ public final class SentFiles {
         SHA256.hash(data: Data(text.trimmingCharacters(in: .whitespacesAndNewlines).utf8)).map { String(format: "%02x", $0) }.joined()
     }
 
-    static func key(_ chat: ChatRef) -> String { (chat.kind == .mono ? "mono:" : "session:") + chat.id }
+    nonisolated static func key(_ chat: ChatRef) -> String { (chat.kind == .mono ? "mono:" : "session:") + chat.id }
 
     /// A message with files is on its way. `nil` when it was known already: another try of the same message.
     func begin(_ text: String, _ files: [ComposerAttachment], computer: String, chat: ChatRef, after: Int64, waited: Bool, now: Date = Date()) -> UUID? {
@@ -207,6 +211,55 @@ public final class SentFiles {
         save()
     }
 
+    // MARK: Pictures from the computer
+
+    /// Holds a folder for each computer. File names are digests: neither names nor chats can be read from them.
+    private nonisolated static let receivedFolder = "received"
+
+    private nonisolated static func digest(_ text: String) -> String { SHA256.hash(data: Data(text.utf8)).prefix(16).map { String(format: "%02x", $0) }.joined() }
+
+    private func received(computer: String) -> URL? {
+        folder?.appendingPathComponent(Self.receivedFolder, isDirectory: true).appendingPathComponent(Self.digest(computer), isDirectory: true)
+    }
+
+    func received(_ picture: String, _ side: Int, computer: String) async -> Data? {
+        guard let url = received(computer: computer)?.appendingPathComponent(Self.digest("\(side)\n\(picture)") + ".jpg") else { return nil }
+        return await withCheckedContinuation { go in
+            queue.async {
+                let data = try? Data(contentsOf: url)
+                // The ones looked at last stay longest.
+                if data != nil { try? FileManager.default.setAttributes([.modificationDate: Date()], ofItemAtPath: url.path) }
+                go.resume(returning: data)
+            }
+        }
+    }
+
+    /// `turn`: `forgotten` when it was asked for.
+    func keepReceived(_ data: Data, _ picture: String, _ side: Int, computer: String, turn: Int) {
+        guard turn == forgotten, let folder, let own = received(computer: computer) else { return }
+        let all = folder.appendingPathComponent(Self.receivedFolder, isDirectory: true), limit = receivedLimit
+        queue.async {
+            try? FileManager.default.createDirectory(at: own, withIntermediateDirectories: true)
+            try? data.write(to: own.appendingPathComponent(Self.digest("\(side)\n\(picture)") + ".jpg"), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+            Self.trim(all, to: limit)
+        }
+    }
+
+    /// The oldest go first.
+    private nonisolated static func trim(_ folder: URL, to limit: Int) {
+        let keys: Set<URLResourceKey> = [.fileSizeKey, .contentModificationDateKey, .isRegularFileKey]
+        var files: [(url: URL, bytes: Int, at: Date)] = []
+        for case let url as URL in FileManager.default.enumerator(at: folder, includingPropertiesForKeys: Array(keys)) ?? .init() {
+            guard let read = try? url.resourceValues(forKeys: keys), read.isRegularFile == true else { continue }
+            files.append((url, read.fileSize ?? 0, read.contentModificationDate ?? .distantPast))
+        }
+        var total = files.reduce(0) { $0 + $1.bytes }
+        for file in files.sorted(by: { $0.at < $1.at }) where total > limit {
+            try? FileManager.default.removeItem(at: file.url)
+            total -= file.bytes
+        }
+    }
+
     // MARK: The list on disk
 
     private nonisolated static let list = "list.json"
@@ -228,7 +281,7 @@ public final class SentFiles {
     /// Writes the list, and removes the pictures that are in it no more.
     private func save() {
         guard let folder, let data = try? JSONEncoder().encode(sends) else { return }
-        let known = Set(sends.flatMap(\.files).map { Self.name($0.id) } + [Self.list])
+        let known = Set(sends.flatMap(\.files).map { Self.name($0.id) } + [Self.list, Self.receivedFolder])
         queue.async {
             try? FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
             try? data.write(to: folder.appendingPathComponent(Self.list), options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
@@ -250,15 +303,27 @@ public final class SentFiles {
 
     public func remove(computer: String) {
         remove { $0.computer == computer }
+        forgotten += 1
         SentThumbnails.clear()
-        queue.sync {}
+        let received = received(computer: computer)
+        queue.sync { if let received { try? FileManager.default.removeItem(at: received) } }
     }
 
     /// Forgets the computers the account no longer has.
-    public func keep(only computers: [String]) { remove { !computers.contains($0.computer) } }
+    public func keep(only computers: [String]) {
+        remove { !computers.contains($0.computer) }
+        guard let all = folder?.appendingPathComponent(Self.receivedFolder, isDirectory: true) else { return }
+        let known = Set(computers.map(Self.digest))
+        queue.async {
+            for name in (try? FileManager.default.contentsOfDirectory(atPath: all.path)) ?? [] where !known.contains(name) {
+                try? FileManager.default.removeItem(at: all.appendingPathComponent(name))
+            }
+        }
+    }
 
     public func wipe() {
         wipes += 1
+        forgotten += 1
         sends = []
         fresh = [:]
         isRead = true
@@ -318,7 +383,7 @@ extension ChatStore {
         }
     }
 
-    static func milliseconds(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
+    nonisolated static func milliseconds(_ date: Date) -> Int64 { Int64((date.timeIntervalSince1970 * 1000).rounded()) }
 
     /// The time of the last message the chat shows; `nil` when what is in the chat is not known.
     var lastSentAt: Int64? {

@@ -163,8 +163,11 @@ keychain group `app.zptah.ios.shared`. They run in the simulator. **On a real ph
 signing with the paid Apple Developer Program; that has not been tried, so nothing here says they work there.**
 `build-ipa.sh` leaves them out of the IPA unless it is given `--extensions`.
 
-**Files of a sent message** (`ZptahUI/Model/SentFiles.swift`). The computer sends only how many files a message has, so
-the chat shows "2 attachments" on it. Pictures sent from this phone are kept small in the caches folder (40 MB, readable
+**Files of a sent message** (`ZptahUI/Model/SentFiles.swift`, `RemotePictures.swift`). A computer with the capability
+`messageAttachments` names the files of a message and sends its pictures (`conversation.attachment`): two thumbnails at a
+time, only for rows on or near the screen, and the large one when it is opened. They are kept in the same caches folder,
+at most 40 MB more, under names that say nothing. An older computer sends only how many files a message has, so the chat
+shows "2 attachments" on it. Pictures sent from this phone are kept small in the caches folder (40 MB, readable
 after the first unlock, no words in the list) and shown on their message when exactly one message can be it. Signing
 out and forgetting the computer remove them.
 

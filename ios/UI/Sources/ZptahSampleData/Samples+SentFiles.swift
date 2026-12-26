@@ -2,7 +2,7 @@ import Foundation
 import UIKit
 import ZptahUI
 
-/// Messages with files: `-screen sent|sentGrid|sentSending|sentFailed`.
+/// Messages with files: `-screen sent|sentGrid|sentSending|sentFailed|sentElsewhere|sentElsewhereOld`.
 extension SampleBackend {
     func sendFiles(_ message: OutgoingMessage, to chat: ChatStore) async throws {
         try? await Task.sleep(for: sampleFilesTake)
@@ -49,6 +49,20 @@ extension SampleBackend {
                     Samples.sent("grid", "Three sizes", minutes: -1, files: 5),
                 ]
             }
+        case "sentElsewhere", "sentElsewhereOld":
+            // From another device. The older computer names nothing.
+            store.sendsPictures = screen == "sentElsewhere"
+            let sent = { (id: String, text: String, minutes: Double, files: [String]) in
+                Samples.sent(id, text, minutes: minutes, files: files.count, listed: files.map { .init(name: $0, isPicture: !$0.hasSuffix(".pdf")) })
+            }
+            open { chat in
+                chat.items = [
+                    sent("three", "", -9, ["home.png", "gone.png", "cart.png"]),
+                    reply("a", "I see them."),
+                    sent("both", "The width is wrong here", -6, ["shot.png", "notes.pdf"]),
+                    reply("b", "I will let it grow."),
+                ]
+            }
         case "sentSending", "sentFailed":
             // The next one takes long, or is refused once.
             sampleFilesTake = .seconds(screen == "sentSending" ? 6 : 1)
@@ -67,9 +81,9 @@ extension SampleBackend {
 }
 
 extension Samples {
-    static func sent(_ id: String, _ text: String, minutes: Double, files: Int) -> ChatItem {
+    static func sent(_ id: String, _ text: String, minutes: Double, files: Int, listed: [ListedFiles.File]? = nil) -> ChatItem {
         let at = SampleBackend.now.addingTimeInterval(minutes * 60)
-        return ChatItem(id: id, .user(text), own: .init(time: at.formatted(date: .omitted, time: .shortened), at: at, files: files))
+        return ChatItem(id: id, .user(text), own: .init(time: at.formatted(date: .omitted, time: .shortened), at: at, files: files, listed: listed.map { ListedFiles(turnId: "t0", itemId: id, files: $0) }))
     }
 
     static func photo(_ id: String, _ width: CGFloat, _ height: CGFloat, _ color: UIColor) -> ComposerAttachment {

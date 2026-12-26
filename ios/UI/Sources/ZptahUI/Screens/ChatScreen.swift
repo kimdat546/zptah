@@ -103,6 +103,8 @@ struct ChatScreen: View {
                     }
                     // The margin under the last message is part of the row scrolled to, or the end would be above it.
                     Color.clear.frame(height: Self.margin).id(Self.bottom)
+                        .onAppear { driver.endShown = true }
+                        .onDisappear { driver.endShown = false; driver.note() }
                 }
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
@@ -288,7 +290,8 @@ struct ChatScreen: View {
 
     /// The list moved, or something in it changed its height.
     private func listMoved(_ driver: ScrollDriver, _ proxy: ScrollViewProxy) {
-        guard let now = driver.metrics else { return }
+        // Moved by `fillEnd` and not by the user.
+        guard !driver.fillsEnd, let now = driver.metrics else { return }
         let step = driver.scroll.moved(to: now, isEmpty: chat.items.isEmpty, opensAtTop: chat.opensAtTop, hasOlder: chat.hasOlder, isLoading: chat.loadingOlder || chat.olderFailed)
         let away = !chat.items.isEmpty && !driver.scroll.follows && !driver.scroll.atEnd
         if awayFromEnd != away { awayFromEnd = away }
@@ -299,6 +302,28 @@ struct ChatScreen: View {
         case .toEnd where acted != nil: break
         case .toEnd: proxy.scrollTo(Self.bottom, anchor: .bottom)
         case .loadOlder: loadOlder(driver, proxy)
+        }
+        if driver.isEmptyAtEnd, acted == nil { fillEnd(driver, proxy) }
+    }
+
+    /// Between tall rows, such as those with pictures, the list can be at the end of the heights it guessed, with nothing
+    /// there to draw. It measures again once it is where there are rows, so it goes back by a page, or more, and returns.
+    private func fillEnd(_ driver: ScrollDriver, _ proxy: ScrollViewProxy) {
+        guard !driver.fillsEnd else { return }
+        driver.fillsEnd = true
+        Task {
+            // Longer than a page takes to slide in.
+            for pages in 1...10 {
+                // The end may only not be laid out yet.
+                try? await Task.sleep(for: .milliseconds(60))
+                guard driver.isEmptyAtEnd, let page = driver.metrics?.page else { break }
+                driver.move(by: -page * CGFloat(pages))
+                await driver.layout()
+                proxy.scrollTo(Self.bottom, anchor: .bottom)
+                await driver.layout()
+            }
+            driver.fillsEnd = false
+            driver.note()
         }
     }
 
@@ -564,7 +589,7 @@ private struct ChatItemView: View {
         case .day(let label):
             Text(label).type(.caption, Tone.muted).frame(maxWidth: .infinity, minHeight: 28).accessibilityAddTraits(.isHeader)
         case .user(let text):
-            UserBubble(text: text, own: item.own, mono: chat.ref.title, onActions: { chat.sheet = .actions(item: item.id) }, files: MessageFiles(item, in: chat, computer: store.computer.name))
+            UserBubble(text: text, own: item.own, mono: chat.ref.title, onActions: { chat.sheet = .actions(item: item.id) }, files: MessageFiles(item, in: chat, store: store))
         case .speaker(let name, let look, let time):
             HStack(spacing: 8) {
                 PixelMono(look, size: 22)

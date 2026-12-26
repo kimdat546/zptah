@@ -145,6 +145,11 @@ final class LinkBackend: Backend {
         // Allowed in iOS Settings since.
         if !model.notificationsBlocked, store.nextSteps == [.notificationsBlocked] { store.nextSteps = [] }
         syncRemoteApprovals()
+        // Before the first state of a connection nothing new is known: the chips stay as they are.
+        if let offered = model.desktopState["capabilities"] as? [String] {
+            let sends = offered.contains("messageAttachments")
+            if store.sendsPictures != sends { store.sendsPictures = sends }
+        }
         if let text = model.lastWorkspaceJson, text != shownWorkspace {
             shownWorkspace = text
             let workspace = Wire.workspace(JSON.object(text))

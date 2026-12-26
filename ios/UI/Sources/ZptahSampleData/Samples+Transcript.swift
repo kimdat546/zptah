@@ -213,6 +213,17 @@ extension SampleBackend: TranscriptBackend {
         return FileContent(kind: .image, data: Samples.checkout(), size: 1_258_291)
     }
 
+    /// "gone" is no longer on the computer; `-readsFail picture` fails the first one asked for.
+    public func picture(_ ask: PictureAsk, maxSide: Int) async throws -> Data {
+        try await Task.sleep(for: samplePicturesTake)
+        do { try await reading("picture") } catch { throw PictureFailure.noAnswer }
+        if ask.name.hasPrefix("gone") { throw PictureFailure.notFound }
+        let looks: [(CGFloat, CGFloat, UIColor)] = [(1179, 2556, .systemIndigo), (1600, 900, .systemOrange), (900, 900, .systemTeal), (700, 900, .systemPink)]
+        let look = looks[ask.name.unicodeScalars.reduce(0) { $0 + Int($1.value) } % looks.count]
+        let scale = min(1, CGFloat(maxSide) / max(look.0, look.1))
+        return Samples.photo(ask.name, look.0 * scale, look.1 * scale, look.2).data
+    }
+
     public func dispatch(_ handler: String, _ value: VisualValue, on visual: VisualCard, in chat: ChatStore) async throws {
         chat.throttled = true
     }

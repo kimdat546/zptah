@@ -331,6 +331,76 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
     }
 
+    // MARK: Pictures of a message
+
+    private func jpeg() -> Data { UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20)).jpegData(withCompressionQuality: 0.8) { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) } }
+    private func picture(_ name: String, _ data: Data) -> Result<String, Error> {
+        .success(JSON.text(["name": name, "mime": "image/jpeg", "encoding": "base64", "width": 40, "height": 20, "data": data.base64EncodedString()]))
+    }
+
+    func testThePictureOfAMessageIsAskedForByItsPlace() async throws {
+        let link = await connect(capabilities: ["messageAttachments"])
+        let backend = LinkBackend(model: model), data = jpeg()
+        defer { backend.close() }
+        XCTAssertTrue(backend.store.sendsPictures)
+        link.answer("conversation.attachment", picture("shot.png", data))
+        let mono = ChatRef(.mono, id: "m1", title: "Pixel")
+        let ask = PictureAsk(chat: mono, turnId: "p42t7", itemId: "r7", index: 1, name: "shot.png", at: nil)
+        let read = try await backend.picture(ask, maxSide: 400)
+        XCTAssertEqual(read, data)
+        let sent = try XCTUnwrap(link.requests("conversation.attachment").first)
+        XCTAssertEqual(sent.params as NSDictionary, ["conversationId": "mono:m1", "turnId": "p42t7", "itemId": "r7", "index": 1, "maxSide": 400])
+        XCTAssertNil(sent.commandId, "a read")
+
+        func failure() async -> PictureFailure? { do { _ = try await backend.picture(ask, maxSide: 400); return nil } catch { return error as? PictureFailure } }
+        link.answer("conversation.attachment", picture("other.png", data))
+        var failed = await failure()
+        XCTAssertEqual(failed, .moved)
+        for (code, expected) in [("not_found", PictureFailure.notFound), ("unsupported_target", .unreadable), ("too_large", .tooLarge), ("not_selected", .notSelected), ("revoked", .revoked), ("busy", .busy)] {
+            link.answer("conversation.attachment", refused(code))
+            failed = await failure()
+            XCTAssertEqual(failed, expected)
+        }
+        link.answer("conversation.attachment", .failure(LinkError.Desktop(message: "Invalid mobile parameters", code: nil, retryAfter: nil)))
+        failed = await failure()
+        XCTAssertEqual(failed, .other("Invalid mobile parameters"))
+        link.answer("conversation.attachment", .failure(LinkError.SessionEnded))
+        failed = await failure()
+        XCTAssertEqual(failed, .offline)
+        // The place is one of this computer.
+        let other = await connect("B", capabilities: ["messageAttachments"])
+        failed = await failure()
+        XCTAssertEqual(failed, .offline)
+        XCTAssertTrue(other.requests("conversation.attachment").isEmpty)
+    }
+
+    func testAnOlderComputerIsNotAskedForPictures() async {
+        let link = await connect(capabilities: ["mentionedFiles"])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        XCTAssertFalse(backend.store.sendsPictures)
+        link.listener.onState(stateJson: JSON.text(["capabilities": ["messageAttachments"]]))
+        await until("updated") { backend.store.sendsPictures }
+        link.listener.onStatus(status: .connecting)
+        await until("away") { !model.confirmed }
+        XCTAssertTrue(backend.store.sendsPictures, "the names stay while the connection is away")
+    }
+
+    func testPicturesTheComputerSentGoWithItAndTheAccount() async throws {
+        let folder = try XCTUnwrap(SentFiles.app.folder)
+        let names = { (FileManager.default.subpaths(atPath: folder.path) ?? []).filter { $0.hasSuffix(".jpg") } }
+        SentFiles.app.wipe()
+        await connect("A")
+        for computer in ["A", "B"] { SentFiles.app.keepReceived(jpeg(), "one", 400, computer: computer, turn: SentFiles.app.forgotten) }
+        await SentFiles.app.settle()
+        XCTAssertEqual(names().count, 2)
+        model.forgetLocal("A")
+        XCTAssertEqual(names().count, 1)
+        model.signedIn = true
+        await model.signOut()
+        XCTAssertEqual(names().count, 0)
+    }
+
     // MARK: Cloud
 
     func testWhetherThereIsACloudIsOnlyWhatTheComputerSays() async throws {

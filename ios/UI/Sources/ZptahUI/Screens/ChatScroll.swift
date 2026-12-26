@@ -87,6 +87,14 @@ final class ScrollDriver {
     var scroll = ChatScroll()
     /// From the top of the list to the first message, while the row of earlier messages is above it.
     var aboveFirst: CGFloat = 0
+    /// The row at the end is laid out.
+    var endShown = false
+    var fillsEnd = false
+    /// Held at the end, and that is not there.
+    var isEmptyAtEnd: Bool {
+        guard !endShown, scroll.opened, scroll.follows, let now = metrics else { return false }
+        return !now.byHand && !now.isOffEnd
+    }
     /// Called after a change of the offset or of a size, once the layout that made it is done.
     var changed: (() -> Void)?
     /// What "Add to chat" does with selected text.

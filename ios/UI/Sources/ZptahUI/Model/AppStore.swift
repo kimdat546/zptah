@@ -190,10 +190,18 @@ public final class AppStore {
     public func page(of ref: ChatRef) -> ChatStore {
         let chat = ChatStore(ref, writing: shelf.writing(ref))
         chat.sent = sentFiles
+        chat.pictures = pictures
         return chat
     }
     /// The pictures sent from this phone to this computer.
     @ObservationIgnored public var sentFiles: SentFilesOfComputer?
+    /// The computer names the files of a message and sends its pictures (capability `messageAttachments`).
+    public var sendsPictures = false
+    /// The pictures this computer sent.
+    @ObservationIgnored private(set) lazy var pictures = RemotePictures(kept: sentFiles) { [weak self] ask, side in
+        guard let backend = self?.transcript else { throw PictureFailure.offline }
+        return try await backend.picture(ask, maxSide: side)
+    }
     public let computerSettings = ComputerSettingsState()
     public let terminal = TerminalState()
     /// What the computer was asked and has not answered.
@@ -624,6 +632,7 @@ public final class ChatStore: Identifiable {
     /// The files of the messages sent from this phone, by item.
     public internal(set) var knownFiles: [String: KnownFiles] = [:]
     @ObservationIgnored var sent: SentFilesOfComputer?
+    @ObservationIgnored var pictures: RemotePictures?
     /// The message with files that is on its way, shown under the others.
     public var outgoing: OutgoingFiles? { get { writing.outgoing } set { writing.outgoing = newValue } }
     /// The computer said there is nothing in this chat yet.

@@ -53,6 +53,10 @@ struct AttachmentPreview: View {
     /// The attached pictures.
     let files: [ComposerAttachment]
     @State var shown: ComposerAttachment.ID
+    /// Reads those that are not on the phone, by file, once they are looked at.
+    var loads: [ComposerAttachment.ID: () async throws -> Data] = [:]
+    /// Where those are.
+    var computer = ""
     /// `nil` once it is sent.
     let onRemove: ((ComposerAttachment) -> Void)?
     let onClose: () -> Void
@@ -73,7 +77,7 @@ struct AttachmentPreview: View {
             .frame(height: 52)
             TabView(selection: $shown) {
                 ForEach(files) { file in
-                    PreviewPage(file: file, current: file.id == shown, isSent: onRemove == nil).tag(file.id)
+                    PreviewPage(file: file, current: file.id == shown, isSent: onRemove == nil, load: loads[file.id], computer: computer).tag(file.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: files.count > 1 ? .automatic : .never))
@@ -100,16 +104,28 @@ private struct PreviewPage: View {
     let file: ComposerAttachment
     let current: Bool
     let isSent: Bool
+    let load: (() async throws -> Data)?
+    let computer: String
     /// Attached photos are scaled to 2048 px; a chosen file can be larger.
     private static let maxSide = 4096
     @State private var image: UIImage?
     @State private var failed = false
+    @State private var failure: PictureFailure?
+    @State private var tries = 0
     @State private var zoom = ImageZoom()
 
     var body: some View {
         Group {
             if let image {
                 ZoomableImage(image: image, label: file.name, zoom: $zoom)
+            } else if let failure {
+                VStack(spacing: 24) {
+                    EmptyState(icon: .image, title: "Can't show this picture", message: failure.text(computer))
+                    if failure.canRetry {
+                        Button("Try again") { self.failure = nil; tries += 1 }.buttonStyle(PillButtonStyle(height: 50, fillsWidth: false))
+                    }
+                }
+                .padding(.horizontal, Metric.margin)
             } else if failed {
                 EmptyState(icon: .image, title: "Can't show this picture", message: isSent ? "The phone cannot read it." : "The phone cannot read it. It is still attached.")
             } else {
@@ -118,9 +134,19 @@ private struct PreviewPage: View {
         }
         .frame(maxWidth: .infinity, maxHeight: .infinity)
         .clipped()
-        .task {
+        // Swiped away, one that is still loading is not waited for.
+        .task(id: load == nil ? -1 : current ? tries : -2) {
             guard image == nil else { return }
-            if let read = await PictureData.decode(file.data, maxSide: Self.maxSide) { image = UIImage(cgImage: read) } else { failed = true }
+            var data = file.data
+            if let load {
+                guard current else { return }
+                failure = nil
+                do { data = try await load() } catch {
+                    if !Task.isCancelled { failure = error as? PictureFailure ?? .offline }
+                    return
+                }
+            }
+            if let read = await PictureData.decode(data, maxSide: Self.maxSide) { image = UIImage(cgImage: read) } else { failed = true }
         }
         // Fitted again once it is swiped away.
         .onChange(of: current) { _, now in if !now { zoom = ImageZoom() } }

@@ -67,6 +67,24 @@ extension LinkBackend: TranscriptBackend {
         }
     }
 
+    func picture(_ ask: PictureAsk, maxSide: Int) async throws -> Data {
+        // The ids are of this computer: never asked of the one opened after it.
+        guard model.currentDesktop?.id == desktopId, model.confirmed else { throw PictureFailure.offline }
+        let target = ChatTarget(kind: ask.chat.kind == .mono ? "mono" : "session", id: ask.chat.id, title: ask.chat.title)
+        let reply: [String: Any]
+        do {
+            reply = try await model.request("conversation.attachment", [
+                "conversationId": target.conversationId, "turnId": ask.turnId, "itemId": ask.itemId, "index": ask.index, "maxSide": maxSide,
+            ])
+        } catch LinkError.Desktop(let message, let code, _) {
+            if code == nil, CommandIds.isNotAnswered(message) { throw PictureFailure.noAnswer }
+            throw PictureFailure.from(code: code, message: message)
+        } catch {
+            throw PictureFailure.offline
+        }
+        return try Wire.picture(reply, name: ask.name)
+    }
+
     func dispatch(_ handler: String, _ value: VisualValue, on visual: VisualCard, in chat: ChatStore) async throws {
         guard let open = chats[chat.id], let documentId = visual.documentId else { throw BackendError("Use this one on the computer") }
         let wire: Any = switch value {

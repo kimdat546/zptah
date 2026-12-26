@@ -714,6 +714,19 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
     for method in methods::APP_METHODS {
         assert!(seen.insert(method), "{method} is listed twice");
     }
+    // Named ahead of methods.json: nothing but a read, and the same class once the registry has it.
+    let registry: Value = serde_json::from_str(methods::METHODS_JSON).unwrap();
+    for (method, class) in methods::AHEAD_OF_REGISTRY {
+        assert_eq!(*class, "read", "{method}");
+        assert!(methods::APP_METHODS.contains(method), "{method}");
+        for entry in registry["methods"].as_array().unwrap() {
+            assert!(
+                entry["name"] != *method || entry["class"] == *class,
+                "{method} has another class in methods.json"
+            );
+        }
+    }
+    assert!(!methods::keeps_command_id("conversation.attachment"));
     // In the registry and open to a web device, but not part of the phone: the list alone keeps them out.
     for method in [
         // Need a passkey ticket, which the app cannot get.

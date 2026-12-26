@@ -11,7 +11,7 @@ import ZptahUI
 ///   -scenario full|homeFrame|empty|loading|offline|readOnly
 ///   -longChat YES                               every chat is a long one, with earlier pages; its first turns come after
 ///                                               -itemsAfter ms and a page after -olderAfter ms;
-///                                               -longKind live|twice|ids|tall|short|picture (`SampleLongChat.kind`)
+///                                               -longKind live|twice|ids|tall|short|picture|photos (`SampleLongChat.kind`)
 ///   -measure YES                                where the box and the chat are scrolled to (`ScrollMeasure`)
 ///   -screen launch              the loading screen over Home, for `-launchSeconds` (default 3)
 ///   -launchStatus "…"           what it says it waits for

@@ -10,7 +10,7 @@ public struct SampleLongChat {
     public var older = Duration.milliseconds(300)
     /// What else happens while it opens: "live" (an answer still being written), "twice" (a few turns first, then all),
     /// "ids" (all rows replaced), "tall" (rows of many screens), "short" (two turns that fit the screen), "picture"
-    /// (a chart is last).
+    /// (a chart is last), "photos" (many messages have pictures, which the computer sends one after another).
     public var kind = ""
     /// Turns held by the computer, those sent first, and those of one page.
     static let turns = 100, window = 40, page = 20
@@ -39,6 +39,13 @@ public struct SampleLongChat {
     }
 
     func shaped(_ items: [ChatItem]) -> [ChatItem] {
+        if kind == "photos" {
+            return items.map { item in
+                guard case .user = item.content, let n = Int(item.id.dropFirst(5).prefix { $0.isNumber }), n % 2 == 1 || n == Self.turns else { return item }
+                let files = (0...n % 3).map { ListedFiles.File(name: "photo\(n)-\($0).png", isPicture: true) }
+                return ChatItem(id: item.id, item.content, own: .init(at: Date(timeIntervalSince1970: Double(n)), files: files.count, listed: .init(turnId: "t\(n)", itemId: "r\(n)", files: files)))
+            }
+        }
         guard kind == "tall" else { return items }
         return items.enumerated().map { index, item in
             guard index % 9 == 4, case .text(let text) = item.content else { return item }
@@ -52,6 +59,8 @@ public struct SampleLongChat {
 extension SampleBackend {
     func openLong(_ chat: ChatStore, _ long: SampleLongChat) {
         chat.subtitle = "Online"
+        store.sendsPictures = long.kind == "photos"
+        samplePicturesTake = .milliseconds(700)
         let total = SampleLongChat.turns
         let window = long.shaped(SampleLongChat.turns(total - SampleLongChat.window + 1...total))
         if long.kind == "short" || long.kind == "picture" {
