@@ -41,7 +41,7 @@ export const HANDOFF_CODE_TTL_SECONDS = 60;
 export const HANDOFF_USER_AGENTS: Record<AppHandoffClient, string> = { "zptah-ios": "zptah iPhone app" };
 
 export const DELETE_EXPIRED_HANDOFFS_SQL = "DELETE FROM app_handoffs WHERE expires_at <= ?";
-/** `mono_id` holds the target of the action, whatever it is: a Mono, or the device to confirm. */
+/** `mono_id` holds the target of the action, whatever it is: a Mono, the device to confirm or a vault entry. */
 export const INSERT_HANDOFF_SQL =
   "INSERT INTO app_handoffs (request_hash, client, challenge, action, user_id, session_hash, desktop_id, device_id, mono_id, created_at, expires_at) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)";
 /** A request that still waits for its approval. Every other state answers like an unknown one. Binds: request hash, now. */
@@ -95,9 +95,18 @@ const TICKET_OF: Record<AppHandoffAction, TicketKind> = {
   "mono-browser-allow": "mono-browser",
   "mono-browser-any-site": "mono-browser",
   "device-confirm": "device-approve",
+  "vault-value": "mono-browser",
+  "vault-site": "mono-browser",
+  "vault-value-site": "mono-browser",
+  "vault-remove": "mono-browser",
+  "vault-reveal": "mono-browser",
 };
-/** What a Mono ticket is bound to: the Mono, or `delete:<id>`, which the desktop asks for before it deletes one. A reset ticket so never deletes. */
-const scopeOf = (action: AppHandoffAction, monoId: string | null): string | null => (action === "mono-delete" ? `delete:${monoId}` : monoId);
+/**
+ * What a Mono ticket is bound to: the Mono, or `delete:<id>`, which the desktop asks for before it deletes one, so a reset
+ * ticket never deletes. For the vault the desktop asks for the word `vault` and names no entry (docs/app-handoff.md "Limits").
+ */
+const scopeOf = (action: AppHandoffAction, target: string | null): string | null =>
+  action === "mono-delete" ? `delete:${target}` : APP_HANDOFF_ACTIONS[action].target === "entry" ? "vault" : target;
 /** Each kind keeps the lifetime, allowance and audit action that a ticket from the web app has. */
 const TICKETS = {
   selection: { ttl: SELECTION_TICKET_TTL_SECONDS, limit: null, audit: "selection.ticket" },
@@ -124,7 +133,7 @@ interface NewHandoff {
   sessionHash?: string;
   desktopId?: string;
   deviceId?: string;
-  /** A Mono or, to confirm a device, that device. */
+  /** A Mono, the device to confirm or a vault entry. */
   target?: string;
 }
 
@@ -175,7 +184,7 @@ export const startAction: Handler<AppEnv> = async (c) => {
   const { user, session } = requireAuth(c);
   const body = AppActionStartBody.safeParse(await bodyOf(c));
   if (!body.success) return invalid(c);
-  const { client, challenge, action, desktopId, deviceId, monoId, targetDeviceId } = body.data;
+  const { client, challenge, action, desktopId, deviceId, monoId, targetDeviceId, entryId } = body.data;
   if (!actionOn(c.env, action)) return apiError(c, 403, "forbidden", "This server does not take this from the app");
   if ((await c.env.DB.prepare(OWN_DESKTOP_SQL).bind(desktopId, user.id).first()) === null) return apiError(c, 404, "not_found", "Not found");
   if (targetDeviceId === undefined) {
@@ -186,7 +195,7 @@ export const startAction: Handler<AppEnv> = async (c) => {
   }
   const limited = await limitUser(c, "app-action", user.id);
   if (limited) return limited;
-  return respond(c, AppHandoffStartResponse, await store(c.env, { client, challenge, action, desktopId, deviceId, target: monoId ?? targetDeviceId, userId: user.id, sessionHash: session.idHash }));
+  return respond(c, AppHandoffStartResponse, await store(c.env, { client, challenge, action, desktopId, deviceId, target: monoId ?? targetDeviceId ?? entryId, userId: user.id, sessionHash: session.idHash }));
 };
 
 interface DescribeRow {
@@ -207,6 +216,7 @@ export const describeRequest: Handler<AppEnv> = async (c) => {
   if (!body.success) return invalid(c);
   const row = await c.env.DB.prepare(DESCRIBE_HANDOFF_SQL).bind(await sha256Hex(body.data.request), nowSeconds()).first<DescribeRow>();
   if (!row || !actionOn(c.env, row.action)) return gone(c);
+  const target = row.action === "sign-in" ? "none" : APP_HANDOFF_ACTIONS[row.action].target;
   return respond(c, AppHandoffDescribeResponse, {
     client: row.client,
     action: row.action,
@@ -214,7 +224,8 @@ export const describeRequest: Handler<AppEnv> = async (c) => {
     desktopName: row.desktop_name,
     deviceName: row.device_name,
     deviceFingerprint: row.device_fingerprint,
-    monoId: row.action !== "sign-in" && APP_HANDOFF_ACTIONS[row.action].target === "mono" ? row.mono_id : null,
+    monoId: target === "mono" ? row.mono_id : null,
+    entryId: target === "entry" ? row.mono_id : null,
     targetName: row.target_name,
     targetFingerprint: row.target_fingerprint,
   });

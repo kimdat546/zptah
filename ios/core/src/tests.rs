@@ -472,7 +472,6 @@ fn session_refuses_methods_outside_the_allow_list() {
         "terminal.open",
         "mono.saveFile",
         "device.enroll",
-        "vault.reveal",
         "not.a.method",
     ] {
         assert_eq!(
@@ -715,14 +714,7 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
         assert!(seen.insert(method), "{method} is listed twice");
     }
     // In the registry and open to a web device, but not part of the phone: the list alone keeps them out.
-    for method in [
-        // Need a passkey ticket, which the app cannot get.
-        "vault.reveal",
-        "vault.remove",
-        "workflows.list",
-        "mono.saveFile",
-        "device.enroll",
-    ] {
+    for method in ["workflows.list", "mono.saveFile", "device.enroll"] {
         assert!(
             methods::method_class(method).is_some(),
             "{method} is in methods.json"

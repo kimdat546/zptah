@@ -38,7 +38,6 @@ struct VaultEntryScreen: View {
 
     @ViewBuilder private func details(_ entry: VaultEntry) -> some View {
         let shown = vault.revealed?.id == entry.id ? vault.revealed?.value : nil
-        let passkey = store.canUseVaultPasskey
         let rows = [
             entry.origin.isEmpty ? nil : (IconName.globe, "Site", entry.site),
             entry.username.isEmpty ? nil : (IconName.user, "Username", entry.username),
@@ -53,7 +52,7 @@ struct VaultEntryScreen: View {
         }
         heading("Value").padding(.top, rows.isEmpty ? 0 : 16)
         value(shown).padding(.top, 8)
-        if passkey {
+        if store.canRevealVault {
             HStack(spacing: 9) {
                 Button(shown == nil ? "Reveal" : "Hide") {
                     if shown == nil { vault.sheet = .passkey(id: entry.id, use: .show) } else { vault.hide() }
@@ -66,9 +65,9 @@ struct VaultEntryScreen: View {
             }
             .disabled(!store.canWriteVault)
             .padding(.top, 10)
-        } else {
-            Text("Showing, copying and deleting need your passkey, which this app cannot use yet. Do it on \(store.computer.name) or in the web app.")
-                .type(.meta, Tone.muted).padding(.top, 10).padding(.horizontal, 4)
+        }
+        if let elsewhere {
+            Text(elsewhere).type(.meta, Tone.muted).padding(.top, 10).padding(.horizontal, 4)
         }
         if !entry.note.isEmpty {
             heading("Note, every Mono can read it").padding(.top, 18)
@@ -85,7 +84,7 @@ struct VaultEntryScreen: View {
         )
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
         .padding(.top, 18)
-        if passkey, store.canWriteVault {
+        if store.canChangeVault, store.canWriteVault {
             Button { vault.problem = nil; vault.sheet = .delete(id: entry.id) } label: {
                 ListRow(icon: .trash, title: "Delete entry", iconColor: Tone.danger, titleColor: Tone.danger, trailing: .none)
             }
@@ -97,6 +96,18 @@ struct VaultEntryScreen: View {
         if shown != nil {
             Text("It hides again when you leave this screen.").type(.meta, Tone.muted).padding(.top, 16)
         }
+    }
+
+    /// What this server does not let the app confirm, and where to do it.
+    private var elsewhere: String? {
+        let what: String
+        switch (store.canRevealVault, store.canChangeVault) {
+        case (true, true): return nil
+        case (false, false): what = "Showing, copying and deleting need"
+        case (false, true): what = "Showing and copying need"
+        case (true, false): what = "Deleting needs"
+        }
+        return "\(what) your passkey, which your server does not take from this app. Do it on \(store.computer.name) or in the web app."
     }
 
     private func heading(_ text: String) -> some View {

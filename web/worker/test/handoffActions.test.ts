@@ -33,6 +33,13 @@ const FURTHER: { feature: string; over: Record<string, unknown>; kind: "mono-bro
     audit: "mono.browser.ticket",
   })),
   { feature: "device-confirm", over: { action: "device-confirm", targetDeviceId: WAITING }, kind: "approve-ticket", bound: { targetDeviceId: WAITING, decision: "confirm" }, audit: "device.approve.ticket" },
+  ...(["value", "site", "value-site", "remove", "reveal"] as const).map((step) => ({
+    feature: step === "reveal" ? "vault-reveal" : "vault",
+    over: { action: `vault-${step}`, entryId: "entry-1" },
+    kind: "mono-browser-ticket" as const,
+    bound: { monoId: "vault" },
+    audit: "mono.browser.ticket",
+  })),
 ];
 /** What a ticket for anything else would be spent on. */
 const SPENDS = [
@@ -174,6 +181,18 @@ describe("the further actions", () => {
         expect((await startAction(p, { action, monoId })).res.status, `${action} ${monoId}`).toBe(400);
       }
     }
+  });
+
+  it("a vault request names one entry and nothing else, and the page gets its id", async () => {
+    const p = await phone();
+    for (const over of [{}, { entryId: "" }, { entryId: "x".repeat(200) }, { entryId: "entry-1", monoId: "mono-1" }, { entryId: "entry-1", targetDeviceId: "d" }]) {
+      expect((await startAction(p, { action: "vault-reveal", ...over })).res.status, JSON.stringify(over)).toBe(400);
+    }
+    expect((await startAction(p, { ...RESET, entryId: "entry-1" })).res.status).toBe(400);
+    const { res } = await startAction(p, { action: "vault-reveal", entryId: "entry-1" });
+    const { request } = (await res.json()) as { request: string };
+    expect(await (await describeIt(request)).json()).toMatchObject({ action: "vault-reveal", entryId: "entry-1", monoId: null, targetName: null });
+    expect((await startAction(await phone("read"), { action: "vault-reveal", entryId: "entry-1" })).res.status).toBe(403);
   });
 
   it("a device is confirmed only while it waits here, and never by itself or for another account", async () => {

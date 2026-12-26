@@ -18,7 +18,9 @@ body size, `Origin`, rate limit, session and any database access.
 | Delete a Mono | yes: on the computer | the web sheet, once turned on (`mono-delete`) and once the computer takes it (`monoDelete`) |
 | Turn a Mono's browser on or raise it | yes: on the computer | the web sheet, once turned on (`mono-browser`) |
 | Confirm a new device | yes: on the computer | the web sheet, once turned on (`device-confirm`). Denying one needs no passkey |
-| Terminal, vault values, revoking, passkeys, codes | on the computer or the web app | unchanged: the app says where |
+| Change the value or site of a vault entry, or delete it | yes: on the computer | the web sheet, once turned on (`vault`) |
+| See or copy a vault value | yes: on the computer | the web sheet, once turned on (`vault-reveal`) |
+| Terminal, revoking, passkeys, codes | on the computer or the web app | unchanged: the app says where |
 
 No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets`,
 `mono_browser_tickets`, `mono_reset_tickets` and `device_approve_tickets`, with the checks it already has.
@@ -36,9 +38,11 @@ the names (`features`), so it offers only what this server takes.
 | `mono-delete` | `mono-delete`, for a desktop that advertises `monoDelete` | `mono_reset_tickets`, `delete:<Mono id>` |
 | `mono-browser` | `mono-browser-on`, `-profile`, `-act`, `-full-auto`, `-unblock`, `-allow` (one more site on the list of allowed ones), `-any-site` (removes that list) | `mono_browser_tickets`, the Mono |
 | `device-confirm` | `device-confirm`, with `targetDeviceId`; the page shows that device's name and key from the server's own rows | `device_approve_tickets`, the waiting device and `confirm` |
+| `vault` | `vault-value`, `vault-site`, `vault-value-site`, `vault-remove`, with `entryId` | `mono_browser_tickets`, the word `vault` |
+| `vault-reveal` | `vault-reveal`, with `entryId` | the same |
 
 The action's name carries everything the page has to say, so the page takes its words from the server's row and never from the
-link. The names of a Mono, a site and a browser profile are the
+link. The names of a Mono, a vault entry, a site and a browser profile are the
 exception: the server does not know them (see Limits).
 
 ## Flow
@@ -46,7 +50,7 @@ exception: the server does not know them (see Limits).
 `request`, `code`, `state` and `verifier` are 32 random bytes, base64url. The server stores SHA-256 of `request` and `code`.
 
 1. The app makes `verifier` and `state`, keeps them in memory, and calls **start** with `challenge = S256(verifier)`,
-   `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?, targetDeviceId?}`. Start of an action needs the app's
+   `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?, targetDeviceId?, entryId?}`. Start of an action needs the app's
    session, an own live device with a confirmed Control grant on an own live computer (to confirm a device any confirmed grant,
    as in the web app, and an own device that still waits there). Answer: `request` (5 minutes).
 2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono and `&d=<site or profile>` for its browser) in an ephemeral session.
@@ -118,6 +122,13 @@ no more of those than today; it counts after the passkey check, so a session alo
 
 ## Limits
 
+- **A vault ticket is for the vault, not for one entry or step.** The desktop asks the server about the word `vault` only. The page
+  names the entry and the step chosen in the app, but a changed copy of the app could use the ticket once to see, change or delete
+  another entry. The web app's own tickets have the same gap; closing it needs a desktop change. The page says so, the reveal has a
+  name of its own in the list, and every step in the vault is announced on the computer.
+- A revealed value goes from the desktop to the app inside the end-to-end encrypted link. The relay passes on sealed frames and
+  stores none; no route of the Worker gets a value, and the audit rows hold the name of the action only. As everywhere on this
+  link, the app takes the computer's key from the server the first time and pins it then.
 - The desktop asks the server about a reset ticket without saying whether session files go too. The page says what was chosen
   in the app, but a changed copy of the app could use a ticket for "files are kept" to delete them.
 
@@ -131,7 +142,7 @@ no more of those than today; it counts after the passkey check, so a session alo
   not part of this change; until then the page says so.
 - Because of these two, the page states the widest effect: a selection approval can add any project or Mono, and a Mono
   approval can also cover its browser settings and, with a changed app, another Mono there.
-- The server does not know the names of Monos, sites and browser profiles. The page shows what the app put in the fragment,
+- The server does not know the names of Monos, vault entries, sites and browser profiles. The page shows what the app put in the fragment,
   marked as the app's words, cut to 64 characters (a site: 256) without control and bidi characters, a Mono's beside its id.
 - A compromised server can mint sessions and tickets, as today.
 

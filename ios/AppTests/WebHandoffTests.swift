@@ -1,5 +1,5 @@
 import XCTest
-import ZptahUI
+@testable import ZptahUI
 @testable import Zptah
 
 /// The passkey steps over the server's page (web/docs/app-handoff.md), with a server, a page and a computer the test controls.
@@ -12,7 +12,7 @@ final class WebHandoffTests: XCTestCase {
     private let request = String(repeating: "r", count: 43)
     private let code = String(repeating: "c", count: 43)
     private let key = Data(repeating: 7, count: 32)
-    private static let features = ["mono-reset", "mono-delete", "mono-browser", "device-confirm"]
+    private static let features = ["mono-reset", "mono-delete", "mono-browser", "device-confirm", "vault", "vault-reveal"]
 
     override func setUp() async throws {
         FakeServer.reset()
@@ -466,6 +466,123 @@ final class WebHandoffTests: XCTestCase {
         XCTAssertTrue(link?.requests("mono.browserUpdate").isEmpty ?? false)
         link?.listener.onState(stateJson: JSON.text(["capabilities": ["monoBrowser"]]))
         await until("an older computer") { backend.browserElsewhere != nil }
+    }
+
+    // MARK: The vault
+
+    private let entry = VaultEntry(id: "v1", name: "Staging", origin: "https://shop.example", username: "u")
+    private let fake = "not-a-real-value"
+
+    private func failed(_ failure: VaultFailure, file: StaticString = #filePath, line: UInt = #line, _ body: () async throws -> Void) async {
+        do { try await body(); XCTFail("went through", file: file, line: line) } catch {
+            XCTAssertEqual((error as? VaultError)?.failure, failure, file: file, line: line)
+        }
+    }
+
+    func testAVaultChangeNamesTheEntryAndTheSiteButNeverTheValue() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        pages = []
+        let cases: [(value: String, site: String, action: String, detail: String?, sent: [String])] = [
+            (fake, entry.origin, "vault-value", nil, ["name", "ticket", "value"]),
+            ("", "https://new.example", "vault-site", "https://new.example", ["name", "origin", "ticket"]),
+            (fake, "", "vault-value-site", "No site", ["name", "origin", "ticket", "value"]),
+        ]
+        for wanted in cases {
+            var draft = VaultDraft(entry)
+            draft.value = VaultSecret(wanted.value)
+            draft.origin = wanted.site
+            try await backend.updateVaultEntry(entry, to: draft)
+            let start = body("POST /api/app/actions/start"), page = try XCTUnwrap(pages.last)
+            XCTAssertEqual(start["action"] as? String, wanted.action)
+            XCTAssertEqual(start["entryId"] as? String, "v1")
+            XCTAssertEqual(fragment(page)["n"], "Staging")
+            XCTAssertEqual(fragment(page)["d"], wanted.detail)
+            XCTAssertEqual(link?.requests("vault.update").last?.params.keys.sorted(), wanted.sent)
+            XCTAssertFalse(page.absoluteString.contains(fake))
+        }
+        for route in ["POST /api/app/actions/start", "POST /api/app/actions/exchange"] {
+            for call in FakeServer.calls(route) { XCTAssertFalse(String(describing: call.body).contains(fake), "the server gets no value") }
+        }
+        var draft = VaultDraft(entry)
+        draft.name = "Renamed"
+        try await backend.updateVaultEntry(entry, to: draft)
+        XCTAssertEqual(pages.count, cases.count, "a name needs no passkey")
+        XCTAssertNil(link?.requests("vault.update").last?.params["ticket"])
+    }
+
+    func testAValueIsShownOnlyAfterItsOwnPasskey() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        pages = []
+        link?.answer("vault.reveal", .success(JSON.text(["value": fake])))
+        for count in 1...2 {
+            let value = try await backend.revealVaultEntry(entry)
+            XCTAssertEqual(value.reveal(), fake)
+            XCTAssertEqual(pages.count, count, "a new passkey each time")
+        }
+        XCTAssertEqual(body("POST /api/app/actions/start")["action"] as? String, "vault-reveal")
+        let sent = link?.requests("vault.reveal").last?.params ?? [:]
+        XCTAssertEqual(sent["name"] as? String, "v1")
+        XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+        link?.answer("vault.reveal", .failure(LinkError.SessionEnded))
+        await failed(.offline) { _ = try await backend.revealVaultEntry(entry) }
+    }
+
+    func testTheVaultAsksTheComputerForNothingWithoutATicket() async {
+        FakeServer.on("GET /api/auth/app", 200, ["enabled": true, "features": ["vault"]])
+        let backend = await connect()
+        defer { backend.close() }
+        XCTAssertTrue(backend.canChangeVault)
+        XCTAssertFalse(backend.canRevealVault, "a name of its own in the server's list")
+        await failed(.notConfirmed) { _ = try await backend.revealVaultEntry(entry) }
+        var draft = VaultDraft(entry)
+        draft.value = VaultSecret(fake)
+        func all(_ failure: VaultFailure) async {
+            await failed(failure) { try await backend.updateVaultEntry(entry, to: draft) }
+            await failed(failure) { try await backend.removeVaultEntry(entry) }
+        }
+        page { "error=cancelled&state=\($0)" }
+        await all(.passkeyCancelled)
+        page { _ in "code=\(self.code)&state=\(self.code)" }
+        await all(.notConfirmed)
+        FakeServer.on("POST /api/app/actions/start", 429, ["error": "x", "code": "rate_limited"])
+        await all(.rateLimited)
+        for method in ["vault.update", "vault.remove", "vault.reveal"] { XCTAssertTrue(link?.requests(method).isEmpty ?? false, method) }
+    }
+
+    func testALostDeleteIsLookedUpAndNeverSentAgain() async throws {
+        let backend = await connect()
+        defer { backend.close() }
+        let store = backend.store
+        let listed = Result<String, Error>.success(JSON.text(["entries": [["id": "v1", "name": "Staging", "origin": "https://shop.example", "username": "u"]]]))
+        link?.answer("vault.remove", .failure(LinkError.SessionEnded))
+        link?.answer("vault.list", .success(#"{"entries":[]}"#))
+        try await backend.removeVaultEntry(entry)
+        link?.answer("vault.list", listed)
+        await failed(.notDeleted) { try await backend.removeVaultEntry(entry) }
+        link?.answer("vault.list", .failure(LinkError.SessionEnded))
+        await failed(.maybeDeleted) { try await backend.removeVaultEntry(entry) }
+        XCTAssertEqual(link?.requests("vault.remove").count, 3)
+
+        // On the page: a cancelled passkey leaves the entry, and a refusal asks again with the reason.
+        store.vault.list = .loaded([entry])
+        store.path = [.vault(.list), .vault(.entry(id: "v1"))]
+        store.vault.sheet = .delete(id: "v1")
+        page { "error=cancelled&state=\($0)" }
+        await store.deleteVaultEntry(entry)
+        XCTAssertNil(store.vault.sheet)
+        XCTAssertEqual(store.vault.problem, .passkeyCancelled)
+        page { "code=\(self.code)&state=\($0)" }
+        link?.answer("vault.remove", .failure(LinkError.Desktop(message: "no", code: "fresh_required", retryAfter: nil)))
+        await store.deleteVaultEntry(entry)
+        XCTAssertEqual(store.vault.sheet, .delete(id: "v1"))
+        XCTAssertEqual(store.vault.problem, .notConfirmed)
+        link?.answer("vault.remove", .success("{}"))
+        await store.deleteVaultEntry(entry)
+        XCTAssertNil(store.vault.sheet)
+        XCTAssertEqual(store.path, [.vault(.list)])
+        XCTAssertEqual(store.toast, "Staging deleted")
     }
 
     // MARK: A new device

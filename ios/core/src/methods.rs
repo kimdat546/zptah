@@ -76,11 +76,13 @@ pub const APP_METHODS: &[&str] = &[
     "folder.rename",
     "folder.move",
     "folder.delete",
-    // 4.1 and 4.2: the vault. `vault.reveal` and `vault.remove` need a passkey ticket, which the app cannot get, so
-    // it has no way to send them. They join this list with the passkey step.
+    // 4.1 and 4.2: the vault. `vault.reveal`, `vault.remove` and a new value or site need a passkey ticket, which the app
+    // gets from the server's page (web/docs/app-handoff.md).
     "vault.list",
     "vault.add",
     "vault.update",
+    "vault.remove",
+    "vault.reveal",
     // 4.3 files and 4.4 changes and git.
     "project.files",
     "project.file",
@@ -88,7 +90,7 @@ pub const APP_METHODS: &[&str] = &[
     "project.changes",
     "project.git",
     "project.gitAction",
-    // 4.5 terminal: none. `terminal.*` needs a passkey ticket, like the vault's reveal.
+    // 4.5 terminal: none. `terminal.*` needs a passkey ticket, which the server's page does not give for it.
     // 4.6: cloud.
     "cloud.instances",
     "cloud.stop",

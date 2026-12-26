@@ -21,7 +21,7 @@ import { handoffLink, onHandoffHashChange, parseHandoffFragment, takeHandoffFrag
 const REQUEST = "r".repeat(43);
 const STATE = "s".repeat(43);
 const CODE = "c".repeat(43);
-const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null, targetName: null, targetFingerprint: null };
+const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null, entryId: null, targetName: null, targetFingerprint: null };
 const MONO: AppHandoffDescription = { ...SIGN_IN, action: "mono-full-access", desktopName: "Work Mac", deviceName: "My iPhone", deviceFingerprint: "ab".repeat(32), monoId: "mono-1" };
 
 let calls: { url: string; body: unknown }[] = [];
@@ -210,6 +210,23 @@ describe("/authorize", () => {
       expect(screen.getByText(`${label}. Named by the app`)).toBeInTheDocument();
     } else expect(screen.queryByText("https://a.example")).toBeNull();
     expect(screen.getByText(/another browser setting of the Mono or for full access, also of another Mono on Work Mac/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["vault-value", "Change a vault value?", /The old value is gone/, false],
+    ["vault-site", "Change a vault entry's site?", /only on its site\. That site changes/, true],
+    ["vault-value-site", "Change a vault value and its site?", /only on the new site/, true],
+    ["vault-remove", "Delete a vault entry?", /deleted from Work Mac.*can't be undone/, false],
+    ["vault-reveal", "Show a vault value?", /gets the value of this entry from Work Mac/, false],
+  ] as const)("%s names the entry, the step and the widest effect", async (action, heading, text, site) => {
+    answers.describe = [200, { ...MONO, action, monoId: null, entryId: "entry-1" }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Shop&d=${encodeURIComponent("https://a.example")}`);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText("Shop")).toBeInTheDocument();
+    expect(screen.getByText(/Name given by the app\. Its id is entry-1/)).toBeInTheDocument();
+    expect(screen.queryAllByText("New site. Named by the app")).toHaveLength(site ? 1 : 0);
+    expect(screen.getByText(/see, change or delete any one entry of the vault on Work Mac/)).toBeInTheDocument();
   });
 
   it("device-confirm shows the new device and its key from the server, whatever the link says", async () => {

@@ -19,11 +19,16 @@ extension Wire {
         return params
     }
 
-    /// `vault.update` without a passkey ticket: only the fields that do not need one. An empty one clears it.
-    /// `nil` when there is a new value or site, which the computer takes only with a ticket.
-    public static func vaultUpdateParams(_ entry: VaultEntry, _ draft: VaultDraft) -> Object? {
-        guard !draft.needsPasskey(over: entry) else { return nil }
+    /// `vault.update`: only what changed. An empty field clears it, an empty value is kept. `nil` when there is a new
+    /// value or site and no `ticket`, without which the computer does not take them.
+    public static func vaultUpdateParams(_ entry: VaultEntry, _ draft: VaultDraft, ticket: String? = nil) -> Object? {
         var params: Object = ["name": entry.id]
+        if draft.needsPasskey(over: entry) {
+            guard let ticket else { return nil }
+            params["ticket"] = ticket
+            if !draft.value.isEmpty { params["value"] = draft.value.reveal() }
+            if trimmed(draft.origin) != entry.origin { params["origin"] = trimmed(draft.origin) }
+        }
         if trimmed(draft.name) != entry.name { params["newName"] = trimmed(draft.name) }
         if trimmed(draft.username) != entry.username { params["username"] = trimmed(draft.username) }
         if trimmed(draft.note) != entry.note { params["note"] = trimmed(draft.note) }

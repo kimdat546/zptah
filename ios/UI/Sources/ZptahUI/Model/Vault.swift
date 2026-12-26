@@ -139,15 +139,21 @@ public struct VaultFieldErrors: Equatable, Sendable {
 /// Why something about the vault did not work. The words are the app's own: a computer's text is never shown, so
 /// nothing it might quote can reach the screen.
 public enum VaultFailure: Equatable, Sendable {
-    case passkeyCancelled, rateLimited, gone, updateNeeded, unreadable, offline, lostControl, full, notSaved
+    case passkeyCancelled
+    /// The passkey page or the server gave no ticket, or the computer did not take it.
+    case notConfirmed
+    case rateLimited, gone, updateNeeded, unreadable, offline, lostControl, full, notSaved, notDeleted
     /// The save was sent and no answer came back.
     case maybeSaved
+    /// The delete was sent, and neither an answer nor the list says whether the entry is gone.
+    case maybeDeleted
     case field(VaultFieldErrors)
 
     /// `code` is the computer's stable key; `message` is only matched against the texts of `mono::vault`.
     public static func from(code: String, message: String, fallback: VaultFailure) -> VaultFailure {
         switch code {
         case "rate_limited": return .rateLimited
+        case "fresh_required": return .notConfirmed
         case "unsupported": return .updateNeeded
         case "read_only", "forbidden", "revoked": return .lostControl
         case "not_found": return .gone

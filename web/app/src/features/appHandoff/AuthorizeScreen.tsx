@@ -139,12 +139,14 @@ function Details({ data, link }: { data: AppHandoffDescription; link: HandoffLin
     );
   }
   const computer = safeLabel(data.desktopName ?? "");
+  // Only the app and the computer know these names; the id is the one the server stored.
+  const named = data.monoId ?? data.entryId;
   const { title, description, detail, facts = [] } = wordsOf(data.action, computer);
   return (
     <>
       <PageHeader size="display" title={title} description={description} />
       <SettingsCard>
-        {data.monoId !== null ? <SettingsRow icon="info" title={link.name ? safeLabel(link.name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId, 256)}`} /> : null}
+        {named !== null ? <SettingsRow icon="info" title={link.name ? safeLabel(link.name) : data.entryId !== null ? "Vault entry" : "Mono"} description={`Name given by the app. Its id is ${safeLabel(named, 256)}`} /> : null}
         {data.targetName !== null ? (
           <SettingsRow
             icon="userAdd"

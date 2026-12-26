@@ -27,6 +27,19 @@ const browser = (computer: string, words: Pick<ActionWords, "title" | "descripti
     },
   ],
 });
+/** A step in the vault. The computer checks a ticket for the vault, not for one entry or one step, so every page says that. */
+const vault = (computer: string, words: ActionWords): ActionWords => ({
+  ...words,
+  facts: [
+    ...(words.facts ?? []),
+    {
+      icon: "alert",
+      title: "The computer checks less than this page says",
+      description: `The app uses this only for what is named here. A changed copy of the app could use it to see, change or delete any one entry of the vault on ${computer}.`,
+    },
+  ],
+});
+const NEW_SITE = { icon: "link", label: "New site" } as const;
 const PROFILE = { icon: "account", label: "Browser profile" } as const;
 const SITE = { icon: "link", label: "Site" } as const;
 
@@ -59,6 +72,22 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
     title: "Confirm a new device?",
     description: `It can then read the same projects and Monos on ${computer} as the device that asks, with their chats and files. It cannot change anything.`,
   }),
+  "vault-value": (computer) => vault(computer, { title: "Change a vault value?", description: `The value of this entry on ${computer} is replaced by the one typed in the app. The old value is gone.` }),
+  "vault-site": (computer) =>
+    vault(computer, { title: "Change a vault entry's site?", description: `Monos on ${computer} type the value of this entry only on its site. That site changes.`, detail: NEW_SITE }),
+  "vault-value-site": (computer) =>
+    vault(computer, {
+      title: "Change a vault value and its site?",
+      description: `The value of this entry on ${computer} is replaced by the one typed in the app, and Monos type it only on the new site. The old value is gone.`,
+      detail: NEW_SITE,
+    }),
+  "vault-remove": (computer) => vault(computer, { title: "Delete a vault entry?", description: `This entry and its value are deleted from ${computer}. Monos can no longer use it. This can't be undone.` }),
+  "vault-reveal": (computer) =>
+    vault(computer, {
+      title: "Show a vault value?",
+      description: `The app gets the value of this entry from ${computer}, to show it or to copy it.`,
+      facts: [{ icon: "lock", title: "This server cannot read it", description: `${computer} encrypts it for the device that asks` }],
+    }),
   "mono-browser-on": (computer) =>
     browser(computer, {
       title: "Let a Mono use the browser?",

@@ -115,7 +115,7 @@ ios/scripts/test-live.sh --fixtures ios/Tests/WireFixtures/samples   # also save
 The samples get made-up ids, paths and times (`scripts/live/anonymise.mjs`); read them before you commit them.
 `test-swift.sh` maps them with `ZptahWire`; commit the ones it reads. Not covered: a payment card of a Mono's browser
 (it needs a real browser session; unit tests cover the guard), a linked computer, a pull request (it needs GitHub),
-anything of the cloud beyond its reads, `vault.reveal` and `vault.remove` (the app cannot send them), the desktop's own rekey (after 2^16 messages or an hour) and everything of iOS
+anything of the cloud beyond its reads, `vault.reveal` and `vault.remove` with a ticket, the desktop's own rekey (after 2^16 messages or an hour) and everything of iOS
 itself, such as passkeys, the Keychain, and suspending the app.
 
 ## Install on an iPhone
@@ -154,7 +154,8 @@ Apple ID (personal team) cannot use Associated Domains, and LiveContainer runs a
 | Connect the phone to a computer | on the computer: Settings, Devices, Web app, Confirm. It also sets projects, Monos and Read or Control |
 | Show more projects or Monos | on the computer, or in the app under Settings, On this phone, with the web page (needs Control) |
 | Full access for a Mono | on the computer, or in the app under Edit Mono or New Mono, Access, with the web page (needs Control) |
-| Terminal, vault values, a Mono's browser and reset, revoking devices, passkeys, recovery codes | in the web app or on the computer; the app says where |
+| Reset or delete a Mono, more access for its browser, confirm a new device, change, delete or show a vault entry | on the computer, or in the app with the web page, each group once the server lists it in `APP_HANDOFF_ACTIONS` |
+| Terminal, revoking devices, passkeys, recovery codes | in the web app or on the computer; the app says where |
 
 ## Share sheet and widgets
 
