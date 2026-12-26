@@ -16,7 +16,10 @@ extension SampleBackend: ComputerSettingsBackend {
                         projectsShared: "2 of 3", devicesToConfirm: 1, allowedActions: 4, linkedComputers: 2)
     }
 
-    public func devices() async throws -> DeviceList { sampleDevices }
+    public func devices() async throws -> DeviceList {
+        try await reading("devices")
+        return sampleDevices
+    }
 
     public func confirm(device: DeviceAccess) async throws {
         if let at = sampleDevices.devices.firstIndex(where: { $0.id == device.id }) { sampleDevices.devices[at].access = .read }
@@ -51,7 +54,8 @@ extension SampleBackend: ComputerSettingsBackend {
     ]
 
     public func updateStatus() async throws -> UpdateStatus {
-        UpdateStatus(current: "0.57.1", latest: "0.58.0", available: true, running: Self.sampleRunning)
+        try await reading("update")
+        return UpdateStatus(current: "0.57.1", latest: "0.58.0", available: true, running: Self.sampleRunning)
     }
 
     public func update(confirmed: Bool) async throws -> UpdateAnswer { .updating }

@@ -4,7 +4,7 @@ import SwiftUI
 struct DefaultModelScreen: View {
     let store: AppStore
     @State private var catalog: ModelCatalog?
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
     @State private var choice = SessionDefault()
 
     private var computer: String { store.computerSettingsBackend?.computerKey ?? "" }
@@ -46,8 +46,8 @@ struct DefaultModelScreen: View {
                     }
                 }
                 FootNote("Full access can only be set on the computer. Saved on this phone.").padding(.top, 10)
-            } else if let failure {
-                EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
+            } else if let problem {
+                ReadFailure(store: store, key: "read/models", title: "Could not read the models", problem: problem, read: load)
             } else {
                 LoadingRows(count: 3, computer: store.computer.name)
             }
@@ -68,12 +68,12 @@ struct DefaultModelScreen: View {
     private func load() async {
         choice = SessionDefault.read(computer)
         guard let backend = store.sessionsBackend else { return }
-        guard let project = store.projectList.first else { failure = "Add a project on \(store.computer.name) first."; return }
+        guard let project = store.projectList.first else { problem = ReadProblem("Add a project on \(store.computer.name) first."); return }
         do {
-            guard let read = try await backend.newSessionOptions(projectId: project.id).catalog else { failure = "\(store.computer.name) sent no models."; return }
+            guard let read = try await backend.newSessionOptions(projectId: project.id).catalog else { problem = ReadProblem("\(store.computer.name) sent no models."); return }
             catalog = read
         } catch {
-            failure = error.localizedDescription
+            problem = ReadProblem(error) ?? problem
         }
     }
 }

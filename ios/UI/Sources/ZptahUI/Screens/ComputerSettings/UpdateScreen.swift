@@ -4,30 +4,28 @@ import SwiftUI
 struct UpdateScreen: View {
     let store: AppStore
     @State private var status: UpdateStatus?
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         let state = store.computerSettings
         Page(title: "zptah update", subtitle: store.computer.name) {
-            if let status {
-                SettingsCard {
-                    ListRow(icon: .computer, title: "Current version", value: status.current, trailing: .none)
-                    RowDivider()
-                    ListRow(icon: .download, title: "Latest version", value: status.latest, trailing: .none)
-                }
-                if state.updating {
-                    Banner(icon: .download, title: "Updating \(store.computer.name)", subtitle: "It restarts and this phone reconnects on its own.", style: .info).padding(.top, 14)
-                } else if let problem = status.problem {
-                    Banner(icon: .warning, title: "Update problem", subtitle: problem, style: .warning).padding(.top, 14)
-                } else if !status.available {
-                    FootNote("\(store.computer.name) is up to date.").padding(.top, 12)
-                } else if !store.computer.canControl {
-                    FootNote("Updating needs Control of \(store.computer.name).").padding(.top, 12)
-                }
-            } else if let failure {
-                EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
-            } else {
-                LoadingRows(count: 2, computer: store.computer.name)
+            Reading(store: store, key: "read/update", isHere: status != nil, problem: state.updating ? nil : problem, title: "Could not read the version", rows: 2, read: read) {
+                if let status {
+                    SettingsCard {
+                        ListRow(icon: .computer, title: "Current version", value: status.current, trailing: .none)
+                        RowDivider()
+                        ListRow(icon: .download, title: "Latest version", value: status.latest, trailing: .none)
+                    }
+                    if state.updating {
+                        Banner(icon: .download, title: "Updating \(store.computer.name)", subtitle: "It restarts and this phone reconnects on its own.", style: .info).padding(.top, 14)
+                    } else if let problem = status.problem {
+                        Banner(icon: .warning, title: "Update problem", subtitle: problem, style: .warning).padding(.top, 14)
+                    } else if !status.available {
+                        FootNote("\(store.computer.name) is up to date.").padding(.top, 12)
+                    } else if !store.computer.canControl {
+                        FootNote("Updating needs Control of \(store.computer.name).").padding(.top, 12)
+                    }
+            }
             }
         } footer: {
             if let status, status.available, store.computer.canControl, !state.updating {
@@ -56,11 +54,11 @@ struct UpdateScreen: View {
             let read = try await backend.updateStatus()
             guard !Task.isCancelled else { return }
             status = read
-            failure = nil
+            problem = nil
         } catch {
             guard !Task.isCancelled else { return }
-            // A computer that restarts cannot answer for a while.
-            if status == nil { failure = error.localizedDescription }
+            // Not shown while it updates: a computer that restarts cannot answer for a while.
+            problem = ReadProblem(error) ?? problem
         }
     }
 }

@@ -96,6 +96,7 @@ extension SampleBackend: SessionsBackend {
     public func hourlyPrice(of session: SessionSummary) -> String? { "about $0.36/hour" }
 
     public func newSessionOptions(projectId: String) async throws -> NewSessionOptions {
+        try await reading("models")
         var options = NewSessionOptions(
             worktrees: [.init(path: "/sample/storefront-cart", name: "storefront-cart")],
             catalog: ModelCatalog(

@@ -5,7 +5,7 @@ struct DocumentScreen: View {
     let store: AppStore
     let ref: DocumentRef
     @State private var content: DocumentContent?
-    @State private var problem: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         Page(title: HiddenText.name(ref.title), subtitle: subtitle, action: markdown.map { text in (.share, "Share the document", { share(text) }) }) {
@@ -24,7 +24,7 @@ struct DocumentScreen: View {
                     }
                 }
             } else if let problem {
-                EmptyState(icon: .note, title: "Could not load this document", message: problem).padding(.top, 80)
+                ReadFailure(store: store, key: "read/document", title: "Could not load this document", icon: .note, problem: problem, read: load)
             } else {
                 Spinner(size: 28).foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 80).accessibilityLabel("Loading the document")
             }
@@ -37,13 +37,14 @@ struct DocumentScreen: View {
                     .background(alignment: .bottom) { BottomFade(height: 88).ignoresSafeArea(edges: .bottom) }
             }
         }
-        .task {
-            do {
-                guard let backend = store.transcript else { throw BackendError("No computer is connected") }
-                let loaded = try await backend.document(ref)
-                content = loaded
-            } catch { problem = error.localizedDescription }
-        }
+        .task { await load() }
+    }
+
+    private func load() async {
+        do {
+            guard let backend = store.transcript else { throw BackendError("No computer is connected") }
+            content = try await backend.document(ref)
+        } catch { problem = ReadProblem(error) ?? problem }
     }
 
     private var markdown: String? { content.flatMap { $0.markdown.isEmpty ? nil : $0.markdown } }

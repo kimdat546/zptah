@@ -58,6 +58,23 @@ final class MissingStatesTests: XCTestCase {
         XCTAssertNil(store.computersProblem)
     }
 
+    // MARK: Pages that read one thing
+
+    func testEachReadOfASettingsPageFailsOnceAndThenAnswers() async throws {
+        backend.sampleReadsFail = ["devices", "update", "cloud", "document", "file", "models"]
+        let chat = Samples.pixel
+        let reads: [(String, () async throws -> Void)] = [
+            ("devices", { _ = try await self.backend.devices() }), ("update", { _ = try await self.backend.updateStatus() }),
+            ("cloud", { _ = try await self.backend.cloudSettings() }), ("models", { _ = try await self.backend.newSessionOptions(projectId: "storefront") }),
+            ("document", { _ = try await self.backend.document(DocumentRef(chat: chat, documentId: "d", title: "D")) }),
+            ("file", { _ = try await self.backend.file(FileRef(chat: chat, path: "a.png"), asset: nil) }),
+        ]
+        for (name, read) in reads {
+            do { try await read(); XCTFail("\(name) answers") } catch { XCTAssertEqual(ReadProblem(error)?.canRetry, true, name) }
+            try await read()
+        }
+    }
+
     func testWhatIsWorthTryingAgain() {
         XCTAssertEqual(ReadProblem(FileFailure.busy)?.canRetry, true)
         XCTAssertEqual(ReadProblem(FileFailure.binary)?.canRetry, false)

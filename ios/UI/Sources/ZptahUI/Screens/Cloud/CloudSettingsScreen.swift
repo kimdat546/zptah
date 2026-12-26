@@ -5,18 +5,19 @@ import SwiftUI
 struct CloudSettingsScreen: View {
     let store: AppStore
     @State private var settings: CloudSettingsInfo?
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         let state = store.cloud
         Page(title: "Cloud settings", subtitle: store.computer.name) {
             if let settings {
+                if let problem { StaleNotice(store: store, key: "read/cloud", problem: problem, read: read).padding(.bottom, 14) }
                 content(settings)
                 if let problem = store.showsStateGallery ? "The connection was lost. Try again." : nil {
                     Banner(icon: .warning, title: "Could not change the settings", subtitle: problem, style: .danger).padding(.top, 14)
                 }
-            } else if let failure {
-                EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read them", message: failure).padding(.top, 80)
+            } else if let problem {
+                ReadFailure(store: store, key: "read/cloud", title: "Could not read the settings", problem: problem, read: read)
             } else {
                 LoadingRows(count: 3, computer: store.computer.name)
             }
@@ -80,10 +81,10 @@ struct CloudSettingsScreen: View {
             let read = try await backend.cloudSettings()
             guard !Task.isCancelled else { return }
             settings = read
-            failure = nil
+            problem = nil
         } catch {
             guard !Task.isCancelled else { return }
-            if settings == nil { failure = error.localizedDescription }
+            problem = ReadProblem(error) ?? problem
         }
     }
 }
@@ -97,7 +98,7 @@ struct CloudDefaultsScreen: View {
     /// As read: saving sends only what differs from it.
     @State private var read: CloudSettingsInfo.Project?
     @State private var idle = ""
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         Page(title: project?.name ?? "Cloud defaults", subtitle: project == nil ? nil : "Cloud defaults") {
@@ -127,8 +128,8 @@ struct CloudDefaultsScreen: View {
                     }
                 }
                 FootNote("Applies from the next start. Running sessions keep theirs.").padding(.top, 10)
-            } else if let failure {
-                EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read them", message: failure).padding(.top, 80)
+            } else if let problem {
+                ReadFailure(store: store, key: "read/cloud", title: "Could not read the settings", problem: problem, read: read)
             } else {
                 LoadingRows(count: 3, computer: store.computer.name)
             }
@@ -163,13 +164,13 @@ struct CloudDefaultsScreen: View {
         guard project == nil, let backend = store.cloudBackend else { return }
         do {
             let read = try await backend.cloudSettings()
-            guard let found = read.projects.first(where: { $0.id == projectId }) else { failure = "That project is not there any more."; return }
+            guard let found = read.projects.first(where: { $0.id == projectId }) else { problem = ReadProblem("That project is not there any more.", canRetry: false); return }
             settings = read
             project = found
             self.read = found
             idle = store.showsStateGallery ? "300" : "\(found.idleMinutes)"
         } catch {
-            failure = error.localizedDescription
+            problem = ReadProblem(error) ?? problem
         }
     }
 }

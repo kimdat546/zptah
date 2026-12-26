@@ -25,6 +25,15 @@ extension SampleBackend {
             store.savedAt = Samples.ago(minutes: 4)
             store.computer.status = .offline
             store.tab = .inbox
+        case "image": store.path = [.chat(Samples.pixel), .transcript(.image(FileRef(chat: Samples.pixel, path: "checkout.png", byline: "Made by Pixel")))]
+        case "html": store.path = [.chat(Samples.atlas), .transcript(.html(FileRef(chat: Samples.atlas, path: "report.html", byline: "Made by Atlas")))]
+        case "document": store.path = [.chat(Samples.pixel), .transcript(.document(DocumentRef(chat: Samples.pixel, documentId: "notes", title: "Release notes")))]
+        case "devices": store.path = [.computerSettings(.devices)]
+        case "update": store.path = [.computerSettings(.update)]
+        case "defaultModel": store.path = [.computerSettings(.defaultModel)]
+        case "computerSettings": store.path = [.computerSettings(.overview)]
+        case "cloudSettings": store.path = [.cloud(.settings)]
+        case "cloudDefaults": store.path = [.cloud(.projectDefaults(projectId: "infra"))]
         case "computers": store.path = [.computers(.list)]
         case "switchComputer": store.sessionSheet = .switchComputer
         default: return false

@@ -7,7 +7,7 @@ struct HtmlScreen: View {
     let ref: FileRef
     @State private var page: FileContent?
     @State private var pictures: [String: Picture] = [:]
-    @State private var problem: String?
+    @State private var problem: ReadProblem?
     @State private var showsImages = false
     @State private var fullScreen = false
     @State private var viewed: Viewed?
@@ -21,7 +21,7 @@ struct HtmlScreen: View {
                 if let page {
                     SafeWebView(html: html(page), top: 0)
                 } else if let problem {
-                    EmptyState(icon: .globe, title: "Can't show this page", message: problem)
+                    ReadFailure(store: store, key: "read/file", title: "Can't show this page", icon: .globe, problem: problem, top: 0, read: load)
                 } else {
                     Spinner(size: 28).foregroundStyle(Tone.muted).accessibilityLabel("Loading the page")
                 }
@@ -41,6 +41,8 @@ struct HtmlScreen: View {
             }
         }
         .task { await load() }
+        // Apart from the page, so that "Try again" ends once that is here.
+        .task(id: page?.assets) { for asset in page?.assets ?? [] { await fetch(asset) } }
     }
 
     private var subtitle: String? {
@@ -57,11 +59,13 @@ struct HtmlScreen: View {
         do {
             guard let backend = store.transcript else { throw BackendError("No computer is connected") }
             let content = try await backend.file(ref, asset: nil)
-            guard content.kind == .html else { throw BackendError("This file is not a web page.") }
+            guard content.kind == .html else {
+                problem = ReadProblem("This file is not a web page.", canRetry: false)
+                return
+            }
             page = content
             showsImages = ref.showsImages
-            for asset in content.assets { await fetch(asset) }
-        } catch { problem = error.localizedDescription }
+        } catch { problem = ReadProblem(error) ?? problem }
     }
 
     private func fetch(_ asset: String) async {

@@ -4,7 +4,7 @@ import SwiftUI
 struct DevicesScreen: View {
     let store: AppStore
     @State private var list: DeviceList?
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         let state = store.computerSettings
@@ -48,8 +48,8 @@ struct DevicesScreen: View {
                 } else if !others.isEmpty {
                     FootNote("Take a device's access away on the computer or in the web app, with your passkey.").padding(.top, 12)
                 }
-            } else if let failure {
-                EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
+            } else if let problem {
+                ReadFailure(store: store, key: "read/devices", title: "Could not read the devices", problem: problem, read: read)
             } else {
                 LoadingRows(count: 3, computer: store.computer.name)
             }
@@ -109,11 +109,13 @@ struct DevicesScreen: View {
             let read = try await backend.devices()
             guard !Task.isCancelled else { return }
             list = read
-            failure = nil
+            problem = nil
         } catch {
             guard !Task.isCancelled else { return }
+            guard let failed = ReadProblem(error) else { return }
+            // An access list that may be wrong is not shown.
             list = nil
-            failure = error.localizedDescription
+            problem = failed
         }
     }
 }

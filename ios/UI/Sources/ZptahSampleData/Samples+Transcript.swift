@@ -163,7 +163,8 @@ extension SampleBackend: TranscriptBackend {
     }
 
     public func document(_ ref: DocumentRef) async throws -> DocumentContent {
-        DocumentContent(
+        try await reading("document")
+        return DocumentContent(
             markdown: """
             ## What is new
 
@@ -189,6 +190,7 @@ extension SampleBackend: TranscriptBackend {
     }
 
     public func file(_ ref: FileRef, asset: String?) async throws -> FileContent {
+        try await reading("file")
         if ref.name.hasSuffix(".html") {
             if let asset {
                 if asset == "map.svg" { throw BackendError("Not loaded") }

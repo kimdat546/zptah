@@ -40,7 +40,10 @@ extension SampleBackend: CloudBackend {
     public func moveToLocal(session: String) async throws {}
     public func forgetMove(session: String) {}
 
-    public func cloudSettings() async throws -> CloudSettingsInfo { sampleCloudSettings }
+    public func cloudSettings() async throws -> CloudSettingsInfo {
+        try await reading("cloud")
+        return sampleCloudSettings
+    }
 
     public func change(_ change: CloudSettingsChange) async throws -> CloudSettingsInfo {
         switch change {
