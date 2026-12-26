@@ -145,6 +145,27 @@ final class AppModelTests: XCTestCase {
         XCTAssertEqual(link.watches[1]["from"] as? String, "t1")
     }
 
+    func testAnEarlierPageThatFailsCanBeAskedForAgain() async {
+        let link = await connect("A")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let chat = ChatStore(ChatRef(.session, id: "s1", title: "One"))
+        backend.open(chat)
+        await until("a watch") { link.rids.count == 1 }
+        let turn = { (n: Int) in ["id": "t\(n)", "items": [["type": "user", "id": "i\(n)", "text": "m\(n)"]]] as [String: Any] }
+        link.listener.onWatchFrame(rid: link.rids[0], frameJson: JSON.text(["order": ["t3"], "turns": [turn(3)], "older": true, "busy": false]))
+        await until("turns") { chat.hasOlder }
+        link.script("conversation.older", [.failure(LinkError.SessionEnded), .success(JSON.text(["turns": [turn(2)], "older": false]))])
+        await backend.loadOlder(chat) {}
+        XCTAssertTrue(chat.olderFailed)
+        XCTAssertTrue(chat.hasOlder, "there still are earlier ones")
+        XCTAssertNil(chat.error, "said where the messages are missing, not over the message box")
+        chat.olderFailed = false
+        await backend.loadOlder(chat) {}
+        XCTAssertFalse(chat.olderFailed)
+        await until("the page") { !chat.hasOlder }
+    }
+
     /// Frames are read away from the main thread: they still count in the order they came, and those of a watch that
     /// ended count no more.
     func testFramesOfAChatKeepTheirOrder() async {

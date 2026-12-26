@@ -37,15 +37,12 @@ struct ChatScreen: View {
                         NewMonoChat(mono: mono) { chat.draft = $0; typing = true }
                     }
                     if chat.hasOlder {
-                        HStack(spacing: 8) {
-                            Spinner(size: 16)
-                            Text("Loading earlier messages").type(.meta)
+                        EarlierMessages(failed: chat.olderFailed, offline: store.computer.status == .online ? nil : store.computer.name) {
+                            chat.olderFailed = false
+                            loadOlder(driver, proxy)
                         }
-                        .foregroundStyle(Tone.muted)
-                        .frame(maxWidth: .infinity, minHeight: 24)
                         .padding(.bottom, 10)
                         .onGeometryChange(for: CGFloat.self) { $0.size.height } action: { driver.aboveFirst = Self.top + $0 }
-                        .accessibilityElement(children: .combine)
                     }
                     ForEach(Array(chat.items.enumerated()), id: \.element.id) { index, item in
                         VStack(alignment: .leading, spacing: 14) {
@@ -188,6 +185,11 @@ struct ChatScreen: View {
             Button("Skills and commands") { chat.sheet = .commands }
         }
         .attachmentPicker($source, chat: chat)
+        .onChange(of: store.computer.status) { _, now in
+            guard now == .online, chat.olderFailed else { return }
+            chat.olderFailed = false
+            driver.note()
+        }
         // A page opened over the chat leaves it connected; `AppStore` closes it when it leaves the path.
         .onDisappear { if chat.dictation != nil { dictation.stop(chat) } }
         .onChange(of: store.drafts) { takeDraft() }
@@ -273,7 +275,7 @@ struct ChatScreen: View {
     /// The list moved, or something in it changed its height.
     private func listMoved(_ driver: ScrollDriver, _ proxy: ScrollViewProxy) {
         guard let now = driver.metrics else { return }
-        let step = driver.scroll.moved(to: now, isEmpty: chat.items.isEmpty, opensAtTop: chat.opensAtTop, hasOlder: chat.hasOlder, isLoading: chat.loadingOlder)
+        let step = driver.scroll.moved(to: now, isEmpty: chat.items.isEmpty, opensAtTop: chat.opensAtTop, hasOlder: chat.hasOlder, isLoading: chat.loadingOlder || chat.olderFailed)
         let away = !chat.items.isEmpty && !driver.scroll.follows && !driver.scroll.atEnd
         if awayFromEnd != away { awayFromEnd = away }
         if opened != driver.scroll.opened { opened = driver.scroll.opened }

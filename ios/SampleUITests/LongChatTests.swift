@@ -4,6 +4,23 @@ import XCTest
 /// A long chat whose turns arrive after the page is on screen, with earlier pages to load, opened from Home.
 /// `TEST_RUNNER_ZPTAH_SHOTS=<folder>` also saves pictures.
 final class LongChatTests: XCTestCase {
+    func testAnEarlierPageThatFailsHasRetry() {
+        let app = XCUIApplication()
+        app.launchArguments = ["-hideSampleTag", "YES", "-longChat", "YES", "-screen", "chat", "-olderAfter", "100", "-readsFail", "older"]
+        app.launch()
+        let retry = app.buttons["Retry loading earlier messages"].firstMatch
+        for _ in 0..<25 where !retry.exists { app.swipeDown(velocity: .fast) }
+        XCTAssertTrue(retry.waitForExistence(timeout: 5), "the failure has a way on")
+        for _ in 0..<5 where !retry.isHittable { app.swipeDown() }
+        if let folder = ProcessInfo.processInfo.environment["ZPTAH_SHOTS"] {
+            try? XCUIScreen.main.screenshot().pngRepresentation.write(to: URL(fileURLWithPath: folder).appendingPathComponent("older-failed.png"))
+        }
+        retry.tap()
+        XCTAssertTrue(retry.waitForNonExistence(timeout: 5))
+        for _ in 0..<12 where app.staticTexts["Loading earlier messages"].exists { app.swipeDown() }
+        XCTAssertFalse(retry.exists, "the page came")
+    }
+
     private var app: XCUIApplication!
 
     override func setUp() {

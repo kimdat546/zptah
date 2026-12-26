@@ -1,5 +1,32 @@
 import SwiftUI
 
+/// Above the first message shown: the page before it is on its way, or did not come.
+struct EarlierMessages: View {
+    let failed: Bool
+    /// The computer's name while it cannot be reached.
+    let offline: String?
+    let retry: () -> Void
+
+    var body: some View {
+        // Both are one line of the same height: what is being read below must not move when a page fails.
+        HStack(spacing: 8) {
+            if failed {
+                Icon(.warning, size: 16).foregroundStyle(Tone.warning).accessibilityHidden(true)
+                Text(offline.map { "\($0) is offline" } ?? "Earlier messages did not load").type(.meta, Tone.soft)
+                Button(action: retry) { Text("Retry").type(.metaMedium, Tone.accent).padding(.horizontal, 6).touchTarget(height: 24) }
+                    .buttonStyle(PressableStyle())
+                    .accessibilityLabel("Retry loading earlier messages")
+            } else {
+                Spinner(size: 16)
+                Text("Loading earlier messages").type(.meta)
+            }
+        }
+        .foregroundStyle(Tone.muted)
+        .frame(maxWidth: .infinity, minHeight: 24)
+        .accessibilityElement(children: failed ? .contain : .combine)
+    }
+}
+
 /// S27: the reactions and actions that open under a message. Reactions stay on this phone. The user's own messages have
 /// neither reactions nor "Mark unread".
 struct MessageActions: View {

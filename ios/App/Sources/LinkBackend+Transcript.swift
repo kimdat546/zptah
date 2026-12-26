@@ -17,8 +17,7 @@ extension LinkBackend: TranscriptBackend {
             link.earlier.add(turns, before: first, more: reply["older"] as? Bool == true)
             await showNow(chat)
         } catch {
-            chat.error = error.localizedDescription
-            chat.hasOlder = false
+            chat.olderFailed = true
         }
     }
 

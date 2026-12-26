@@ -609,6 +609,8 @@ public final class ChatStore: Identifiable {
     /// There are turns before the first one shown.
     public var hasOlder = false
     public var loadingOlder = false
+    /// The page before the first turn did not come. It is asked for again only by a tap, or once the computer is back.
+    public var olderFailed = false
     /// The message being replied to.
     public var replyTo: String? { get { writing.replyTo } set { writing.replyTo = newValue } }
     /// Too many taps reached the computer at once; goes away by itself.

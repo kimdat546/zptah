@@ -76,6 +76,10 @@ extension SampleBackend {
 
     func loadOlderLong(_ chat: ChatStore, _ long: SampleLongChat, _ ready: () async -> Void) async {
         try? await Task.sleep(for: long.older)
+        do { try await reading("older") } catch {
+            chat.olderFailed = true
+            return
+        }
         await ready()
         guard let first = chat.items.first?.id, let n = Int(first.split(separator: "/")[0].dropFirst(5)), n > 1 else { return }
         let from = max(1, n - SampleLongChat.page)
