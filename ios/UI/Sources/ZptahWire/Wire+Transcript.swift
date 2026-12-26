@@ -17,7 +17,8 @@ public extension Wire {
         let items = objects(turn["items"])
         let header = items.first { string($0["type"]) == "header" }
         let live = header?["live"] as? Bool == true
-        let steps = steps(of: items)
+        let entries = entries(of: items)
+        let steps = entries.compactMap { entry -> WorkStepRow? in if case .phase(let step, _) = entry { step } else { nil } }
         // Only the last error of the last turn can stop the reader; older ones stay a line.
         let failed = isLast ? items.lastIndex { string($0["type"]) == "notice" && $0["error"] as? Bool == true } : nil
 
@@ -38,7 +39,7 @@ public extension Wire {
                     let title = string(item["label"]) ?? started.map { "Working for \(Format.elapsed(milliseconds: now.timeIntervalSince($0) * 1000))" } ?? "Working…"
                     result.append(ChatItem(id: id, steps.isEmpty ? .work(title, running: true) : .live(LiveWork(title: title, steps: steps))))
                 } else if failed == nil, let label = workLabel(item, steps: steps) {
-                    result.append(ChatItem(id: id, .work(label, running: false, detail: activity(turn: turn, header: item, label: label, steps: steps, calendar: calendar))))
+                    result.append(ChatItem(id: id, .work(label, running: false, detail: activity(turn: turn, header: item, label: label, steps: steps, entries: entries, calendar: calendar))))
                 }
             case "work":
                 // With a header, its phases are part of the header's list.
@@ -170,29 +171,39 @@ public extension Wire {
 
     // MARK: -
 
-    /// The phases of a turn, folded in the header or still in work items, as one list.
-    private static func steps(of items: [Object]) -> [WorkStepRow] {
-        var rows: [WorkStepRow] = []
+    /// What a turn did, folded in the header or still in work items, as one list: its phases, and the agent's notes
+    /// between them.
+    private static func entries(of items: [Object]) -> [WorkEntry] {
+        var entries: [WorkEntry] = []
         for item in items {
-            let phases: [Object] = switch string(item["type"]) {
-            case "header": objects(item["entries"]).filter { string($0["type"]) != "prose" }
+            let parts: [Object] = switch string(item["type"]) {
+            case "header": objects(item["entries"])
             case "work": objects(item["phases"])
             default: []
             }
-            for phase in phases {
-                let calls = objects(phase["steps"])
-                guard let title = string(phase["title"]) ?? calls.last.flatMap({ string($0["label"]) }), !title.isEmpty else { continue }
-                let kind: WorkStepRow.Kind = switch string(phase["kind"]) {
+            for part in parts {
+                let id = "\(entries.count)/\(string(part["id"]) ?? "")"
+                if string(part["type"]) == "prose" {
+                    if let text = string(part["text"]), !text.isEmpty { entries.append(.note(id: id, text: text)) }
+                    continue
+                }
+                let kind: WorkStepRow.Kind = switch string(part["kind"]) {
                 case "research": .read
                 case "edit": .edit
                 case "run": .run
                 case "agent": .agent
                 default: .other
                 }
-                rows.append(WorkStepRow(id: "\(rows.count)/\(string(phase["id"]) ?? "")", kind: kind, label: title, failed: calls.contains { $0["failed"] as? Bool == true }))
+                let calls = objects(part["steps"]).enumerated().compactMap { index, call -> WorkStepRow? in
+                    guard let label = string(call["label"]), !label.isEmpty else { return nil }
+                    return WorkStepRow(id: "\(id)/\(index)", kind: kind, label: label, failed: call["failed"] as? Bool == true)
+                }
+                guard let title = string(part["title"]) ?? calls.last?.label, !title.isEmpty else { continue }
+                let failed = objects(part["steps"]).contains { $0["failed"] as? Bool == true }
+                entries.append(.phase(WorkStepRow(id: id, kind: kind, label: title, failed: failed), calls: calls))
             }
         }
-        return rows
+        return entries
     }
 
     private static func callCount(_ header: Object) -> Int {
@@ -207,12 +218,12 @@ public extension Wire {
         return parts.isEmpty ? nil : parts.joined(separator: " · ")
     }
 
-    private static func activity(turn: Object, header: Object, label: String, steps: [WorkStepRow], calendar: Calendar) -> ActivityDetail? {
+    private static func activity(turn: Object, header: Object, label: String, steps: [WorkStepRow], entries: [WorkEntry], calendar: Calendar) -> ActivityDetail? {
         let metrics = metrics(turn)
-        if steps.isEmpty, metrics == nil { return nil }
+        if entries.isEmpty, metrics == nil { return nil }
         var subtitle = date(header["startedAt"]).map { "Turn of \($0.formatted(date: .omitted, time: .shortened))" } ?? "One turn"
         if !steps.isEmpty { subtitle += " · \(steps.count) step\(steps.count == 1 ? "" : "s")" }
         let headline = label.components(separatedBy: " · ").first ?? label
-        return ActivityDetail(subtitle: subtitle, headline: headline, steps: steps, metrics: metrics)
+        return ActivityDetail(subtitle: subtitle, headline: headline, steps: steps, entries: entries, metrics: metrics)
     }
 }

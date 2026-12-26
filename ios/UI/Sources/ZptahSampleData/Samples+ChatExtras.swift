@@ -26,6 +26,24 @@ extension SampleBackend {
                     """)),
                 ]
             }
+        case "turnWork":
+            let step = { (id: String, kind: WorkStepRow.Kind, label: String, failed: Bool) in WorkStepRow(id: id, kind: kind, label: label, failed: failed) }
+            let detail = ActivityDetail(subtitle: "Turn of 9:32 · 3 steps", headline: "Worked for 2m 4s", steps: [step("1", .read, "Read 3 files", false)], entries: [
+                .note(id: "a", text: "I will look at how the session is kept first."),
+                .phase(step("1", .read, "Read 3 files", false), calls: [step("1a", .read, "Read session.ts", false), step("1b", .read, "Read token.ts", false), step("1c", .read, "Read login.spec.ts", false)]),
+                .note(id: "b", text: "The refresh runs **after** the session ends. I will move it earlier in `session.ts`."),
+                .phase(step("2", .edit, "Edited session.ts", false), calls: [step("2a", .edit, "Edited session.ts", false)]),
+                .phase(step("3", .run, "Ran the tests", true), calls: [step("3a", .run, "npm test -- login", true), step("3b", .run, "npm test", false)]),
+            ], metrics: Samples.metrics)
+            openChat(pixel) { chat in
+                chat.subtitle = "Online · storefront"
+                chat.items = [
+                    ChatItem(id: "ask", .user("Fix the login test")),
+                    ChatItem(id: "who", .speaker(name: "Pixel", look: Samples.ghost, time: "9:32")),
+                    ChatItem(id: "work", .work("Worked for 2m 4s · 6 steps", running: false, detail: detail)),
+                    ChatItem(id: "text", .text("The test passes now.")),
+                ]
+            }
         default: return false
         }
         return true

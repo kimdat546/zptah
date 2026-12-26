@@ -26,9 +26,12 @@ struct ActivityScreen: View {
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressableStyle())
-            .disabled(activity.steps.isEmpty)
+            .disabled(activity.steps.isEmpty && activity.entries.isEmpty)
+            .accessibilityValue(showsSteps ? "Expanded" : "Collapsed")
             .padding(.top, 2)
-            if showsSteps, !activity.steps.isEmpty { StepList(steps: activity.steps).padding(.bottom, 4) }
+            if showsSteps, !activity.entries.isEmpty {
+                WorkEntryList(entries: activity.entries).padding(.bottom, 4)
+            } else if showsSteps, !activity.steps.isEmpty { StepList(steps: activity.steps).padding(.bottom, 4) }
 
             if !activity.files.isEmpty {
                 label("Changed \(Format.plural(activity.changedFiles ?? activity.files.count, "file"))", top: 6)

@@ -101,6 +101,21 @@ public struct FileDiff: Hashable, Sendable {
     }
 }
 
+/// One part of a turn's work, in the order it happened.
+public enum WorkEntry: Identifiable, Hashable, Sendable {
+    /// What the agent wrote between two steps, as Markdown.
+    case note(id: String, text: String)
+    /// Work under one label, and each thing that was done for it.
+    case phase(WorkStepRow, calls: [WorkStepRow])
+
+    public var id: String {
+        switch self {
+        case .note(let id, _): id
+        case .phase(let step, _): step.id
+        }
+    }
+}
+
 /// S05: what a turn did.
 public struct ActivityDetail: Hashable, Sendable {
     public struct Preview: Hashable, Sendable {
@@ -120,6 +135,8 @@ public struct ActivityDetail: Hashable, Sendable {
     /// "Worked for 2m 4s"
     public var headline: String
     public var steps: [WorkStepRow]
+    /// The same steps with the agent's notes between them. Empty when the computer sent neither notes nor labels.
+    public var entries: [WorkEntry]
     /// Diffs and command output are not sent to a phone today: empty from the real link.
     public var files: [FileDiff]
     /// How many files changed, when that is more than the diffs that came.
@@ -128,10 +145,11 @@ public struct ActivityDetail: Hashable, Sendable {
     public var preview: Preview?
     public var metrics: TurnMetrics?
 
-    public init(subtitle: String, headline: String, steps: [WorkStepRow], files: [FileDiff] = [], changedFiles: Int? = nil, commands: [String] = [], preview: Preview? = nil, metrics: TurnMetrics? = nil) {
+    public init(subtitle: String, headline: String, steps: [WorkStepRow], entries: [WorkEntry] = [], files: [FileDiff] = [], changedFiles: Int? = nil, commands: [String] = [], preview: Preview? = nil, metrics: TurnMetrics? = nil) {
         self.subtitle = subtitle
         self.headline = headline
         self.steps = steps
+        self.entries = entries
         self.files = files
         self.changedFiles = changedFiles
         self.commands = commands

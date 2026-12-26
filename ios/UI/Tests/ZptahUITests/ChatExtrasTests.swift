@@ -66,4 +66,42 @@ final class ChatExtrasTests: XCTestCase {
         XCTAssertTrue(long.truncated)
         XCTAssertEqual(long.text.utf8.count, ProjectFile.shown)
     }
+
+    // MARK: What a turn did
+
+    private func object(_ text: String) throws -> Wire.Object { try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? Wire.Object) }
+
+    private func rows(_ items: String, speaker: MonoSummary? = nil) throws -> [ChatItem] {
+        Wire.rows(of: try object(#"{"id":"t","items":[\#(items)]}"#), isLast: true, speaker: speaker, ref: ChatRef(.session, id: "s", title: "S"), now: Date(timeIntervalSince1970: 1_800_000_000))
+    }
+
+    func testNotesAndLabelsOfATurnAreInItsActivityAndNotInTheChat() throws {
+        let rows = try rows("""
+        {"type":"header","id":"h","live":false,"durationMs":5000,"entries":[
+          {"type":"prose","id":"r1","text":"First I look."},
+          {"type":"phase","id":"p1","kind":"research","title":"Read 2 files","steps":[{"id":"1","label":"Read a.ts"},{"id":"2","label":"Read b.ts","failed":true}]},
+          {"type":"prose","id":"r2","text":""},
+          {"type":"prose","id":"r3","text":"Now I change it."},
+          {"type":"phase","id":"p2","kind":"edit","steps":[{"id":"3","label":"Edited a.ts"}]}]},
+        {"type":"text","id":"x","text":"Done"}
+        """)
+        XCTAssertEqual(rows.count, 2, "the chat is as long as before")
+        guard case .work(let label, _, let detail?) = rows[0].content else { return XCTFail("no work line") }
+        XCTAssertEqual(label, "Worked for 5s · 3 steps")
+        XCTAssertEqual(detail.steps.map(\.label), ["Read 2 files", "Edited a.ts"])
+        let read = detail.entries.map { entry -> String in
+            switch entry {
+            case .note(_, let text): text
+            case .phase(let step, let calls): "\(step.label): \(calls.map { $0.label + ($0.failed ? "!" : "") }.joined(separator: ", "))"
+            }
+        }
+        XCTAssertEqual(read, ["First I look.", "Read 2 files: Read a.ts, Read b.ts!", "Now I change it.", "Edited a.ts: Edited a.ts"])
+        XCTAssertEqual(Set(detail.entries.map(\.id)).count, 4, "one id each")
+    }
+
+    func testATurnWithOnlyNotesCanBeOpened() throws {
+        let rows = try rows(#"{"type":"header","id":"h","live":false,"durationMs":5000,"entries":[{"type":"prose","id":"r","text":"A note"}]}"#)
+        guard case .work(_, _, let detail?) = rows.first?.content else { return XCTFail("nothing to open") }
+        XCTAssertEqual(detail.entries.count, 1)
+    }
 }

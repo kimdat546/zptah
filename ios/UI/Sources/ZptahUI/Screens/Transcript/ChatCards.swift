@@ -85,14 +85,73 @@ struct StepList: View {
 
     private var rail: some View { Rectangle().fill(Tone.rail).frame(width: 1).frame(maxHeight: .infinity) }
 
-    private func icon(_ kind: WorkStepRow.Kind) -> IconName {
-        switch kind {
+    private func icon(_ kind: WorkStepRow.Kind) -> IconName { kind.icon }
+}
+
+private extension WorkStepRow.Kind {
+    var icon: IconName {
+        switch self {
         case .read: .file
         case .edit: .edit
         case .run: .terminal
         case .agent: .bot
         case .search: .search
         case .other: .circle
+        }
+    }
+}
+
+/// The work of a turn with the agent's notes between the steps. Every step is closed until it is tapped.
+struct WorkEntryList: View {
+    let entries: [WorkEntry]
+    @State private var open: Set<String> = []
+
+    var body: some View {
+        // Lazy: a long turn has hundreds of steps, and a note is Markdown.
+        LazyVStack(alignment: .leading, spacing: 4) {
+            ForEach(entries) { entry in
+                switch entry {
+                case .note(_, let text): MarkdownView(text: text, color: Tone.soft).padding(.vertical, 6)
+                case .phase(let step, let calls): phase(step, calls)
+                }
+            }
+        }
+    }
+
+    @ViewBuilder private func phase(_ step: WorkStepRow, _ calls: [WorkStepRow]) -> some View {
+        // A step with one label says nothing more when it is opened.
+        let opens = calls.count > 1 || calls.contains { $0.label != step.label }
+        let isOpen = open.contains(step.id)
+        Button { if isOpen { open.remove(step.id) } else { open.insert(step.id) } } label: {
+            HStack(spacing: 12) {
+                Icon(step.kind.icon, size: 16).foregroundStyle(step.failed ? Tone.danger : Tone.muted).frame(width: 18)
+                Text(step.label).type(.labelRegular, Tone.soft).multilineTextAlignment(.leading).frame(maxWidth: .infinity, alignment: .leading)
+                if step.failed { Text("Failed").type(.meta, Tone.danger) }
+                if opens {
+                    if calls.count > 1 { Text("\(calls.count)").type(.meta, Tone.muted) }
+                    Icon(isOpen ? .chevronDown : .chevronRight, size: 16).foregroundStyle(Tone.muted)
+                }
+            }
+            .frame(minHeight: Metric.touch)
+            .contentShape(Rectangle())
+        }
+        .buttonStyle(PressableStyle())
+        .allowsHitTesting(opens)
+        .accessibilityLabel(step.failed ? "\(step.label), failed" : step.label)
+        .accessibilityValue(!opens ? "" : "\(calls.count == 1 ? "1 step" : "\(calls.count) steps"), \(isOpen ? "expanded" : "collapsed")")
+        .accessibilityRemoveTraits(opens ? [] : .isButton)
+        if isOpen {
+            VStack(alignment: .leading, spacing: 6) {
+                ForEach(calls) { call in
+                    Text(call.label).type(.meta, call.failed ? Tone.danger : Tone.muted)
+                        .frame(maxWidth: .infinity, alignment: .leading)
+                        .accessibilityLabel(call.failed ? "\(call.label), failed" : call.label)
+                }
+            }
+            .padding(.leading, 12)
+            .overlay(alignment: .leading) { Rectangle().fill(Tone.rail).frame(width: 1) }
+            .padding(.leading, 9)
+            .padding(.bottom, 6)
         }
     }
 }

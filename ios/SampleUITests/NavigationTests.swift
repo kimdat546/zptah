@@ -88,6 +88,23 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    func testTheNotesAndStepsOfATurnOpenClosed() {
+        launch("-screen", "turnWork")
+        XCTAssertFalse(app.staticTexts["I will look at how the session is kept first."].waitForExistence(timeout: 1), "not in the chat")
+        let work = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Worked for'")).firstMatch
+        tapAtRest(work)
+        XCTAssertTrue(app.staticTexts["I will look at how the session is kept first."].waitForExistence(timeout: 5))
+        XCTAssertFalse(app.staticTexts["Read token.ts"].exists, "closed at first")
+        shot("work-closed")
+        let phase = app.buttons["Read 3 files"].firstMatch
+        XCTAssertEqual(phase.value as? String, "3 steps, collapsed")
+        tapAtRest(phase)
+        XCTAssertTrue(app.staticTexts["Read token.ts"].waitForExistence(timeout: 5))
+        tapAtRest(app.buttons["Ran the tests, failed"].firstMatch)
+        XCTAssertTrue(app.staticTexts["npm test -- login, failed"].waitForExistence(timeout: 5))
+        shot("work-open")
+    }
+
     // MARK: Tabs
 
     func testTabsOpenTheirScreens() {
