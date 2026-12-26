@@ -32,7 +32,7 @@ struct HomeScreen: View {
                     readOnlyBanner.padding(.top, 14)
                 }
                 if !store.loaded {
-                    if store.loadFailed { failed } else {
+                    if store.loadFailed { WorkspaceFailed(store: store) } else {
                         skeleton("Monos", rows: 3).padding(.top, 14)
                         skeleton("Recent sessions", rows: 7).padding(.top, 18)
                     }
@@ -109,20 +109,6 @@ struct HomeScreen: View {
         guard stale else { return name }
         if store.computer.status == .noRelay, let at = store.savedAt { return "\(name), saved at \(at.formatted(.dateTime.hour(.defaultDigits(amPM: .omitted)).minute()))" }
         return "\(name), saved copy"
-    }
-
-    @ViewBuilder private var failed: some View {
-        EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not load your workspace", message: "\(store.computer.name) is connected but did not answer. Try again.")
-            .padding(.top, 43)
-        VStack(spacing: 10) {
-            Button { store.wait("read/workspace") { await store.backend?.refresh() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
-                .buttonStyle(PillButtonStyle(height: 50))
-            Button("Switch computer") {
-                if store.computersBackend != nil { store.sessionSheet = .switchComputer } else { store.backend?.switchComputer() }
-            }
-            .buttonStyle(PillButtonStyle(variant: .ghost))
-        }
-        .padding(.top, 24)
     }
 
     private func skeleton(_ title: String, rows: Int) -> some View {

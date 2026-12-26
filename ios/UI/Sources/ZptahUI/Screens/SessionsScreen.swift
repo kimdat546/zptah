@@ -17,7 +17,9 @@ struct SessionsScreen: View {
         TabScreen(store: store, title: "Sessions", topRequest: topRequest) {
             ConnectionBanner(store: store)
             if !store.loaded {
-                LoadingRows(count: 7, computer: store.computer.name).padding(.top, 14).accessibilityElement(children: .ignore).accessibilityLabel("Loading sessions")
+                if store.loadFailed { WorkspaceFailed(store: store, title: "Could not load your sessions") } else {
+                    LoadingRows(count: 7, computer: store.computer.name).padding(.top, 14).accessibilityElement(children: .ignore).accessibilityLabel("Loading sessions")
+                }
             } else {
                 chips.padding(.top, 14)
                 if store.sessions.isEmpty {

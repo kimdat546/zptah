@@ -61,12 +61,13 @@ struct ReadFailure: View {
     var icon: IconName = .warning
     let problem: ReadProblem
     var top: CGFloat = 60
+    var variant: PillButtonStyle.Variant = .secondary
     let read: () async -> Void
 
     var body: some View {
         VStack(spacing: 24) {
             EmptyState(icon: icon, iconColor: Tone.warning, title: title, message: problem.message)
-            if problem.canRetry { WideButton(label: "Try again", icon: .refresh, variant: .secondary) { store.wait(key, read) } }
+            if problem.canRetry { WideButton(label: "Try again", icon: .refresh, variant: variant) { store.wait(key, read) } }
         }
         .padding(.top, top)
     }

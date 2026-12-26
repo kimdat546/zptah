@@ -29,6 +29,7 @@ struct InboxScreen: View {
                 .padding(.top, 14)
                 .padding(.bottom, 2)
             }
+            if !store.loaded, store.answeredNotice == nil { unread }
             ForEach(store.answeredNotice == nil ? items : []) { item in
                 Group {
                     switch item {
@@ -56,7 +57,12 @@ struct InboxScreen: View {
                 .padding(.top, 10)
             }
             if items.isEmpty, store.loaded, store.answeredNotice == nil {
-                EmptyState(icon: .success, iconColor: Tone.success, title: "You're all caught up", message: "Approvals and questions from your Monos and sessions land here.").padding(.top, 20)
+                if store.computer.status == .online {
+                    EmptyState(icon: .success, iconColor: Tone.success, title: "You're all caught up", message: "Approvals and questions from your Monos and sessions land here.").padding(.top, 20)
+                } else {
+                    // Something may wait by now: this phone cannot know.
+                    EmptyState(icon: .clock, title: "Nothing was waiting", message: "That is the last this phone heard. New approvals and questions show once \(store.computer.name) is connected.").padding(.top, 20)
+                }
                 if !store.lookBack.isEmpty {
                     PartLabel(text: "Look back").padding(.top, 30)
                     RowGroup(store.lookBack, id: \.self) { entry in
@@ -72,6 +78,18 @@ struct InboxScreen: View {
         .animation(.easeOut(duration: 0.2), value: store.inbox)
         .bottomSheet(item: Binding(get: { alwaysChat?.sheet }, set: { if $0 == nil { alwaysChat = nil } }), height: ChatSheetView.height) { sheet in
             if let alwaysChat { ChatSheetView(store: store, chat: alwaysChat, sheet: sheet) { self.alwaysChat = nil } }
+        }
+    }
+
+    /// Nothing was read yet, which must not look like nothing waits.
+    @ViewBuilder private var unread: some View {
+        switch store.computer.status {
+        case .offline, .noRelay:
+            EmptyState(icon: .clock, title: "Not loaded yet", message: "Approvals and questions show once \(store.computer.name) is connected.").padding(.top, 20)
+        case .online, .connecting, .reconnecting:
+            if store.loadFailed { WorkspaceFailed(store: store, title: "Could not load your Inbox") } else {
+                LoadingRows(count: 3, computer: store.computer.name).padding(.top, 14)
+            }
         }
     }
 

@@ -175,6 +175,24 @@ struct ConnectionBanner: View {
     }
 }
 
+/// S149: the computer is connected and sent nothing yet that Home, Sessions and the Inbox could show.
+struct WorkspaceFailed: View {
+    let store: AppStore
+    var title = "Could not load your workspace"
+
+    var body: some View {
+        VStack(spacing: 10) {
+            ReadFailure(store: store, key: "read/workspace", title: title, problem: ReadProblem("\(store.computer.name) is connected but did not answer. Try again."), top: 43, variant: .primary) {
+                await store.backend?.refresh()
+            }
+            Button("Switch computer") {
+                if store.computersBackend != nil { store.sessionSheet = .switchComputer } else { store.backend?.switchComputer() }
+            }
+            .buttonStyle(PillButtonStyle(variant: .ghost))
+        }
+    }
+}
+
 /// A page the design has and the app does not have yet.
 struct UpcomingScreen: View {
     let title: String
