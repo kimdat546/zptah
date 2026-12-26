@@ -557,6 +557,7 @@ const ticketOf = async (p: Phone, over: Record<string, unknown>) => {
 const FURTHER: { feature: string; over: Record<string, unknown>; kind: "mono-browser-ticket" | "mono-reset-ticket"; bound: Record<string, unknown>; audit: string }[] = [
   { feature: "mono-reset", over: RESET, kind: "mono-reset-ticket", bound: { monoId: "mono-1" }, audit: "mono.reset.ticket" },
   { feature: "mono-reset", over: { ...RESET, action: "mono-reset-files" }, kind: "mono-reset-ticket", bound: { monoId: "mono-1" }, audit: "mono.reset.ticket" },
+  { feature: "mono-delete", over: { ...RESET, action: "mono-delete" }, kind: "mono-reset-ticket", bound: { monoId: "delete:mono-1" }, audit: "mono.reset.ticket" },
 ];
 /** What a ticket for anything else would be spent on. */
 const SPENDS = [
@@ -666,7 +667,7 @@ describe("the further actions", () => {
 
   it("a Mono id that means something else to a ticket is refused", async () => {
     const p = await phone();
-    for (const action of ["mono-full-access", "mono-reset", "mono-reset-files"]) {
+    for (const action of ["mono-full-access", "mono-reset", "mono-reset-files", "mono-delete"]) {
       for (const monoId of ["vault", "delete:mono-1", "delete:", "", undefined, "x".repeat(250)]) {
         expect((await startAction(p, { action, monoId })).res.status, `${action} ${monoId}`).toBe(400);
       }

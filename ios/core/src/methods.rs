@@ -41,10 +41,11 @@ pub const APP_METHODS: &[&str] = &[
     "session.resumeUsageAtReset",
     "sessions.handoff",
     "cloud.resume",
-    // 3.6: Monos. `mono.delete` and `mono.saveFile` are denied to the web, so the app has neither.
+    // 3.6: Monos. `mono.saveFile` is denied to the web, so the app has not got it. `mono.delete`: see `AHEAD`.
     "mono.create",
     "mono.update",
     "mono.reset",
+    "mono.delete",
     "mono.profile",
     "mono.runAction",
     "mono.board",
@@ -107,6 +108,10 @@ pub const APP_METHODS: &[&str] = &[
     "device.deny",
 ];
 
+/// Methods that methods.json still denies while a newer desktop already takes them. The app offers `mono.delete` only to a
+/// desktop that advertises `monoDelete`; every other desktop refuses it. Remove an entry once its class is an allowed one.
+pub const AHEAD: &[&str] = &["mono.delete"];
+
 /// Classes a web device may use. `denied`, `unsupportedWeb` and `terminal` (needs a passkey ticket) are not sent.
 pub const ALLOWED_CLASSES: &[&str] = &["read", "control", "param"];
 
@@ -141,7 +146,8 @@ pub fn method_class(method: &str) -> Option<&'static str> {
 /// True when this client may send `method`.
 pub fn is_allowed(method: &str) -> bool {
     APP_METHODS.contains(&method)
-        && method_class(method).is_some_and(|class| ALLOWED_CLASSES.contains(&class))
+        && method_class(method)
+            .is_some_and(|class| ALLOWED_CLASSES.contains(&class) || AHEAD.contains(&method))
 }
 
 /// True for a call that changes something. Its command id is kept for the user's retry, so that the desktop answers the

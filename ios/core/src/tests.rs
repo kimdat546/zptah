@@ -470,7 +470,7 @@ fn session_refuses_methods_outside_the_allow_list() {
     feed(&mut session, desktop.send(&confirmed()));
     for method in [
         "terminal.open",
-        "mono.delete",
+        "mono.saveFile",
         "device.enroll",
         "vault.reveal",
         "not.a.method",
@@ -705,7 +705,7 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
         let class = methods::method_class(method)
             .unwrap_or_else(|| panic!("{method} is not in methods.json"));
         assert!(
-            methods::ALLOWED_CLASSES.contains(&class),
+            methods::ALLOWED_CLASSES.contains(&class) || methods::AHEAD.contains(method),
             "{method} has class {class}"
         );
         assert!(methods::is_allowed(method));
@@ -721,7 +721,6 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
         "vault.remove",
         "device.confirm",
         "workflows.list",
-        "mono.delete",
         "mono.saveFile",
         "device.enroll",
     ] {

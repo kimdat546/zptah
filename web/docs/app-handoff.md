@@ -15,6 +15,7 @@ body size, `Origin`, rate limit, session and any database access.
 | Choose projects and Monos, Control | yes: in the same dialog on the computer, or later on the device's row | that way, or the web sheet to add from the phone (needs Control) |
 | Full access for a Mono | yes: on the computer | that way, or the web sheet (needs Control) |
 | Reset a Mono's conversation | yes: on the computer | the web sheet, once turned on (`mono-reset`) |
+| Delete a Mono | yes: on the computer | the web sheet, once turned on (`mono-delete`) and once the computer takes it (`monoDelete`) |
 | Terminal, vault values, revoking, passkeys, codes, Mono browser | on the computer or the web app | unchanged: the app says where |
 
 No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets`,
@@ -30,6 +31,7 @@ the names (`features`), so it offers only what this server takes.
 | Name | Actions (`action` of a request) | Ticket |
 |---|---|---|
 | `mono-reset` | `mono-reset`; `mono-reset-files` also deletes the provider's session files | `mono_reset_tickets`, the Mono |
+| `mono-delete` | `mono-delete`, for a desktop that advertises `monoDelete` | `mono_reset_tickets`, `delete:<Mono id>` |
 
 The action's name carries everything the page has to say, so the page takes its words from the server's row and never from the
 link. The name of a Mono is the exception: the server does not know it (see Limits).

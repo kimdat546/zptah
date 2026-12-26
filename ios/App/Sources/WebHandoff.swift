@@ -110,11 +110,13 @@ enum HandoffAction: String {
     case monoFullAccess = "mono-full-access"
     case monoReset = "mono-reset"
     case monoResetFiles = "mono-reset-files"
+    case monoDelete = "mono-delete"
 }
 
 /// A group of actions that the server's owner turns on (`APP_HANDOFF_ACTIONS`).
 enum HandoffFeature: String {
     case monoReset = "mono-reset"
+    case monoDelete = "mono-delete"
 }
 
 extension AppModel {

@@ -72,7 +72,7 @@
     // (docs/app-handoff.md). Anything else is off: the routes answer 404.
     "APP_HANDOFF": "off",
     // Only with APP_HANDOFF "on": what else the app may ask for, separated by commas. Each name is off until it is listed
-    // (docs/app-handoff.md "Turning actions on"): mono-reset.
+    // (docs/app-handoff.md "Turning actions on"): mono-reset, mono-delete.
     "APP_HANDOFF_ACTIONS": "",
     // Registered users for the whole instance, incl. blocked. "0" means unlimited (self-host default).
     "MAX_USERS": "150",

@@ -1,4 +1,5 @@
 import XCTest
+import ZptahSampleData
 @testable import ZptahUI
 @testable import ZptahWire
 
@@ -59,5 +60,21 @@ final class MonoTests: XCTestCase {
     func testUpdatesNeverCarryAccess() {
         XCTAssertEqual(Wire.updateParams(.look(MonoLook(.dino, MonoLook.violet))).keys.sorted(), ["color", "mascot"])
         XCTAssertEqual(Wire.updateParams(.addProject("p"))["addProject"] as? String, "p")
+    }
+
+    @MainActor func testADeletedMonoLeavesWithItsPagesOnlyOnceItIsGone() async {
+        let store = SampleBackend(.full, delay: .zero).store
+        let mono = store.monos[0], other = store.monos[1]
+        store.path = [.monos(.list), .chat(mono.chat), .monos(.details(mono: mono.id)), .monos(.tasks(mono: mono.id))]
+        store.monoSheet = .delete(mono)
+        let task = store.delete(mono)
+        XCTAssertNil(store.monoSheet)
+        XCTAssertTrue(store.monos.contains(mono), "not before the computer said so")
+        XCTAssertEqual(store.changes.waiting, "Deleting \(mono.name)…")
+        await task?.value
+        XCTAssertFalse(store.monos.contains { $0.id == mono.id })
+        XCTAssertTrue(store.monos.contains { $0.id == other.id })
+        XCTAssertEqual(store.path, [.monos(.list)])
+        XCTAssertEqual(store.toast, "\(mono.name) was deleted")
     }
 }

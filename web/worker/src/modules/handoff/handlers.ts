@@ -80,7 +80,10 @@ const TICKET_OF: Record<AppHandoffAction, TicketKind> = {
   "mono-full-access": "mono-browser",
   "mono-reset": "mono-reset",
   "mono-reset-files": "mono-reset",
+  "mono-delete": "mono-reset",
 };
+/** What a Mono ticket is bound to: the Mono, or `delete:<id>`, which the desktop asks for before it deletes one. A reset ticket so never deletes. */
+const scopeOf = (action: AppHandoffAction, monoId: string | null): string | null => (action === "mono-delete" ? `delete:${monoId}` : monoId);
 /** Each kind keeps the lifetime, allowance and audit action that a ticket from the web app has. */
 const TICKETS = {
   selection: { ttl: SELECTION_TICKET_TTL_SECONDS, limit: null, audit: "selection.ticket" },
@@ -319,7 +322,7 @@ export const exchangeAction: Handler<AppEnv> = async (c) => {
   const mint =
     kind === "selection"
       ? c.env.DB.prepare(MINT_SELECTION_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, now, expiresAt, ...valid)
-      : c.env.DB.prepare(kind === "mono-reset" ? MINT_RESET_TICKET_SQL : MINT_MONO_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, monoId, now, expiresAt, ...valid);
+      : c.env.DB.prepare(kind === "mono-reset" ? MINT_RESET_TICKET_SQL : MINT_MONO_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, scopeOf(action, monoId), now, expiresAt, ...valid);
   const results = await c.env.DB.batch([
     c.env.DB.prepare(USE_ACTION_CODE_SQL).bind(now, codeHash),
     mint,

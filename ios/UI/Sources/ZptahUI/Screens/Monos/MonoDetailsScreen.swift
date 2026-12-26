@@ -105,13 +105,7 @@ struct MonoDetailsScreen: View {
             habits(details)
             documents(details)
             mind(details)
-            if store.monosBackend?.offersReset == true, store.canAnswerNow {
-                Card {
-                    Button { store.monoSheet = .reset(summary) } label: { ListRow(icon: .trash, title: "Reset conversation", iconColor: Tone.danger, titleColor: Tone.danger, trailing: .none) }
-                        .buttonStyle(RowButtonStyle())
-                }
-                .padding(.top, 18)
-            }
+            MonoEndings(store: store, mono: summary).padding(.top, 18)
             if store.showsStateGallery { Color.clear.frame(height: 400) }
         }
     }

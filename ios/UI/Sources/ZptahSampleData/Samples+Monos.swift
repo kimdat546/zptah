@@ -50,6 +50,9 @@ extension SampleBackend {
         case "s52":
             details("mind")
             store.monoSheet = .reset(Samples.pixelDetails)
+        case "delete-mono":
+            details("mind")
+            store.monoSheet = .delete(Samples.pixelDetails)
         case "s165":
             var first = Samples.pixelDetails
             first.line = "The notes are ready"
@@ -195,6 +198,8 @@ extension SampleBackend: MonosBackend {
     public var fullAccessElsewhere: String? { nil }
     public var offersReset: Bool { true }
     public var resetElsewhere: String? { nil }
+    public var offersDelete: Bool { true }
+    public var deleteElsewhere: String? { nil }
 
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
@@ -304,6 +309,10 @@ extension SampleBackend: MonosBackend {
     }
 
     public func wasReset(mono: String) async throws -> Bool { openChats.first { $0.ref.id == mono }?.items.isEmpty == true }
+
+    public func delete(mono: String) async throws { try await answered { store.monos.removeAll { $0.id == mono } } }
+
+    public func isGone(mono: String) async throws -> Bool { !store.monos.contains { $0.id == mono } }
 
     public func turnOnFullAccess(mono: String) async throws {
         var catalog = monoCatalogs[mono] ?? Samples.catalog(access: "auto")

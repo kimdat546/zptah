@@ -31,6 +31,14 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
     ...reset(computer),
     facts: [{ icon: "trash", title: "Session files are deleted too", description: `The AI provider's files of this conversation on ${computer}. They can't be recovered.` }],
   }),
+  "mono-delete": (computer) => ({
+    title: "Delete a Mono?",
+    description: `This Mono is removed from ${computer} for good and its running work stops. This can't be undone from the app.`,
+    facts: [
+      { icon: "trash", title: "Removed", description: "The Mono itself, its browser data and its action log" },
+      { icon: "file", title: "Kept", description: `Its saved conversation, sessions and notes, and its folder on ${computer} with its soul, memory and habits` },
+    ],
+  }),
 };
 
 export const wordsOf = (action: AppHandoffAction, computer: string): ActionWords => WORDS[action](computer);

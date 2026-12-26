@@ -203,6 +203,37 @@ extension LinkBackend: MonosBackend {
         return Set(turns.compactMap { $0["id"] as? String })
     }
 
+    var offersDelete: Bool { model.computerTakes("monoDelete") }
+    var deleteElsewhere: String? { elsewhere(.monoDelete, "Delete it") }
+
+    func delete(mono: String) async throws {
+        if let deleteElsewhere { throw BackendError(deleteElsewhere) }
+        guard offersDelete else { throw BackendError("\(store.computer.name) does not take this from a phone. Delete it there.") }
+        let ticket = try await model.ticket(.monoDelete, mono: (mono, name(of: mono)))
+        do {
+            _ = try await ask("mono.delete", ["monoId": mono, "ticket": ticket])
+        } catch let refused as SendRefused where refused.code != "timeout" {
+            // No error proves that the Mono is still there, so the computer is asked first.
+            let gone: Bool
+            do { gone = try await isGone(mono: mono) } catch {
+                throw SendRefused(code: "timeout", message: "The computer did not say whether the Mono is still there.")
+            }
+            guard gone else { throw refused }
+        }
+        deletedMonos.insert(mono)
+        await refresh()
+    }
+
+    func isGone(mono: String) async throws -> Bool {
+        do {
+            _ = try await ask("mono.profile", ["monoId": mono])
+            return false
+        } catch let refused as SendRefused where refused.message == "Mono is no longer available" {
+            deletedMonos.insert(mono)
+            return true
+        }
+    }
+
     /// For the server's page. A Mono just made may not be in the list on screen yet.
     private func name(of mono: String) -> String {
         let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }

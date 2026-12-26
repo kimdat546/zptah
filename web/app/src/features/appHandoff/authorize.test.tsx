@@ -181,6 +181,17 @@ describe("/authorize", () => {
     expect(screen.getByText(/The device that asks\. Its key: abab/)).toBeInTheDocument();
   });
 
+  it("mono-delete says what is removed and what is kept", async () => {
+    answers.describe = [200, { ...MONO, action: "mono-delete" }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops`);
+    expect(await screen.findByRole("heading", { name: "Delete a Mono?" })).toBeInTheDocument();
+    expect(screen.getByText(/removed from Work Mac for good/)).toBeInTheDocument();
+    expect(screen.getByText(/browser data and its action log/)).toBeInTheDocument();
+    expect(screen.getByText(/saved conversation, sessions and notes.*soul, memory and habits/)).toBeInTheDocument();
+    expect(screen.getByText("Ops")).toBeInTheDocument();
+    expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
+  });
+
   it("an ended request offers only the way back", async () => {
     answers.describe = [404, { error: "gone", code: "not_found" }];
     open();

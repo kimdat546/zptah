@@ -12,7 +12,7 @@ final class WebHandoffTests: XCTestCase {
     private let request = String(repeating: "r", count: 43)
     private let code = String(repeating: "c", count: 43)
     private let key = Data(repeating: 7, count: 32)
-    private static let features = ["mono-reset"]
+    private static let features = ["mono-reset", "mono-delete"]
 
     override func setUp() async throws {
         FakeServer.reset()
@@ -333,6 +333,76 @@ final class WebHandoffTests: XCTestCase {
         link?.answer("conversation.read", turns())
         await refused("timeout") { try await backend.reset(mono: "m1", deleteFiles: false) }
         await refused { _ = try await backend.wasReset(mono: "m1") }
+    }
+
+    // MARK: Delete
+
+    private let gone: Result<String, Error> = .failure(LinkError.Desktop(message: "Mono is no longer available", code: nil, retryAfter: nil))
+
+    func testDeletingSendsATicketForThatMonoAndNeedsTheComputersWord() async throws {
+        let backend = await connect(capabilities: ["monoDelete"])
+        defer { backend.close() }
+        XCTAssertTrue(backend.offersDelete)
+        XCTAssertNil(backend.deleteElsewhere)
+        try await backend.delete(mono: "m1")
+        XCTAssertEqual(body("POST /api/app/actions/start")["action"] as? String, "mono-delete")
+        XCTAssertEqual(body("POST /api/app/actions/start")["monoId"] as? String, "m1")
+        let sent = link?.requests("mono.delete").last?.params ?? [:]
+        XCTAssertEqual(sent["monoId"] as? String, "m1")
+        XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+
+        link?.listener.onState(stateJson: JSON.text(["capabilities": ["monoReset"]]))
+        await until("a computer without it") { !backend.offersDelete }
+        await refused { try await backend.delete(mono: "m2") }
+        XCTAssertEqual(link?.requests("mono.delete").count, 1)
+    }
+
+    func testAServerThatDoesNotTakeADeleteOrACancelledPageDeletesNothing() async {
+        let backend = await connect(capabilities: ["monoDelete"])
+        defer { backend.close() }
+        page { "error=cancelled&state=\($0)" }
+        await refused("cancelled") { try await backend.delete(mono: "m1") }
+        model.handoffFeatures = ["mono-reset"]
+        XCTAssertNotNil(backend.deleteElsewhere)
+        await refused { try await backend.delete(mono: "m1") }
+        XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, 1)
+        XCTAssertTrue(link?.requests("mono.delete").isEmpty ?? false)
+    }
+
+    func testAfterAnyErrorTheComputerSaysWhetherTheMonoIsGone() async throws {
+        let backend = await connect(capabilities: ["monoDelete"])
+        defer { backend.close() }
+        // Refused and still there: the computer's own reason.
+        link?.answer("mono.delete", .failure(LinkError.Desktop(message: "This Mono is being reset", code: "busy", retryAfter: nil)))
+        await refused("busy") { try await backend.delete(mono: "m1") }
+        // Refused, and nobody can say: unknown, not refused.
+        link?.answer("mono.profile", .failure(LinkError.Desktop(message: "Not selected", code: "not_selected", retryAfter: nil)))
+        await refused("timeout") { try await backend.delete(mono: "m1") }
+        // An error, but the Mono is gone: deleted.
+        link?.answer("mono.profile", gone)
+        try await backend.delete(mono: "m1")
+        // The answer was lost: the shared check asks.
+        link?.answer("mono.delete", .failure(LinkError.SessionEnded))
+        await refused("timeout") { try await backend.delete(mono: "m2") }
+        XCTAssertFalse(backend.deletedMonos.contains("m2"))
+        let isGone = try await backend.isGone(mono: "m2")
+        XCTAssertTrue(isGone)
+        XCTAssertEqual(backend.deletedMonos, ["m1", "m2"])
+        XCTAssertEqual(link?.requests("mono.delete").count, 4, "each one asked for by hand")
+        XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, 4, "each with its own passkey")
+    }
+
+    func testADeletedMonoDoesNotComeBackFromAnOlderList() async throws {
+        let backend = await connect(capabilities: ["monoDelete"])
+        defer { backend.close() }
+        let list = JSON.text(["monos": [["id": "m1", "name": "Ops"], ["id": "m2", "name": "Scout"]]])
+        link?.answer("workspace.list", .success(list))
+        await backend.refresh()
+        await until("the list") { backend.store.monos.count == 2 }
+        // The next list is newer in one thing and still has the deleted one.
+        link?.answer("workspace.list", .success(JSON.text(["monos": [["id": "m1", "name": "Ops"], ["id": "m2", "name": "Scout 2"]]])))
+        try await backend.delete(mono: "m1")
+        await until("the new list, without it") { backend.store.monos.map(\.name) == ["Scout 2"] }
     }
 
     // MARK: New Mono

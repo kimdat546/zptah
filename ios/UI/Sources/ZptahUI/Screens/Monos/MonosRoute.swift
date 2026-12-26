@@ -17,6 +17,15 @@ public enum MonosRoute: Hashable, Sendable {
     case browser(mono: String)
     /// The states of a Mono that cannot be shown or changed, side by side (S168, samples only).
     case problems(mono: String)
+
+    /// The Mono the page is about.
+    var mono: String? {
+        switch self {
+        case .list, .hidden, .create: nil
+        case .createBrowser(let mono), .details(let mono), .file(let mono, _), .habit(let mono, _), .tasks(let mono), .log(let mono),
+             .sessions(let mono), .edit(let mono), .browser(let mono), .problems(let mono): mono
+        }
+    }
 }
 
 struct MonosDestination: View {

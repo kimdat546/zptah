@@ -31,6 +31,14 @@ public protocol MonosBackend: Backend {
     func reset(mono: String, deleteFiles: Bool) async throws
     /// After a lost answer: whether the chat has lost what it had before `reset`. Throws when that cannot be told.
     func wasReset(mono: String) async throws -> Bool
+    /// Whether the computer deletes a Mono for this phone.
+    var offersDelete: Bool { get }
+    /// Why a Mono cannot be deleted from here and where it can; `nil` when it can, after a passkey check.
+    var deleteElsewhere: String? { get }
+    /// Only reachable when `deleteElsewhere` is `nil`. An error means that the Mono is still there, except a lost answer.
+    func delete(mono: String) async throws
+    /// After a lost answer: whether the Mono is gone. Throws when that cannot be told.
+    func isGone(mono: String) async throws -> Bool
     /// Why Full access cannot be turned on from here and where it can; `nil` when it can, after a passkey check.
     var fullAccessElsewhere: String? { get }
     /// Only reachable when `fullAccessElsewhere` is `nil`.
