@@ -315,11 +315,14 @@ struct ChatScreen: View {
             // No other page is asked for on the way: the list is at its top until then.
             if let above, let at = chat.items.firstIndex(where: { $0.id == first }), at > 0 {
                 await driver.layout()
+                let before = driver.metrics?.above ?? above
                 proxy.scrollTo(first, anchor: .top)
-                await driver.layout()
-                // The first row had no gap above it.
-                let gap = isHidden(chat.items[at]) ? 0 : Self.space(before: chat.items[at].content, after: chat.items[at - 1].content)
-                driver.move(by: above - driver.aboveFirst + gap)
+                // Moved before the list is there, it would stay at the top and then be scrolled to the row without this.
+                if await driver.landed(below: before) {
+                    // The first row had no gap above it.
+                    let gap = isHidden(chat.items[at]) ? 0 : Self.space(before: chat.items[at].content, after: chat.items[at - 1].content)
+                    driver.move(by: above - driver.aboveFirst + gap)
+                }
             }
             chat.loadingOlder = false
             driver.note()

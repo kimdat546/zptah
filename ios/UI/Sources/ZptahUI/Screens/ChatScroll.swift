@@ -128,6 +128,19 @@ final class ScrollDriver {
         view?.layoutIfNeeded()
     }
 
+    /// Returns once the list has been scrolled down from `above`, and is laid out there. `ScrollViewReader` scrolls with
+    /// a later update of the views, which may be after the next layout. `false` when it did not: there was nowhere to go.
+    func landed(below above: CGFloat, within limit: Duration = .milliseconds(500)) async -> Bool {
+        let end = ContinuousClock.now + limit
+        while true {
+            await layout()
+            if let now = metrics, now.above > above + 1 { return true }
+            guard view != nil, ContinuousClock.now < end else { return false }
+            // Asleep and not in a loop, which could keep the views from being updated.
+            try? await Task.sleep(for: .milliseconds(4))
+        }
+    }
+
     func attach(_ found: UIScrollView) {
         guard view !== found else { return }
         view = found

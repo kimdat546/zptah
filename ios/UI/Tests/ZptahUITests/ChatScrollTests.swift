@@ -116,6 +116,22 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertEqual(step(&short, at(0, of: 500, page: 300), top: true, older: false), .none, "the keyboard does not move it")
     }
 
+    /// The place is corrected only where the list was scrolled to, however late that is.
+    @MainActor func testTheCorrectionWaitsForTheScroll() async {
+        let list = UIScrollView(frame: CGRect(x: 0, y: 0, width: 300, height: 600))
+        list.contentInsetAdjustmentBehavior = .never
+        list.contentSize = CGSize(width: 300, height: 9000)
+        let driver = ScrollDriver()
+        driver.attach(list)
+        DispatchQueue.main.asyncAfter(deadline: .now() + 0.08) { list.contentOffset.y = 5000 }
+        let landed = await driver.landed(below: 0, within: .seconds(5))
+        XCTAssertTrue(landed)
+        driver.move(by: -28)
+        XCTAssertEqual(list.contentOffset.y, 4972)
+        let again = await driver.landed(below: 4972, within: .milliseconds(30))
+        XCTAssertFalse(again, "nothing scrolled it")
+    }
+
     func testAChatThatDoesNotFillTheScreenLoadsMore() {
         var scroll = ChatScroll()
         XCTAssertEqual(step(&scroll, at(0, of: 200)), .loadOlder)
