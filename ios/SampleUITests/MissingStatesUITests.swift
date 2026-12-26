@@ -31,6 +31,7 @@ final class MissingStatesUITests: XCTestCase {
         launch("diff", "-readsFail", "changes")
         says("Could not load the changes")
         XCTAssertFalse(text("No longer changed").exists)
+        XCTAssertFalse(text("This may be out of date").exists, "nothing old is shown, so the failure is said once")
         retry()
         says("Wrap lines")
         launch("diff", "-readsHang", "changes")

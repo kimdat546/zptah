@@ -163,11 +163,12 @@ extension View {
 struct StaleChanges: View {
     let store: AppStore
     let ref: ProjectRef
-    /// The tabs say themselves that the computer is away (`GitGate`).
+    /// The diff page, which shows the changes only. The tabs show this next to what they have read, and say themselves
+    /// that the computer is away (`GitGate`).
     var saysOffline = false
 
     var body: some View {
-        if saysOffline || store.computer.status == .online, store.project.ref == ref, store.project.changes.value != nil || store.project.git.value != nil, let stale = store.project.stale {
+        if saysOffline || store.computer.status == .online, store.project.ref == ref, !saysOffline || store.project.changes.value != nil, let stale = store.project.stale {
             StaleNotice(store: store, key: "read/project",
                         problem: ReadProblem(stale == .offline ? "\(store.computer.name) is offline." : "\(store.computer.name) could not read it again.")) { await store.loadChanges(ref) }
                 .padding(.bottom, 14)
