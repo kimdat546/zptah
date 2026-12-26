@@ -26,10 +26,12 @@ final class ChatExtrasAppTests: XCTestCase {
         }
         FakeServer.on("POST /api/auth/logout")
         links = []
+        WritingDisk.app?.wipe()
         makeModel()
     }
 
     override func tearDown() async throws {
+        WritingDisk.app?.wipe()
         model.disconnect()
         model = nil
         WorkerAPI.testProtocols = []
@@ -172,5 +174,86 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertEqual(backend.store.changes.problem?.title, "Control was not requested")
         XCTAssertEqual(backend.store.controlAsk, .none)
         XCTAssertFalse(backend.store.showsControlRequest)
+    }
+
+    // MARK: Kept on disk
+
+    private func leave(_ words: String, on id: String, at place: ChatRef? = nil) async {
+        await connect(id)
+        let backend = LinkBackend(model: model)
+        backend.store.page(of: session).draft = words
+        if let place { backend.store.open(place) }
+        NotificationCenter.default.post(name: UIApplication.willResignActiveNotification, object: nil)
+        backend.close()
+    }
+
+    /// The app was ended and starts again.
+    private func restart() {
+        model.disconnect()
+        makeModel()
+    }
+
+    private func list(_ ids: [String]) {
+        FakeServer.on("GET /api/desktops", 200, ["desktops": ids.map { ["id": $0, "name": "Mac \($0)", "online": true] as [String: Any] }])
+    }
+
+    func testTheAppGoesBackToItsChatAndDraftAfterItWasEnded() async throws {
+        await leave("Half a sent", on: "A", at: session)
+        restart()
+        model.signedIn = true
+        model.prefs.owner = "u1"
+        list(["A"])
+        await model.loadDesktops()
+        await until("the last computer") { model.currentDesktop?.id == "A" && !links.isEmpty }
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        XCTAssertEqual(backend.store.path, [], "not before the computer's list is here")
+        backend.store.loaded = true
+        model.objectWillChange.send()
+        await until("the chat") { !backend.store.path.isEmpty }
+        XCTAssertEqual(backend.store.path, [.chat(session)])
+        XCTAssertEqual(backend.store.page(of: session).draft, "Half a sent")
+    }
+
+    func testANotificationGoesBeforeTheLastPlace() async throws {
+        await leave("", on: "A", at: session)
+        restart()
+        model.signedIn = true
+        model.prefs.owner = "u1"
+        list(["A"])
+        await model.loadDesktops()
+        await until("the last computer") { model.currentDesktop?.id == "A" }
+        model.pendingOpen = .settings
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        await until("the settings") { !backend.store.path.isEmpty }
+        backend.store.loaded = true
+        model.objectWillChange.send()
+        try await Task.sleep(for: .milliseconds(50))
+        XCTAssertEqual(backend.store.path, [.preferences(.notifications)])
+    }
+
+    func testSigningOutDeletesTheUnsentWords() async throws {
+        await leave("Words", on: "A", at: session)
+        XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "A").writing(session).draft, "Words")
+        model.signedIn = true
+        await model.signOut()
+        XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "A").writing(session).draft, "")
+        XCTAssertNil(WritingShelf(disk: WritingDisk.app!, computer: "A").lastPlace)
+    }
+
+    func testAForgottenComputerLeavesNoWords() async throws {
+        await leave("One", on: "A")
+        await leave("Two", on: "B")
+        model.forgetLocal("A")
+        XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "A").writing(session).draft, "")
+        XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "B").writing(session).draft, "Two")
+        // Removed from the account in another place.
+        await connect("A")
+        model.signedIn = true
+        model.prefs.owner = "u1"
+        list(["A"])
+        await model.loadDesktops()
+        XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "B").writing(session).draft, "")
     }
 }

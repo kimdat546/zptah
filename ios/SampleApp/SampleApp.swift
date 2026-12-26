@@ -86,6 +86,13 @@ struct SampleApp: App {
         if let tab = AppStore.Tab(rawValue: screen) { backend.store.tab = tab }
         if screen == "chat", let mono = backend.store.monos.first { backend.store.open(mono.chat) }
         backend.show(screen)
+        // For the UI tests: what is typed and the open chat outlive the app, as on a real computer.
+        if arguments.bool(forKey: "keepsWriting") {
+            let disk = WritingDisk(folder: FileManager.default.temporaryDirectory.appendingPathComponent("sample-unsent", isDirectory: true))
+            if arguments.bool(forKey: "startsFresh") { disk.wipe() }
+            backend.store.shelf = WritingShelf(disk: disk, computer: "sample")
+            if let place = backend.store.shelf.lastPlace { backend.store.goBack(to: place) }
+        }
         return backend
     }
 }

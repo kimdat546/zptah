@@ -45,12 +45,18 @@ final class LinkBackend: Backend {
     var machinesMissed = false
     private var updates: Set<AnyCancellable> = []
 
+    /// Where the app was before it was ended, until it is there again.
+    private var lastPlace: AppStore.Place?
+
     init(model: AppModel) {
         self.model = model
         desktopId = model.currentDesktop?.id
         store = AppStore(computer: Computer(name: model.currentDesktop?.name ?? "Computer", status: .reconnecting, canControl: false))
         store.backend = self
-        if let desktopId { store.shelf = model.shelf(desktopId) }
+        if let desktopId {
+            store.shelf = model.shelf(desktopId)
+            lastPlace = model.takeLastPlace(desktopId)
+        }
         // `objectWillChange` fires before the change; one hop later the values are the new ones.
         model.objectWillChange
             .receive(on: DispatchQueue.main)
@@ -143,6 +149,7 @@ final class LinkBackend: Backend {
             store.inbox = workspace.inbox
             store.loaded = true
         }
+        goBack()
         if let screen = model.pendingScreen {
             model.pendingScreen = nil
             show(screen)
@@ -159,6 +166,16 @@ final class LinkBackend: Backend {
             for kept in model.takeKeptReplies(id) { store.drafts[kept.chat] = kept.text }
         }
         openPending()
+    }
+
+    /// Once the list is here or the computer cannot be reached, under the loading screen. A link or a notification that
+    /// opened the app leads somewhere itself.
+    private func goBack() {
+        guard let place = lastPlace else { return }
+        if model.pendingScreen != nil || model.pendingRoute != nil || model.pendingOpen != nil || model.unknownLink { lastPlace = nil; return }
+        guard store.loaded || store.computer.status == .offline || store.computer.status == .noRelay else { return }
+        lastPlace = nil
+        store.goBack(to: place)
     }
 
     /// A notification or Live Activity of this computer, once its list is here or it cannot be reached.

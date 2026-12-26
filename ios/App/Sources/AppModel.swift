@@ -246,6 +246,8 @@ final class AppModel: ObservableObject {
         }
         if signedIn { shared.signedIn = true }
         // Here, not where a computer is opened: a session can end before one was.
+        accountData.onClear("unsent words and last place") { [weak self] in self?.dropWriting() }
+        if !signedIn { writingDisk?.wipe() }
         accountData.onClear("session defaults") { SessionDefault.clear() }
         watchLaunch()
     }
@@ -301,13 +303,32 @@ final class AppModel: ObservableObject {
 
     func shelf(_ desktopId: String) -> WritingShelf {
         if let held = shelves[desktopId] { return held }
-        let new = WritingShelf()
+        let new = writingDisk.map { WritingShelf(disk: $0, computer: desktopId) } ?? WritingShelf()
         shelves[desktopId] = new
         return new
     }
 
-    func clearAccount() {
+    /// Where the unsent words and the last place are kept.
+    private let writingDisk = WritingDisk.app
+    /// The computer that opened by itself after a start, which goes back to where the app was. Once.
+    private var goesBack: String?
+
+    func takeLastPlace(_ desktopId: String) -> AppStore.Place? {
+        guard goesBack == desktopId else { return nil }
+        goesBack = nil
+        return shelf(desktopId).lastPlace
+    }
+
+    /// A page that is still open must not write its words again after they were deleted.
+    private func dropWriting() {
+        for shelf in shelves.values { shelf.detach() }
         shelves = [:]
+        writingDisk?.wipe()
+        goesBack = nil
+    }
+
+    func clearAccount() {
+        dropWriting()
         accountTurn += 1
         disconnect()
         currentDesktop = nil
@@ -496,6 +517,9 @@ final class AppModel: ObservableObject {
             }
             desktops = listed
             desktopsRead = true
+            // A computer that was removed from the account elsewhere is forgotten too.
+            for id in shelves.keys where !listed.contains(where: { $0.id == id }) && id != currentDesktop?.id { shelves.removeValue(forKey: id)?.detach() }
+            writingDisk?.keep(only: listed.map(\.id) + [currentDesktop?.id].compactMap { $0 })
             error = nil
             shareWithExtensions()
             openLast()
@@ -511,6 +535,7 @@ final class AppModel: ObservableObject {
         guard !openedLast, !needsCodes else { return }
         openedLast = true
         guard currentDesktop == nil, let last = desktops.first(where: { $0.id == prefs.lastDesktopId }) else { return }
+        goesBack = last.id
         switchTo(last)
     }
 
@@ -914,7 +939,8 @@ final class AppModel: ObservableObject {
 
     /// What this phone kept about a computer it forgets. Its pinned key stays on purpose.
     func forgetLocal(_ desktopId: String) {
-        shelves[desktopId] = nil
+        shelves.removeValue(forKey: desktopId)?.detach()
+        writingDisk?.remove(desktopId)
         if prefs.lastDesktopId == desktopId { prefs.lastDesktopId = nil }
         SessionDefault.write(SessionDefault(), for: desktopId)
     }

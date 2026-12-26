@@ -146,6 +146,23 @@ final class NavigationTests: XCTestCase {
         shot("own-reply")
     }
 
+    func testADraftAndItsChatOutliveTheApp() {
+        launch("-keepsWriting", "YES", "-startsFresh", "YES")
+        tapAtRest(app.buttons["Sessions"].firstMatch)
+        tapAtRest(app.buttons["Home"].firstMatch)
+        tapAtRest(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Pixel'")).firstMatch)
+        let box = app.descendants(matching: .any).matching(NSPredicate(format: "elementType IN {49, 52} ")).firstMatch
+        XCTAssertTrue(box.waitForExistence(timeout: 5))
+        tapAtRest(box)
+        box.typeText("Half a sent")
+        Thread.sleep(forTimeInterval: 1.5)
+        app.terminate()
+        launch("-keepsWriting", "YES")
+        XCTAssertTrue(app.buttons["Send"].firstMatch.waitForExistence(timeout: 10), "in the chat again")
+        XCTAssertTrue(app.descendants(matching: .any).matching(NSPredicate(format: "value == 'Half a sent'")).firstMatch.waitForExistence(timeout: 5))
+        shot("draft-back")
+    }
+
     // MARK: Tabs
 
     func testTabsOpenTheirScreens() {

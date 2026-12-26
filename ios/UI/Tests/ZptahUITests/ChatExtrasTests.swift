@@ -127,4 +127,127 @@ final class ChatExtrasTests: XCTestCase {
         XCTAssertNil(try read("").first?.own)
         XCTAssertEqual(try read(#","reaction":"👍""#).first?.own?.reaction, "👍")
     }
+
+    // MARK: Kept on disk
+
+    private func folder() -> URL {
+        let url = FileManager.default.temporaryDirectory.appendingPathComponent("unsent-\(UUID())")
+        addTeardownBlock { try? FileManager.default.removeItem(at: url) }
+        return url
+    }
+
+    private func files(_ folder: URL) -> [URL] { (try? FileManager.default.contentsOfDirectory(at: folder, includingPropertiesForKeys: nil)) ?? [] }
+    private let pixel = ChatRef(.mono, id: "m", title: "Pixel")
+
+    func testADraftOutlivesTheAppAndGoesWhenItIsEmpty() throws {
+        let folder = folder(), disk = WritingDisk(folder: folder)
+        let first = WritingShelf(disk: disk, computer: "A")
+        first.writing(pixel).draft = "Half a sent"
+        first.writing(ChatRef(.session, id: "m", title: "Same id")).draft = "Another chat"
+        first.save()
+        XCTAssertEqual(files(folder).count, 1)
+        let file = try XCTUnwrap(files(folder).first)
+        XCTAssertEqual(try file.deletingLastPathComponent().resourceValues(forKeys: [.isExcludedFromBackupKey]).isExcludedFromBackup, true)
+        #if !targetEnvironment(simulator)
+        XCTAssertEqual(try FileManager.default.attributesOfItem(atPath: file.path)[.protectionKey] as? FileProtectionType, .completeUntilFirstUserAuthentication)
+        #endif
+        let second = WritingShelf(disk: disk, computer: "A")
+        XCTAssertEqual(second.writing(ChatRef(.mono, id: "m", title: "Renamed")).draft, "Half a sent")
+        XCTAssertEqual(WritingShelf(disk: disk, computer: "B").writing(pixel).draft, "", "another computer has its own")
+        // Emptied: gone at once, without waiting for a rest.
+        second.writing(pixel).draft = ""
+        XCTAssertEqual(WritingShelf(disk: disk, computer: "A").writing(pixel).draft, "")
+        second.writing(ChatRef(.session, id: "m", title: "")).draft = ""
+        XCTAssertTrue(files(folder).isEmpty, "nothing to keep, no file")
+    }
+
+    private final class Taker: Backend {
+        var refuses: String?
+        func refresh() async {}
+        func reread() async throws {}
+        func switchComputer() {}
+        func open(_ chat: ChatStore) {}
+        func close(_ chat: ChatStore) {}
+        func answer(_ request: ApprovalRequest, with answer: ApprovalPolicy.Answer) async throws {}
+        func answer(_ question: QuestionRequest, in chat: ChatStore, with answer: QuestionAnswer?) async throws {}
+        func send(_ text: String, to chat: ChatStore) async throws { if let refuses { throw SendRefused(code: refuses) } }
+        func stop(_ chat: ChatStore) async throws {}
+    }
+
+    func testASentMessageIsNotKeptAndARefusedOneIs() async {
+        let disk = WritingDisk(folder: folder()), backend = Taker()
+        let chat = ChatStore(pixel, writing: WritingShelf(disk: disk, computer: "A").writing(pixel))
+        let shelf = WritingShelf(disk: disk, computer: "A"), page = ChatStore(pixel, writing: shelf.writing(pixel))
+        _ = chat
+        page.draft = "Publish"
+        shelf.save()
+        await page.send(with: backend)
+        XCTAssertEqual(WritingShelf(disk: disk, computer: "A").writing(pixel).draft, "")
+        for (code, mayHaveArrived) in [("busy", false), ("timeout", true)] {
+            backend.refuses = code
+            page.unsent = nil
+            page.draft = "Publish \(code)"
+            await page.send(with: backend)
+            shelf.save()
+            let later = WritingShelf(disk: disk, computer: "A").writing(pixel)
+            XCTAssertEqual(later.draft, "")
+            XCTAssertEqual(later.unsent?.text, "Publish \(code)")
+            XCTAssertEqual(later.unsent?.mayHaveArrived, mayHaveArrived)
+            XCTAssertEqual(later.unsent?.lost, false, "a second try is a new message now")
+        }
+    }
+
+    func testOnlyATabAndAChatAreAPlace() {
+        let disk = WritingDisk(folder: folder())
+        let store = AppStore(computer: Computer(name: "Studio", status: .online, canControl: true))
+        store.shelf = WritingShelf(disk: disk, computer: "A")
+        let place = { () -> AppStore.Place? in store.shelf.save(); return WritingShelf(disk: disk, computer: "A").lastPlace }
+        store.tab = .settings
+        store.path = [.vault(.list)]
+        XCTAssertEqual(place(), .init(tab: "settings"), "no page of the vault")
+        store.path = [.monos(.list), .chat(pixel), .monos(.details(mono: "m"))]
+        XCTAssertEqual(place(), .init(tab: "settings", chat: .init(isMono: true, id: "m", title: "Pixel")))
+
+        let next = AppStore(computer: store.computer)
+        next.goBack(to: place()!)
+        XCTAssertEqual(next.tab, .settings)
+        XCTAssertEqual(next.path, [.chat(pixel)])
+        let busy = AppStore(computer: store.computer)
+        busy.path = [.vault(.list)]
+        busy.goBack(to: place()!)
+        XCTAssertEqual(busy.path, [.vault(.list)], "who went somewhere is left there")
+    }
+
+    func testWhatIsForgottenDoesNotComeBack() {
+        let folder = folder(), disk = WritingDisk(folder: folder)
+        let shelf = WritingShelf(disk: disk, computer: "A"), writing = shelf.writing(pixel)
+        writing.draft = "One"
+        shelf.save()
+        shelf.detach()
+        disk.wipe()
+        writing.draft = "Two"
+        shelf.save()
+        XCTAssertTrue(files(folder).isEmpty)
+        for id in ["A", "B"] {
+            let one = WritingShelf(disk: disk, computer: id)
+            one.writing(pixel).draft = id
+            one.save()
+        }
+        disk.keep(only: ["B"])
+        XCTAssertEqual(WritingShelf(disk: disk, computer: "A").writing(pixel).draft, "")
+        XCTAssertEqual(WritingShelf(disk: disk, computer: "B").writing(pixel).draft, "B")
+    }
+
+    func testAnswersToQuestionsAreNotWritten() throws {
+        let folder = folder(), shelf = WritingShelf(disk: WritingDisk(folder: folder), computer: "A")
+        let writing = shelf.writing(pixel)
+        var question = QuestionDraft(requestId: "1")
+        question.answer.own = ["q": "a private answer"]
+        writing.question = question
+        writing.draft = "words"
+        shelf.save()
+        let text = String(decoding: try Data(contentsOf: try XCTUnwrap(files(folder).first)), as: UTF8.self)
+        XCTAssertTrue(text.contains("words"))
+        XCTAssertFalse(text.contains("private"))
+    }
 }

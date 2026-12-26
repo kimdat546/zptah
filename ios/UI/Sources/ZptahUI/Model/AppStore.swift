@@ -103,7 +103,10 @@ public final class AppStore {
     }
 
     public var tab: Tab = .home {
-        didSet { if tab != .inbox { answeredNotice = nil } }
+        didSet {
+            if tab != .inbox { answeredNotice = nil }
+            notePlace()
+        }
     }
     /// A notification was opened and its request is not waiting any more (S227).
     public var answeredNotice: String?
@@ -115,6 +118,7 @@ public final class AppStore {
         didSet {
             closeLeftChats()
             vaultPathChanged(from: oldValue)
+            notePlace()
         }
     }
     public var toast: String?
@@ -469,24 +473,45 @@ public final class AppStore {
 @MainActor
 @Observable
 public final class Writing {
-    var draft = ""
-    var replyTo: String?
+    var draft = "" { didSet { if draft != oldValue { changed?() } } }
+    var replyTo: String? { didSet { if replyTo != oldValue { changed?() } } }
     var attachments: [ComposerAttachment] = []
-    var unsent: UnsentMessage?
+    var unsent: UnsentMessage? { didSet { if unsent != oldValue { changed?() } } }
     var question: QuestionDraft?
     var sending = false
     /// A message that went along with the start of a cloud instance and is not in the chat yet.
-    var waking: WakingMessage?
+    var waking: WakingMessage? { didSet { if waking?.text != oldValue?.text { changed?() } } }
+    /// For the shelf, which keeps the words on disk.
+    @ObservationIgnored var changed: (() -> Void)?
     public init() {}
 }
 
-/// The unsent words of every chat of one computer.
+/// The unsent words of every chat of one computer. With a disk they outlive the app.
 @MainActor
 @Observable
 public final class WritingShelf {
     @ObservationIgnored private var chats: [ChatRef: Writing] = [:]
     var unconfirmedStart: NewSessionDraft?
+    @ObservationIgnored private var disk: (store: WritingDisk, computer: String)?
+    /// What the file holds; `nil` while it cannot be read, and then nothing is written over it.
+    @ObservationIgnored private var kept: WritingDisk.Kept?
+    @ObservationIgnored private var isChanged = false
+    @ObservationIgnored private var later: Task<Void, Never>?
+    @ObservationIgnored private var leaving: AnyCancellable?
+    /// Typing writes the file once it rests this long.
+    @ObservationIgnored var rest: Duration = .milliseconds(600)
+
     public init() {}
+
+    public init(disk: WritingDisk, computer: String) {
+        self.disk = (disk, computer)
+        kept = disk.read(computer)
+        leaving = NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
+            .sink { [weak self] _ in MainActor.assumeIsolated { self?.save() } }
+    }
+
+    /// Where the app was when it last ran.
+    public var lastPlace: AppStore.Place? { read(); return kept?.place }
 
     func writing(_ ref: ChatRef) -> Writing {
         // The title of a chat can change while its words wait.
@@ -494,7 +519,62 @@ public final class WritingShelf {
         if let held = chats[key] { return held }
         let new = Writing()
         chats[key] = new
+        read()
+        if let old = kept?.chats.first(where: { $0.isMono == (key.kind == .mono) && $0.id == key.id }) { new.restore(old) }
+        new.changed = { [weak self, weak new] in if let new { self?.note(new, key) } }
         return new
+    }
+
+    private func read() { if kept == nil, let disk { kept = disk.store.read(disk.computer) } }
+
+    private func note(_ writing: Writing, _ chat: ChatRef) {
+        guard disk != nil else { return }
+        read()
+        guard var all = kept else { return }
+        let now = writing.kept(chat)
+        all.chats.removeAll { $0.isMono == now.isMono && $0.id == now.id }
+        if !now.isEmpty { all.chats.append(now) }
+        change(to: all, atOnce: now.isEmpty)
+    }
+
+    func note(_ place: AppStore.Place) {
+        guard disk != nil else { return }
+        read()
+        guard var all = kept, all.place != place else { return }
+        all.place = place
+        change(to: all, atOnce: false)
+    }
+
+    private func change(to new: WritingDisk.Kept, atOnce: Bool) {
+        guard new != kept else { return }
+        kept = new
+        isChanged = true
+        later?.cancel()
+        // A message that was sent, or words that were deleted, must not come back.
+        if atOnce { return save() }
+        let rest = rest
+        later = Task { [weak self] in
+            try? await Task.sleep(for: rest)
+            if !Task.isCancelled { self?.save() }
+        }
+    }
+
+    /// Writes what is not written yet.
+    func save() {
+        later?.cancel()
+        later = nil
+        guard isChanged, let disk, let kept else { return }
+        isChanged = false
+        disk.store.write(kept, for: disk.computer)
+    }
+
+    /// Nothing is kept from here on, also not by a page that still holds this shelf.
+    public func detach() {
+        later?.cancel()
+        later = nil
+        disk = nil
+        kept = nil
+        leaving = nil
     }
 }
 
