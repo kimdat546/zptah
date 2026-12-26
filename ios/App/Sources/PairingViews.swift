@@ -18,7 +18,7 @@ struct FirstRunFlow: View {
                 model.prefs.notifyAsks = asks
                 model.prefs.notifyFinished = finished
                 Task {
-                    _ = await model.notifications.requestPermission()
+                    await model.askForNotifications()
                     next()
                 }
             }, skip: next)

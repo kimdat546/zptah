@@ -124,7 +124,11 @@ struct SettingsView: View {
                 } header: { Text("Server") } footer: { Text("The zptah web address you sign in to (your own Worker). Changing it signs you out.") }
 
                 Section {
-                    Toggle("Keep running in background", isOn: Binding(get: { model.prefs.keepAlive }, set: { model.setKeepAlive($0) }))
+                    Toggle("Keep running in background", isOn: Binding(get: { model.prefs.keepAlive && !model.stayBlocked() }, set: { model.setKeepAlive($0) }))
+                    if model.prefs.keepAlive, model.stayBlocked() {
+                        Text("iOS blocks location for zptah, so this does not run.").foregroundStyle(.orange)
+                        Button("Open Settings") { if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) } }
+                    }
                 } footer: {
                     Text("Asks for location access only so iOS keeps the app and its connection alive. The location is never read, stored or sent. It costs noticeable battery and shows the location indicator. Off by default. The choice of alerts is under Settings once a computer is connected.")
                 }

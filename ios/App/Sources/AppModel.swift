@@ -2,6 +2,7 @@ import Combine
 import Foundation
 import SwiftUI
 import UIKit
+import UserNotifications
 import ZptahShared
 import ZptahUI
 
@@ -102,6 +103,25 @@ final class AppModel: ObservableObject {
     let prefs = Preferences()
     let notifications = NotificationCenterBridge()
     let keepAlive = KeepAlive()
+    /// iOS gives no location access. The tests say it themselves.
+    lazy var stayBlocked: () -> Bool = { [keepAlive] in keepAlive.isBlocked }
+    /// iOS shows no notification of this app; and it said so to a question of this run, which the screen explains.
+    @Published private(set) var notificationsBlocked = false
+    private(set) var notificationsJustDenied = false
+    /// What iOS says about notifications; the tests put an answer here.
+    var notificationAccess: () async -> UNAuthorizationStatus = { await UNUserNotificationCenter.current().notificationSettings().authorizationStatus }
+
+    func askForNotifications() async {
+        _ = await notifications.requestPermission()
+        await readNotificationAccess()
+        notificationsJustDenied = notificationsBlocked
+    }
+
+    func readNotificationAccess() async {
+        let blocked = await notificationAccess() == .denied
+        if !blocked { notificationsJustDenied = false }
+        if notificationsBlocked != blocked { notificationsBlocked = blocked }
+    }
 
     @Published var signedIn = SessionCookie.value(for: Preferences.storedBaseURL) != nil {
         didSet { syncKeepAlive() }
@@ -222,6 +242,7 @@ final class AppModel: ObservableObject {
 
     init() {
         notifications.model = self
+        keepAlive.onAccess = { [weak self] in self?.objectWillChange.send() }
         keepAlive.onChange = { [weak self] _ in self?.link?.wake() }
         syncKeepAlive()
         if let key = try? secrets.store.read(KeychainKey.devicePrivateKey), let pub = try? devicePublicKey(privateKey: key) {
@@ -1050,6 +1071,9 @@ final class AppModel: ObservableObject {
         mirror.retryRemoval()
         shareWithExtensions()
         link?.wake()
+        // Both can change in iOS Settings while the app is away.
+        objectWillChange.send()
+        Task { await readNotificationAccess() }
         Task { await refreshWorkspace() }
     }
 

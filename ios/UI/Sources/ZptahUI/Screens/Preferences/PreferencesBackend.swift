@@ -34,6 +34,8 @@ import Foundation
     func setAlerts(_ settings: AlertSettings) async -> AlertSettings
     func openSystemSettings()
     func sendTestAlert() async -> TestAlertResult
+    /// The page of this app in iOS Settings, with its location access.
+    func openAppSettings()
     var staysConnected: Bool { get }
     func setStaysConnected(_ on: Bool)
 }

@@ -94,12 +94,18 @@ final class LinkBackend: Backend {
     private func offerNotifications() {
         store.turnOnNotifications = { [weak self] in
             Task {
-                _ = await self?.model.notifications.requestPermission()
-                self?.store.nextSteps = []
+                guard let self else { return }
+                await self.model.askForNotifications()
+                self.store.nextSteps = self.model.notificationsJustDenied ? [.notificationsBlocked] : []
             }
         }
         Task { [weak self] in
-            if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined { self?.store.nextSteps = [.notifications] }
+            await self?.model.readNotificationAccess()
+            if await UNUserNotificationCenter.current().notificationSettings().authorizationStatus == .notDetermined {
+                self?.store.nextSteps = [.notifications]
+            } else if self?.model.notificationsJustDenied == true {
+                self?.store.nextSteps = [.notificationsBlocked]
+            }
         }
     }
 
@@ -132,8 +138,11 @@ final class LinkBackend: Backend {
         if store.savedAt != model.workspaceAt { store.savedAt = model.workspaceAt }
         if store.loadFailed != model.workspaceFailed { store.loadFailed = model.workspaceFailed }
         let settings = SettingsSummary(computers: model.desktops.count, notificationsOn: model.prefs.alertsOn && !model.prefs.alertsPaused,
-                                       invitesLeft: model.invitesLeft, staysConnected: model.prefs.keepAlive)
+                                       invitesLeft: model.invitesLeft, staysConnected: model.prefs.keepAlive,
+                                       notificationsBlocked: model.notificationsBlocked, stayBlocked: model.stayBlocked())
         if store.settings != settings { store.settings = settings }
+        // Allowed in iOS Settings since.
+        if !model.notificationsBlocked, store.nextSteps == [.notificationsBlocked] { store.nextSteps = [] }
         syncRemoteApprovals()
         if let text = model.lastWorkspaceJson, text != shownWorkspace {
             shownWorkspace = text

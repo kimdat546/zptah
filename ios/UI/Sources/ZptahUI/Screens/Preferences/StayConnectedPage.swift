@@ -5,10 +5,13 @@ struct StayConnectedPage: View {
     let store: AppStore
     @State private var on = false
 
+    /// Asked for, and iOS gives no location access: it does not run, so the switch does not say it does.
+    private var blocked: Bool { on && store.settings.stayBlocked }
+
     var body: some View {
         Page(title: "Stay connected", subtitle: "Only on this phone") {
             SwitchRow(icon: .location, title: "Keep running in background", subtitle: "Alerts arrive while the app is closed", isOn: Binding(
-                get: { on },
+                get: { on && !blocked },
                 set: { value in
                     on = value
                     store.preferencesBackend?.setStaysConnected(value)
@@ -16,6 +19,11 @@ struct StayConnectedPage: View {
                 }
             ))
             .modifier(Grouped())
+            if blocked {
+                Banner(icon: .location, title: "iOS blocks location for zptah", subtitle: "Choose Location, then Always or While Using. It starts by itself once allowed.", style: .warning)
+                    .padding(.top, 12)
+                WideButton(label: "Open Settings", icon: .settings, variant: .secondary) { store.preferencesBackend?.openAppSettings() }.padding(.top, 10)
+            }
             RowGroup([0, 1, 2], id: \.self) { row in
                 switch row {
                 case 0: ListRow(icon: .keyhole, title: "Your location is never read", subtitle: "Not stored and not sent anywhere", trailing: .none)

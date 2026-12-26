@@ -233,7 +233,11 @@ public final class AppStore {
         if let at = monos.firstIndex(where: { $0.chat.kind == chat.kind && $0.id == chat.id }), case .unread = monos[at].activity { monos[at].activity = .idle }
     }
 
-    public enum NextStep: Hashable, Sendable { case notifications, selection }
+    public enum NextStep: Hashable, Sendable {
+        case notifications, selection
+        /// iOS was asked just now and said no.
+        case notificationsBlocked
+    }
 
     public struct ControlRequest: Hashable, Sendable {
         /// This phone's fingerprint, as the computer shows it.

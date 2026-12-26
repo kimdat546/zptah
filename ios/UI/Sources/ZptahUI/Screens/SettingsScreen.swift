@@ -51,7 +51,7 @@ struct SettingsScreen: View {
         let values = store.settings
         let toConfirm = values.devicesToConfirm.flatMap { $0 > 0 ? "\($0) to confirm" : nil }
         return [
-            Entry(page: .notifications, value: values.notificationsOn.map(Self.onOff)),
+            Entry(page: .notifications, value: values.notificationsBlocked ? "Blocked" : values.notificationsOn.map(Self.onOff), color: values.notificationsBlocked ? Tone.warning : Tone.muted),
             Entry(page: .usage, value: values.usagePercent.map { "\($0)% used" }),
             Entry(page: .vault, value: values.vaultEntries.map { $0 == 1 ? "1 entry" : "\($0) entries" }),
             Entry(page: .cloud, value: values.cloudRunning.flatMap { $0 > 0 ? "\($0) running" : nil }),
@@ -59,11 +59,13 @@ struct SettingsScreen: View {
         ]
     }
 
+    private var stayBlocked: Bool { store.settings.staysConnected == true && store.settings.stayBlocked }
+
     private var accountEntries: [Entry] {
         [
             Entry(page: .appearance, value: Look.shared.summary),
             Entry(page: .profile),
-            Entry(page: .connected, value: store.settings.staysConnected.map(Self.onOff)),
+            Entry(page: .connected, value: stayBlocked ? "Blocked" : store.settings.staysConnected.map(Self.onOff), color: stayBlocked ? Tone.warning : Tone.muted),
             Entry(page: .invites, value: store.settings.invitesLeft.map { "\($0) left" }),
             Entry(page: .bug),
         ]

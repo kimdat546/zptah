@@ -73,6 +73,7 @@ extension LinkBackend: PreferencesBackend {
     // MARK: Alerts
 
     func alertSettings() async -> AlertSettings {
+        await model.readNotificationAccess()
         let permission: AlertSettings.Permission = switch await UNUserNotificationCenter.current().notificationSettings().authorizationStatus {
         case .notDetermined: .notAsked
         case .denied: .denied
@@ -92,7 +93,7 @@ extension LinkBackend: PreferencesBackend {
             prefs.notifyAsks = group.asks
             prefs.notifyFinished = group.finished
         }
-        if settings.on, settings.permission == .notAsked { _ = await model.notifications.requestPermission() }
+        if settings.on, settings.permission == .notAsked { await model.askForNotifications() }
         return await alertSettings()
     }
 
@@ -109,6 +110,10 @@ extension LinkBackend: PreferencesBackend {
         content.sound = .default
         do { try await UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: "test", content: content, trigger: nil)) } catch { return .noAnswer }
         return .sent
+    }
+
+    func openAppSettings() {
+        if let url = URL(string: UIApplication.openSettingsURLString) { UIApplication.shared.open(url) }
     }
 
     var staysConnected: Bool { model.prefs.keepAlive }

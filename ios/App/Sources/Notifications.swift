@@ -131,6 +131,9 @@ final class NotificationCenterBridge: NSObject, UNUserNotificationCenterDelegate
 final class KeepAlive: NSObject, CLLocationManagerDelegate {
     private let manager = CLLocationManager()
     var onChange: ((Bool) -> Void)?
+    /// What iOS allows changed.
+    var onAccess: (() -> Void)?
+    var isBlocked: Bool { manager.authorizationStatus == .denied || manager.authorizationStatus == .restricted }
     private(set) var running = false
     /// Asked to run; whether it does also depends on what iOS allows.
     private(set) var wanted = false
@@ -169,6 +172,7 @@ final class KeepAlive: NSObject, CLLocationManagerDelegate {
 
     func locationManagerDidChangeAuthorization(_ manager: CLLocationManager) {
         if UserDefaults.standard.bool(forKey: "keepAlive"), manager.authorizationStatus == .authorizedAlways || manager.authorizationStatus == .authorizedWhenInUse { begin() }
+        onAccess?()
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {

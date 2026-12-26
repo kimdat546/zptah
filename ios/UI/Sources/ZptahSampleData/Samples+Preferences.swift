@@ -99,6 +99,7 @@ extension SampleBackend: PreferencesBackend {
         return settings
     }
     public func openSystemSettings() { store.toast = "Sample data opens no settings" }
+    public func openAppSettings() { store.toast = "Sample data opens no settings" }
     public func sendTestAlert() async -> TestAlertResult { sampleAlerts.allows ? .sent : .off }
     public var staysConnected: Bool { sampleStays }
     public func setStaysConnected(_ on: Bool) { sampleStays = on }

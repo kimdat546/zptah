@@ -34,6 +34,15 @@ extension SampleBackend {
         case "computerSettings": store.path = [.computerSettings(.overview)]
         case "cloudSettings": store.path = [.cloud(.settings)]
         case "cloudDefaults": store.path = [.cloud(.projectDefaults(projectId: "infra"))]
+        case "alertsBlocked": store.nextSteps = [.notificationsBlocked]
+        case "stayBlocked", "settingsBlocked":
+            store.settings.stayBlocked = true
+            store.settings.notificationsBlocked = true
+            store.tab = .settings
+            if screen == "stayBlocked" { store.path = [.preferences(.connected)] }
+        case "boardStale":
+            store.monoBoards[Samples.pixel.id] = Samples.board
+            store.path = [.monos(.tasks(mono: Samples.pixel.id))]
         case "computers": store.path = [.computers(.list)]
         case "switchComputer": store.sessionSheet = .switchComputer
         default: return false

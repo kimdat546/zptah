@@ -323,8 +323,12 @@ public struct SettingsSummary: Hashable, Sendable {
     public var devicesToConfirm: Int?
     public var invitesLeft: Int?
     public var staysConnected: Bool?
+    /// iOS does not let the app do what the switch asks for.
+    public var notificationsBlocked = false
+    public var stayBlocked = false
 
-    public init(computers: Int? = nil, notificationsOn: Bool? = nil, usagePercent: Int? = nil, vaultEntries: Int? = nil, cloudRunning: Int? = nil, devicesToConfirm: Int? = nil, invitesLeft: Int? = nil, staysConnected: Bool? = nil) {
+    public init(computers: Int? = nil, notificationsOn: Bool? = nil, usagePercent: Int? = nil, vaultEntries: Int? = nil, cloudRunning: Int? = nil, devicesToConfirm: Int? = nil, invitesLeft: Int? = nil, staysConnected: Bool? = nil,
+                notificationsBlocked: Bool = false, stayBlocked: Bool = false) {
         self.computers = computers
         self.notificationsOn = notificationsOn
         self.usagePercent = usagePercent
@@ -333,6 +337,8 @@ public struct SettingsSummary: Hashable, Sendable {
         self.devicesToConfirm = devicesToConfirm
         self.invitesLeft = invitesLeft
         self.staysConnected = staysConnected
+        self.notificationsBlocked = notificationsBlocked
+        self.stayBlocked = stayBlocked
     }
 }
 

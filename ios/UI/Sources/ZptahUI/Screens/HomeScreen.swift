@@ -64,11 +64,13 @@ struct HomeScreen: View {
                 Button {
                     switch step {
                     case .notifications: store.turnOnNotifications?()
+                    case .notificationsBlocked: store.path.append(.preferences(.notifications))
                     case .selection: store.path.append(.pairing(.selection))
                     }
                 } label: {
                     switch step {
                     case .notifications: ListRow(icon: .bell, title: "Turn on notifications")
+                    case .notificationsBlocked: ListRow(icon: .bell, title: "Notifications are blocked", subtitle: "See how to allow them in iOS Settings", iconColor: Tone.warning)
                     case .selection: ListRow(icon: .folder, title: "Change what this phone shows")
                     }
                 }

@@ -103,6 +103,22 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertTrue(offline.unread.isSuperset(of: [.health, .update, .projects]))
     }
 
+    // MARK: What iOS blocks
+
+    func testBlockedNotificationsAndLocationAreShownAsBlocked() async {
+        model.notificationAccess = { .denied }
+        model.stayBlocked = { true }
+        await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        await until("the settings say it") { backend.store.settings.notificationsBlocked && backend.store.settings.stayBlocked }
+        XCTAssertNotEqual(backend.store.nextSteps, [.notificationsBlocked], "somebody who said no earlier is left alone")
+        model.notificationAccess = { .authorized }
+        model.stayBlocked = { false }
+        model.foreground()
+        await until("allowed since") { !backend.store.settings.notificationsBlocked && !backend.store.settings.stayBlocked }
+    }
+
     // MARK: Files
 
     private func failure(of read: () async throws -> FileContent) async -> FileFailure? {
