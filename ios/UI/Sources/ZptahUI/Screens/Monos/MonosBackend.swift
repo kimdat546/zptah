@@ -3,9 +3,8 @@ import Foundation
 /// What part 3.6 asks of the computer.
 @MainActor
 public protocol MonosBackend: Backend {
-    /// Whether this app can ask for a passkey. It cannot without the paid Apple account, so everything that needs one
-    /// says where to do it instead.
-    var canUsePasskey: Bool { get }
+    /// Why a Mono's browser cannot be turned on or raised from here and where it can; `nil` when it can, after a passkey check.
+    var browserElsewhere: String? { get }
     /// Whether the computer resets a conversation for this phone.
     var offersReset: Bool { get }
     /// The sessions a Mono started, as far as the workspace lists them.
@@ -24,6 +23,7 @@ public protocol MonosBackend: Backend {
     func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono
     func update(_ change: MonoChange, mono: String) async throws
     func browser(of mono: String) async throws -> MonoBrowser
+    /// Asks for the passkey when `change` raises something.
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser
     /// Why a conversation cannot be reset from here and where it can; `nil` when it can, after a passkey check.
     var resetElsewhere: String? { get }

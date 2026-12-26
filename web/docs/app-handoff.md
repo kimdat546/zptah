@@ -16,7 +16,8 @@ body size, `Origin`, rate limit, session and any database access.
 | Full access for a Mono | yes: on the computer | that way, or the web sheet (needs Control) |
 | Reset a Mono's conversation | yes: on the computer | the web sheet, once turned on (`mono-reset`) |
 | Delete a Mono | yes: on the computer | the web sheet, once turned on (`mono-delete`) and once the computer takes it (`monoDelete`) |
-| Terminal, vault values, revoking, passkeys, codes, Mono browser | on the computer or the web app | unchanged: the app says where |
+| Turn a Mono's browser on or raise it | yes: on the computer | the web sheet, once turned on (`mono-browser`) |
+| Terminal, vault values, revoking, passkeys, codes | on the computer or the web app | unchanged: the app says where |
 
 No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets`,
 `mono_browser_tickets` and `mono_reset_tickets`, with the checks it already has.
@@ -32,9 +33,11 @@ the names (`features`), so it offers only what this server takes.
 |---|---|---|
 | `mono-reset` | `mono-reset`; `mono-reset-files` also deletes the provider's session files | `mono_reset_tickets`, the Mono |
 | `mono-delete` | `mono-delete`, for a desktop that advertises `monoDelete` | `mono_reset_tickets`, `delete:<Mono id>` |
+| `mono-browser` | `mono-browser-on`, `-profile`, `-act`, `-full-auto`, `-unblock`, `-allow` (one more site on the list of allowed ones), `-any-site` (removes that list) | `mono_browser_tickets`, the Mono |
 
 The action's name carries everything the page has to say, so the page takes its words from the server's row and never from the
-link. The name of a Mono is the exception: the server does not know it (see Limits).
+link. The names of a Mono, a site and a browser profile are the
+exception: the server does not know them (see Limits).
 
 ## Flow
 
@@ -43,7 +46,7 @@ link. The name of a Mono is the exception: the server does not know it (see Limi
 1. The app makes `verifier` and `state`, keeps them in memory, and calls **start** with `challenge = S256(verifier)`,
    `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?}`. Start of an action needs the app's
    session, an own live device with a confirmed Control grant on an own live computer. Answer: `request` (5 minutes).
-2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono) in an ephemeral session.
+2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono and `&d=<site or profile>` for its browser) in an ephemeral session.
    A fragment is never sent to a server or in a referrer. The web app reads and removes it before its router starts and keeps
    it in memory only. `/authorize` is a public route: it never leads to `/login` and never loads the account.
 3. The page asks **describe** what the request is, and shows the app, the action and, for an action, the computer, the phone's
@@ -116,7 +119,7 @@ no more of those than today; it counts after the passkey check, so a session alo
   in the app, but a changed copy of the app could use a ticket for "files are kept" to delete them.
 
 - The desktop asks the server about a Mono ticket without saying what it is for, so a Full access ticket would also be
-  accepted for raising that same Mono's browser settings, and a selection ticket does not say which items are added. Both are
+  accepted for raising that same Mono's browser settings, and one for a browser setting for another setting or Full access, and a selection ticket does not say which items are added. Both are
   as today; the app sends each only for the action shown. Closing it needs a desktop change.
 - The desktop checks a Mono ticket against `monoId` when a call carries one, but `session.configure` acts on `conversationId`
   and nothing compares the two. A modified client with Control could so use a ticket for Mono A on Mono B. The gap is not new, but
@@ -125,8 +128,8 @@ no more of those than today; it counts after the passkey check, so a session alo
   not part of this change; until then the page says so.
 - Because of these two, the page states the widest effect: a selection approval can add any project or Mono, and a Mono
   approval can also cover its browser settings and, with a changed app, another Mono there.
-- The server does not know Mono names. The page shows the name the app put in the fragment, marked as the app's words,
-  cut to 64 characters without control and bidi characters, beside the Mono's id.
+- The server does not know the names of Monos, sites and browser profiles. The page shows what the app put in the fragment,
+  marked as the app's words, cut to 64 characters (a site: 256) without control and bidi characters, a Mono's beside its id.
 - A compromised server can mint sessions and tickets, as today.
 
 ## Review

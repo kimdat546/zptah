@@ -66,7 +66,7 @@ describe("the fragment", () => {
     expect(window.location.href).not.toContain(REQUEST);
     expect(window.location.hash).toBe("");
     expect(window.history.state).toEqual({ key: "k" });
-    expect(handoffLink()).toEqual({ request: REQUEST, state: STATE, name: "Ops" });
+    expect(handoffLink()).toEqual({ request: REQUEST, state: STATE, name: "Ops", detail: null });
   });
 
   it("is left alone on other pages", () => {
@@ -190,6 +190,32 @@ describe("/authorize", () => {
     expect(screen.getByText(/saved conversation, sessions and notes.*soul, memory and habits/)).toBeInTheDocument();
     expect(screen.getByText("Ops")).toBeInTheDocument();
     expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["mono-browser-on", "Let a Mono use the browser?", /with the accounts signed in to its profile/, "Browser profile"],
+    ["mono-browser-profile", "Change a Mono's browser profile?", /another browser profile on Work Mac/, "Browser profile"],
+    ["mono-browser-act", "Let a Mono act in the browser?", /asks before risky steps/, null],
+    ["mono-browser-full-auto", "Turn on Full auto in the browser?", /without asking first.*Payments and banking still ask/, null],
+    ["mono-browser-unblock", "Unblock a site for a Mono?", /blocked for it now/, "Site"],
+    ["mono-browser-allow", "Allow a Mono one more site?", /added to that list/, "Site"],
+    ["mono-browser-any-site", "Let a Mono open any site?", /The limit is removed/, null],
+  ] as const)("%s says what it allows, whose words the name is, and the widest effect", async (action, heading, text, label) => {
+    answers.describe = [200, { ...MONO, action }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops&d=${encodeURIComponent("https://a.example\u202e")}`);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    if (label) {
+      expect(screen.getByText("https://a.example")).toBeInTheDocument();
+      expect(screen.getByText(`${label}. Named by the app`)).toBeInTheDocument();
+    } else expect(screen.queryByText("https://a.example")).toBeNull();
+    expect(screen.getByText(/another browser setting of the Mono or for full access, also of another Mono on Work Mac/)).toBeInTheDocument();
+  });
+
+  it("says so when the app did not name the site", async () => {
+    answers.describe = [200, { ...MONO, action: "mono-browser-unblock" }];
+    open();
+    expect(await screen.findByText("Not named by the app")).toBeInTheDocument();
   });
 
   it("an ended request offers only the way back", async () => {

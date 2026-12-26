@@ -1,7 +1,7 @@
 import SwiftUI
 
-/// S50: what a Mono may do in the browser. Only what the computer lets a phone change is offered: without a passkey
-/// that is taking something away.
+/// S50: what a Mono may do in the browser. Only what the computer lets a phone change is offered: where no passkey can be
+/// asked for, that is taking something away.
 struct MonoBrowserScreen: View {
     let store: AppStore
     let mono: String
@@ -9,6 +9,7 @@ struct MonoBrowserScreen: View {
     @State private var reload = 0
     @State private var sites: Sites?
     @State private var turningOff = false
+    @State private var warning = false
 
     enum Sites: String, Identifiable { case blocked, allowed; var id: String { rawValue } }
 
@@ -17,6 +18,7 @@ struct MonoBrowserScreen: View {
             Loading(store: store, key: reload, load: { try await $0.browser(of: mono) }, value: $browser) { browser in content(browser) }
         }
         .bottomSheet(item: $sites, height: { _ in 520 }) { sites in sitesSheet(sites) }
+        .bottomSheet(isPresented: $warning, height: 480) { fullAutoSheet }
         .confirmationDialog("Turn the browser off?", isPresented: $turningOff, titleVisibility: .visible) {
             Button("Turn off", role: .destructive) { apply(.enabled(false)) }
         } message: {
@@ -24,7 +26,13 @@ struct MonoBrowserScreen: View {
         }
     }
 
-    private var passkey: Bool { store.monosBackend?.canUsePasskey == true }
+    /// Why nothing can be raised from here; `nil` when it can.
+    private var elsewhere: String? {
+        guard let backend = store.monosBackend else { return "Change it on \(store.computer.name)." }
+        if let elsewhere = backend.browserElsewhere { return elsewhere }
+        return browser?.setupAllowed == false ? "\(store.computer.name) does not take this from a phone. Change it there." : nil
+    }
+    private var passkey: Bool { elsewhere == nil }
 
     private func allowed(_ change: MonoBrowserChange, _ browser: MonoBrowser) -> Bool {
         store.canAnswerNow && (passkey || !change.raises(browser))
@@ -60,14 +68,13 @@ struct MonoBrowserScreen: View {
             RowGroup(BrowserTrust.allCases, id: \.self) { trust in
                 let row = ListRow(icon: trust == .readOnly ? .eye : trust == .act ? .shield : .bolt, title: trust.label, subtitle: trust.note, trailing: trust == browser.trust ? .check(true) : .none)
                 if trust != browser.trust, allowed(.trust(trust), browser) {
-                    Button { apply(.trust(trust)) } label: { row }.buttonStyle(RowButtonStyle())
+                    Button { if trust == .fullAuto { warning = true } else { apply(.trust(trust)) } } label: { row }.buttonStyle(RowButtonStyle())
                 } else {
                     row.environment(\.isPending, trust == browser.trust && trust != known.trust)
                         .opacity(trust == browser.trust || passkey || trust < browser.trust ? 1 : 0.5)
                 }
             }
-            FootNote(passkey ? "Raising the level asks for your passkey. Each change is shown on the computer."
-                             : "Raising the level needs your passkey, which this app cannot use yet. Do that on \(store.computer.name). Each change is shown there.")
+            FootNote(elsewhere ?? "Turning the browser on or allowing more asks for your passkey. Each change is shown on \(store.computer.name).")
                 .padding(.top, 18)
             SectionLabel(title: "Sites").padding(.top, 16)
             Card {
@@ -91,7 +98,7 @@ struct MonoBrowserScreen: View {
             title: kind == .blocked ? "Blocked sites" : "Only these sites",
             sites: kind == .blocked ? browser?.blocked ?? [] : browser?.allowed ?? [],
             note: kind == .blocked
-                ? (passkey ? "The Mono never opens these." : "The Mono never opens these. Unblocking one needs your passkey, on \(store.computer.name).")
+                ? (passkey ? "The Mono never opens these. Unblocking one asks for your passkey." : "The Mono never opens these. Unblocking one needs your passkey, on \(store.computer.name).")
                 : (browser?.allowed.isEmpty != false ? "Any site may be opened. Adding one here limits the Mono to it." : "The Mono opens only these."),
             canRemove: { site in browser.map { allowed(kind == .blocked ? .unblock(site) : .disallow(site), $0) } ?? false },
             remove: { apply(kind == .blocked ? .unblock($0) : .disallow($0)) },
@@ -100,8 +107,23 @@ struct MonoBrowserScreen: View {
         )
     }
 
+    private var fullAutoSheet: some View {
+        ConfirmSheet(icon: .warning, color: Tone.warning, fill: Tone.warningFill, title: "Turn on Full auto?",
+                     message: browser.map(\.fullAutoWarning).flatMap { $0.isEmpty ? nil : $0 } ?? "\(store.mono(mono)?.name ?? "The Mono") acts in the browser without asking first. Payments and banking still ask.",
+                     messageAlignment: .leading) {
+            EmptyView()
+        } buttons: {
+            Button { warning = false; apply(.trust(.fullAuto)) } label: { Label { Text("Turn on Full auto") } icon: { Icon(.fingerprint, size: 18) } }
+                .buttonStyle(PillButtonStyle(variant: .warning, height: 50))
+                .disabled(!store.canAnswerNow)
+            Button("Cancel") { warning = false }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
+        }
+    }
+
     private func apply(_ change: MonoBrowserChange) {
         guard let current = browser, allowed(change, current) else { return }
+        // The server's page opens over the app, not over a sheet of it.
+        if change.raises(current) { sites = nil }
         store.monoChange(key, choice: change, failed: "The browser settings were not changed", check: { backend in
             let now = try await backend.browser(of: mono)
             browser = now

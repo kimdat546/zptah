@@ -22,11 +22,11 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
     var show: ((URL) async throws -> URL)?
     private var session: ASWebAuthenticationSession?
 
-    /// `start` gets the PKCE challenge and gives the request of the server. `name` is only shown on the page.
-    func confirm(on server: String, name: String? = nil, start: (_ challenge: String) async throws -> String) async throws -> Proof {
+    /// `start` gets the PKCE challenge and gives the request of the server. `name` and `detail` are only shown on the page.
+    func confirm(on server: String, name: String? = nil, detail: String? = nil, start: (_ challenge: String) async throws -> String) async throws -> Proof {
         let verifier = Self.random(), state = Self.random()
         let request = try await start(Self.challenge(of: verifier))
-        guard let page = Self.page(server: server, request: request, state: state, name: name) else {
+        guard let page = Self.page(server: server, request: request, state: state, name: name, detail: detail) else {
             throw PasskeySignIn.Failure(errorDescription: "Bad server address")
         }
         let answer = try await (show ?? open)(page)
@@ -43,11 +43,13 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
     }
 
     /// Everything is in the fragment, which no server and no referrer gets.
-    nonisolated static func page(server: String, request: String, state: String, name: String?) -> URL? {
+    nonisolated static func page(server: String, request: String, state: String, name: String?, detail: String? = nil) -> URL? {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-_")
         var fragment = "r=\(request)&s=\(state)"
-        if let name = name?.addingPercentEncoding(withAllowedCharacters: allowed) { fragment += "&n=\(name)" }
+        for (key, value) in [("n", name), ("d", detail)] {
+            if let value = value?.addingPercentEncoding(withAllowedCharacters: allowed), !value.isEmpty { fragment += "&\(key)=\(value)" }
+        }
         return URL(string: "\(server)/authorize#\(fragment)")
     }
 
@@ -111,12 +113,16 @@ enum HandoffAction: String {
     case monoReset = "mono-reset"
     case monoResetFiles = "mono-reset-files"
     case monoDelete = "mono-delete"
+    case browserOn = "mono-browser-on", browserProfile = "mono-browser-profile"
+    case browserAct = "mono-browser-act", browserFullAuto = "mono-browser-full-auto"
+    case browserUnblock = "mono-browser-unblock", browserAllow = "mono-browser-allow", browserAnySite = "mono-browser-any-site"
 }
 
 /// A group of actions that the server's owner turns on (`APP_HANDOFF_ACTIONS`).
 enum HandoffFeature: String {
     case monoReset = "mono-reset"
     case monoDelete = "mono-delete"
+    case monoBrowser = "mono-browser"
 }
 
 extension AppModel {
@@ -135,12 +141,12 @@ extension AppModel {
     func computerTakes(_ capability: String) -> Bool { (desktopState["capabilities"] as? [String])?.contains(capability) == true }
 
     /// A single-use ticket for exactly this action, computer and phone.
-    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil) async throws -> String {
+    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil, detail: String? = nil) async throws -> String {
         guard let desktop = currentDesktop, let deviceId = prefs.deviceId else { throw LinkError.NotReady }
         let server = api, turn = accountTurn
         let ticket: String
         do {
-            let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name) {
+            let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name, detail: detail) {
                 try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, challenge: $0)
             }
             ticket = try await server.exchangeAction(proof)

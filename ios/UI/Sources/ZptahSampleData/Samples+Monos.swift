@@ -194,7 +194,7 @@ extension Samples {
 }
 
 extension SampleBackend: MonosBackend {
-    public var canUsePasskey: Bool { true }
+    public var browserElsewhere: String? { nil }
     public var fullAccessElsewhere: String? { nil }
     public var offersReset: Bool { true }
     public var resetElsewhere: String? { nil }
@@ -294,6 +294,10 @@ extension SampleBackend: MonosBackend {
         var browser = try await browser(of: mono)
         switch change {
         case .enabled(let on): browser.enabled = on
+        case .turnOn(let id):
+            browser.enabled = true
+            browser.profileId = id
+            browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
         case .profile(let id): browser.profileId = id; browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
         case .trust(let trust): browser.trust = trust
         case .block(let site): browser.blocked.append(site)

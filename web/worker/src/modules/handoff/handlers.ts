@@ -81,6 +81,13 @@ const TICKET_OF: Record<AppHandoffAction, TicketKind> = {
   "mono-reset": "mono-reset",
   "mono-reset-files": "mono-reset",
   "mono-delete": "mono-reset",
+  "mono-browser-on": "mono-browser",
+  "mono-browser-profile": "mono-browser",
+  "mono-browser-act": "mono-browser",
+  "mono-browser-full-auto": "mono-browser",
+  "mono-browser-unblock": "mono-browser",
+  "mono-browser-allow": "mono-browser",
+  "mono-browser-any-site": "mono-browser",
 };
 /** What a Mono ticket is bound to: the Mono, or `delete:<id>`, which the desktop asks for before it deletes one. A reset ticket so never deletes. */
 const scopeOf = (action: AppHandoffAction, monoId: string | null): string | null => (action === "mono-delete" ? `delete:${monoId}` : monoId);

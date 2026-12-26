@@ -4,9 +4,12 @@ import ZptahWire
 
 /// The Mono pages over the real link.
 extension LinkBackend: MonosBackend {
-    /// Passkeys need the Associated Domains entitlement of the paid Apple account. What needs one goes over the server's
-    /// page, as far as its owner turned that on.
-    var canUsePasskey: Bool { false }
+    // A passkey needs the Associated Domains entitlement of the paid Apple account. What needs one goes over the server's
+    // page, as far as its owner turned that on.
+    var browserElsewhere: String? {
+        elsewhere(.monoBrowser, "Change it")
+            ?? (model.computerTakes("monoBrowserSetup") ? nil : "\(store.computer.name) does not take this from a phone. Change it there.")
+    }
     var resetElsewhere: String? { elsewhere(.monoReset, "Reset it") }
 
     /// Why something that needs a passkey cannot be done from here, and where it can.
@@ -175,12 +178,32 @@ extension LinkBackend: MonosBackend {
     }
 
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser {
-        // Without a passkey only what takes something away is sent; the computer checks this itself too.
-        guard !change.raises(try await browser(of: mono)) else { throw BackendError("This needs your passkey. Change it on the computer.") }
         var params = Wire.browserParams(change)
         params["monoId"] = mono
+        // What takes something away needs no passkey. The computer decides that itself too.
+        let known = try await browser(of: mono)
+        if change.raises(known) {
+            if let browserElsewhere { throw BackendError(browserElsewhere) }
+            guard known.setupAllowed else { throw BackendError("\(store.computer.name) does not take this from a phone. Change it there.") }
+            let (action, detail) = Self.handoff(change, known)
+            params["ticket"] = try await model.ticket(action, mono: (mono, name(of: mono)), detail: detail)
+        }
         _ = try await ask("mono.browserUpdate", params)
         return try await browser(of: mono)
+    }
+
+    /// What the server's page confirms for a change that raises something, and the profile or site it is about.
+    private static func handoff(_ change: MonoBrowserChange, _ browser: MonoBrowser) -> (HandoffAction, String?) {
+        func profile(_ id: String) -> String { browser.profiles.first { $0.id == id }?.name ?? id }
+        return switch change {
+        case .turnOn(let id): (.browserOn, profile(id))
+        case .enabled: (.browserOn, browser.profileName)
+        case .profile(let id): (.browserProfile, profile(id))
+        case .trust(let trust): (trust == .fullAuto ? .browserFullAuto : .browserAct, nil)
+        case .unblock(let site), .block(let site): (.browserUnblock, site)
+        case .allow(let site): (.browserAllow, site)
+        case .disallow: (.browserAnySite, nil)
+        }
     }
 
     func reset(mono: String, deleteFiles: Bool) async throws {

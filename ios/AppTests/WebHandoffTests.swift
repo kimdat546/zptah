@@ -12,7 +12,7 @@ final class WebHandoffTests: XCTestCase {
     private let request = String(repeating: "r", count: 43)
     private let code = String(repeating: "c", count: 43)
     private let key = Data(repeating: 7, count: 32)
-    private static let features = ["mono-reset", "mono-delete"]
+    private static let features = ["mono-reset", "mono-delete", "mono-browser"]
 
     override func setUp() async throws {
         FakeServer.reset()
@@ -405,6 +405,69 @@ final class WebHandoffTests: XCTestCase {
         await until("the new list, without it") { backend.store.monos.map(\.name) == ["Scout 2"] }
     }
 
+    // MARK: Browser
+
+    private func browser(_ over: [String: Any] = [:], setupAllowed: Bool = true) -> Result<String, Error> {
+        let setting: [String: Any] = ["enabled": true, "profileId": "p1", "profileName": "Ops only", "trust": "read-only", "blockedOrigins": ["https://a.example"], "allowedOrigins": ["https://b.example"]]
+        return .success(JSON.text(["setting": setting.merging(over) { $1 }, "profiles": [["id": "p1", "name": "Ops only"], ["id": "p2", "name": "Shop"]], "setupAllowed": setupAllowed, "fullAutoWarning": "Careful"]))
+    }
+
+    func testEveryRaiseOfTheBrowserIsConfirmedAsItself() async throws {
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        XCTAssertNil(backend.browserElsewhere)
+        link?.answer("mono.browserSettings", browser())
+        let raises: [(MonoBrowserChange, String, String?, String)] = [
+            (.turnOn(profile: "p2"), "mono-browser-on", "Shop", "enabled"), (.enabled(true), "mono-browser-on", "Ops only", "enabled"),
+            (.profile("p2"), "mono-browser-profile", "Shop", "profileId"), (.trust(.act), "mono-browser-act", nil, "trust"),
+            (.trust(.fullAuto), "mono-browser-full-auto", nil, "trust"), (.unblock("https://a.example"), "mono-browser-unblock", "https://a.example", "removeBlocked"),
+            (.allow("c.example"), "mono-browser-allow", "c.example", "addAllowed"), (.disallow("https://b.example"), "mono-browser-any-site", nil, "removeAllowed"),
+        ]
+        for (change, action, detail, field) in raises {
+            _ = try await backend.change(change, browserOf: "m1")
+            let start = body("POST /api/app/actions/start")
+            XCTAssertEqual(start["action"] as? String, action)
+            XCTAssertEqual(start["monoId"] as? String, "m1")
+            XCTAssertNil(start["detail"], "the server is not told the site")
+            XCTAssertEqual(fragment(pages.last!)["d"], detail, action)
+            let sent = link?.requests("mono.browserUpdate").last?.params ?? [:]
+            XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+            XCTAssertNotNil(sent[field], action)
+            XCTAssertEqual(sent["confirmFullAuto"] as? Bool, change == .trust(.fullAuto) ? true : nil)
+        }
+        XCTAssertEqual(link?.requests("mono.browserUpdate").first?.params["profileId"] as? String, "p2", "on and its profile are one change")
+        XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, raises.count, "a passkey for each")
+    }
+
+    func testTakingBrowserAccessAwayAsksForNothing() async throws {
+        FakeServer.on("GET /api/auth/app", 200, ["enabled": true, "features": []])
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        link?.answer("mono.browserSettings", browser(["trust": "act"]))
+        for change in [MonoBrowserChange.enabled(false), .trust(.readOnly), .block("https://c.example")] { _ = try await backend.change(change, browserOf: "m1") }
+        XCTAssertEqual(link?.requests("mono.browserUpdate").count, 3)
+        XCTAssertTrue(link?.requests("mono.browserUpdate").allSatisfy { $0.params["ticket"] == nil } ?? false)
+        XCTAssertTrue(FakeServer.calls("POST /api/app/actions/start").isEmpty)
+        // The server does not take a raise: nothing is asked or sent.
+        XCTAssertNotNil(backend.browserElsewhere)
+        await refused { _ = try await backend.change(.trust(.fullAuto), browserOf: "m1") }
+        XCTAssertEqual(link?.requests("mono.browserUpdate").count, 3)
+    }
+
+    func testARaiseThatIsCancelledOrNotTakenChangesNothing() async {
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        link?.answer("mono.browserSettings", browser(setupAllowed: false))
+        await refused { _ = try await backend.change(.trust(.act), browserOf: "m1") }
+        XCTAssertTrue(pages.count == 1, "only the sign-in")
+        link?.answer("mono.browserSettings", browser())
+        page { "error=cancelled&state=\($0)" }
+        await refused("cancelled") { _ = try await backend.change(.trust(.act), browserOf: "m1") }
+        XCTAssertTrue(link?.requests("mono.browserUpdate").isEmpty ?? false)
+        link?.listener.onState(stateJson: JSON.text(["capabilities": ["monoBrowser"]]))
+        await until("an older computer") { backend.browserElsewhere != nil }
+    }
+
     // MARK: New Mono
 
     private let chosen = MonoSetup(model: "claude:opus", harness: "claude", settings: ["effort": "high"], account: "work", access: "supervised")
@@ -525,5 +588,8 @@ final class WebHandoffTests: XCTestCase {
         let url = WebHandoff.page(server: server, request: request, state: code, name: "A&s=x#é y")!
         XCTAssertEqual(fragment(url)["n"], "A&s=x#é y")
         XCTAssertEqual(fragment(url)["s"], code)
+        let site = WebHandoff.page(server: server, request: request, state: code, name: "Ops", detail: "https://a.example/?x=1&s=y")!
+        XCTAssertEqual(fragment(site)["d"], "https://a.example/?x=1&s=y")
+        XCTAssertEqual(fragment(site)["s"], code)
     }
 }

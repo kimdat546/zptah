@@ -48,6 +48,7 @@ final class MonoTests: XCTestCase {
         XCTAssertFalse(MonoBrowserChange.enabled(false).raises(browser))
         XCTAssertTrue(MonoBrowserChange.enabled(true).raises(browser))
         XCTAssertTrue(MonoBrowserChange.trust(.fullAuto).raises(browser))
+        XCTAssertTrue(MonoBrowserChange.turnOn(profile: "p").raises(browser))
         XCTAssertFalse(MonoBrowserChange.trust(.readOnly).raises(browser))
         XCTAssertFalse(MonoBrowserChange.block("https://a.example").raises(browser))
         XCTAssertTrue(MonoBrowserChange.unblock("https://a.example").raises(browser))
@@ -55,6 +56,18 @@ final class MonoTests: XCTestCase {
         browser.allowed = ["https://a.example"]
         XCTAssertTrue(MonoBrowserChange.allow("https://b.example").raises(browser))
         XCTAssertTrue(MonoBrowserChange.disallow("https://a.example").raises(browser), "no list means any site")
+    }
+
+    func testTurningOnIsOneChangeAndFullAutoSaysItWasConfirmed() {
+        let profiles = [MonoBrowser.Profile(id: "p1", name: "One"), .init(id: "p2", name: "Two")]
+        let after = MonoBrowser(enabled: false, profiles: profiles).applying(.turnOn(profile: "p2"))
+        XCTAssertTrue(after.enabled)
+        XCTAssertEqual(after.profileName, "Two")
+        XCTAssertTrue(after.has(.turnOn(profile: "p2")))
+        XCTAssertFalse(after.has(.turnOn(profile: "p1")))
+        XCTAssertEqual(Wire.browserParams(.turnOn(profile: "p2")).keys.sorted(), ["enabled", "profileId"])
+        XCTAssertEqual(Wire.browserParams(.trust(.fullAuto))["confirmFullAuto"] as? Bool, true)
+        XCTAssertNil(Wire.browserParams(.trust(.act))["confirmFullAuto"])
     }
 
     func testUpdatesNeverCarryAccess() {

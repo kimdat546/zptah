@@ -1,4 +1,4 @@
-// The fragment of `/authorize#r=<request>&s=<state>[&n=<Mono name>]` (docs/app-handoff.md). main.tsx imports this file
+// The fragment of `/authorize#r=<request>&s=<state>[&n=<Mono name>][&d=<site or profile>]` (docs/app-handoff.md). main.tsx imports this file
 // before the router, so the request is out of the address bar, the history entry and the router's state before any of them
 // can keep it. It lives in this module's memory only.
 
@@ -7,6 +7,8 @@ export interface HandoffLink {
   state: string;
   /** The app's own words: the server does not know Mono names. */
   name: string | null;
+  /** Also the app's words: the site or browser profile a browser change is about. */
+  detail: string | null;
 }
 
 const TOKEN = /^[A-Za-z0-9_-]{43}$/;
@@ -16,7 +18,7 @@ export function parseHandoffFragment(hash: string): HandoffLink | null {
   const request = params.get("r") ?? "";
   const state = params.get("s") ?? "";
   if (!TOKEN.test(request) || !TOKEN.test(state)) return null;
-  return { request, state, name: params.get("n") };
+  return { request, state, name: params.get("n"), detail: params.get("d") };
 }
 
 let link: HandoffLink | null = null;

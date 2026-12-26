@@ -87,7 +87,8 @@ extension MonoBrowser {
         var next = self
         switch change {
         case .enabled(let on): next.enabled = on
-        case .profile(let id):
+        case .profile(let id), .turnOn(let id):
+            if case .turnOn = change { next.enabled = true }
             next.profileId = id
             next.profileName = profiles.first { $0.id == id }?.name ?? profileName
         case .trust(let trust): next.trust = trust

@@ -107,7 +107,7 @@ function Request({ link }: { link: HandoffLink }) {
   const supported = passkeysSupported();
   return (
     <AuthLayout>
-      <Details data={request.data} name={link.name} />
+      <Details data={request.data} link={link} />
       <Notice title="Only if you just asked for this in the app">If someone sent you this link, or you do not know why you see it, choose Cancel.</Notice>
       {!supported ? <Notice variant="error">{UNSUPPORTED_ERROR}</Notice> : null}
       {error ? <Notice variant="error">{error}</Notice> : null}
@@ -125,7 +125,7 @@ function Request({ link }: { link: HandoffLink }) {
   );
 }
 
-function Details({ data, name }: { data: AppHandoffDescription; name: string | null }) {
+function Details({ data, link }: { data: AppHandoffDescription; link: HandoffLink }) {
   if (data.action === "sign-in") {
     return (
       <>
@@ -139,12 +139,13 @@ function Details({ data, name }: { data: AppHandoffDescription; name: string | n
     );
   }
   const computer = safeLabel(data.desktopName ?? "");
-  const { title, description, facts = [] } = wordsOf(data.action, computer);
+  const { title, description, detail, facts = [] } = wordsOf(data.action, computer);
   return (
     <>
       <PageHeader size="display" title={title} description={description} />
       <SettingsCard>
-        {data.monoId !== null ? <SettingsRow icon="info" title={name ? safeLabel(name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId, 256)}`} /> : null}
+        {data.monoId !== null ? <SettingsRow icon="info" title={link.name ? safeLabel(link.name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId, 256)}`} /> : null}
+        {detail ? <SettingsRow icon={detail.icon} title={link.detail ? safeLabel(link.detail, 256) : "Not named by the app"} description={`${detail.label}. Named by the app`} /> : null}
         {facts.map((fact) => (
           <SettingsRow key={fact.title} {...fact} />
         ))}

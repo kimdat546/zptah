@@ -99,10 +99,23 @@ export type AppHandoffClient = z.infer<typeof AppHandoffClient>;
  * confirms, so the page never has to take the app's word for what it is: `mono-reset-files` is a reset that also deletes the
  * provider's session files.
  */
-export const AppHandoffAction = z.enum(["selection-widen", "mono-full-access", "mono-reset", "mono-reset-files", "mono-delete"]);
+export const AppHandoffAction = z.enum([
+  "selection-widen",
+  "mono-full-access",
+  "mono-reset",
+  "mono-reset-files",
+  "mono-delete",
+  "mono-browser-on",
+  "mono-browser-profile",
+  "mono-browser-act",
+  "mono-browser-full-auto",
+  "mono-browser-unblock",
+  "mono-browser-allow",
+  "mono-browser-any-site",
+]);
 export type AppHandoffAction = z.infer<typeof AppHandoffAction>;
 /** The groups of actions that `APP_HANDOFF_ACTIONS` turns on one by one. The first two actions need only `APP_HANDOFF`. */
-export const AppHandoffFeature = z.enum(["mono-reset", "mono-delete"]);
+export const AppHandoffFeature = z.enum(["mono-reset", "mono-delete", "mono-browser"]);
 export type AppHandoffFeature = z.infer<typeof AppHandoffFeature>;
 /** What each action is about, and the group it belongs to. */
 export const APP_HANDOFF_ACTIONS: Record<AppHandoffAction, { target: "none" | "mono"; feature: AppHandoffFeature | null }> = {
@@ -111,6 +124,13 @@ export const APP_HANDOFF_ACTIONS: Record<AppHandoffAction, { target: "none" | "m
   "mono-reset": { target: "mono", feature: "mono-reset" },
   "mono-reset-files": { target: "mono", feature: "mono-reset" },
   "mono-delete": { target: "mono", feature: "mono-delete" },
+  "mono-browser-on": { target: "mono", feature: "mono-browser" },
+  "mono-browser-profile": { target: "mono", feature: "mono-browser" },
+  "mono-browser-act": { target: "mono", feature: "mono-browser" },
+  "mono-browser-full-auto": { target: "mono", feature: "mono-browser" },
+  "mono-browser-unblock": { target: "mono", feature: "mono-browser" },
+  "mono-browser-allow": { target: "mono", feature: "mono-browser" },
+  "mono-browser-any-site": { target: "mono", feature: "mono-browser" },
 };
 /** 32 bytes, base64url: a request, a code, a PKCE verifier or its S256 challenge. */
 const Bytes32 = z.string().regex(/^[A-Za-z0-9_-]{43}$/);

@@ -334,8 +334,10 @@ public struct MonoBrowser: Hashable, Sendable {
     public var activity: [Step]
     /// The desktop's words before Full auto.
     public var fullAutoWarning: String
+    /// Whether the desktop takes a raise from this device, with a passkey.
+    public var setupAllowed: Bool
 
-    public init(enabled: Bool, profileId: String = "", profileName: String = "", trust: BrowserTrust = .readOnly, blocked: [String] = [], allowed: [String] = [], profiles: [Profile] = [], activity: [Step] = [], fullAutoWarning: String = "") {
+    public init(enabled: Bool, profileId: String = "", profileName: String = "", trust: BrowserTrust = .readOnly, blocked: [String] = [], allowed: [String] = [], profiles: [Profile] = [], activity: [Step] = [], fullAutoWarning: String = "", setupAllowed: Bool = true) {
         self.enabled = enabled
         self.profileId = profileId
         self.profileName = profileName
@@ -345,12 +347,15 @@ public struct MonoBrowser: Hashable, Sendable {
         self.profiles = profiles
         self.activity = activity
         self.fullAutoWarning = fullAutoWarning
+        self.setupAllowed = setupAllowed
     }
 }
 
 /// A change to a Mono's browser. Only those that take something away need no passkey.
 public enum MonoBrowserChange: Hashable, Sendable {
     case enabled(Bool)
+    /// Turns the browser on with this profile, as one change.
+    case turnOn(profile: String)
     case profile(String)
     case trust(BrowserTrust)
     case block(String), unblock(String)
@@ -360,7 +365,7 @@ public enum MonoBrowserChange: Hashable, Sendable {
     public func raises(_ browser: MonoBrowser) -> Bool {
         switch self {
         case .enabled(let on): on
-        case .profile: true
+        case .profile, .turnOn: true
         case .trust(let trust): trust > browser.trust
         case .block: false
         case .unblock: true

@@ -159,7 +159,7 @@ extension Wire {
                 guard let id = string(profile["id"]), let name = string(profile["name"]) else { return nil }
                 return .init(id: id, name: name)
             },
-            activity: steps, fullAutoWarning: string(json["fullAutoWarning"]) ?? ""
+            activity: steps, fullAutoWarning: string(json["fullAutoWarning"]) ?? "", setupAllowed: json["setupAllowed"] as? Bool ?? false
         )
     }
 
@@ -181,7 +181,10 @@ extension Wire {
     public static func browserParams(_ change: MonoBrowserChange) -> Object {
         switch change {
         case .enabled(let on): ["enabled": on]
+        case .turnOn(let id): ["enabled": true, "profileId": id]
         case .profile(let id): ["profileId": id]
+        // The page asks before Full auto, with the desktop's own warning.
+        case .trust(.fullAuto): ["trust": BrowserTrust.fullAuto.rawValue, "confirmFullAuto": true]
         case .trust(let trust): ["trust": trust.rawValue]
         case .block(let site): ["addBlocked": [site]]
         case .unblock(let site): ["removeBlocked": [site]]
