@@ -67,6 +67,10 @@ extension SampleBackend {
                     ChatItem(id: "relay", .user("Publish the notes at noon"), own: .init(time: "9:50", via: "Chief")),
                 ]
             }
+        case "monoChanges":
+            openChat(pixel) { chat in
+                chat.items = [ChatItem(id: "changes", .changes([ChangeRow(kind: .changes, note: "fix/login-timeout", stat: "+43 −4"), ChangeRow(kind: .pullRequest, note: "Not created yet")]))]
+            }
         default: return false
         }
         return true

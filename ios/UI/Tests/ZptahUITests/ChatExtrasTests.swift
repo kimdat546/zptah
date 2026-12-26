@@ -250,4 +250,39 @@ final class ChatExtrasTests: XCTestCase {
         XCTAssertTrue(text.contains("words"))
         XCTAssertFalse(text.contains("private"))
     }
+
+    // MARK: Rows that led nowhere
+
+    func testTheCloudSaysWhyItIsNotThere() {
+        let sample = SampleBackend(), store = sample.store
+        store.open(.cloud)
+        XCTAssertEqual(store.path, [.cloud(.instances)])
+        XCTAssertNil(store.cloudGap)
+        store.cloudOffer = .notOffered
+        XCTAssertEqual(store.cloudGap, .notOffered)
+        store.cloudOffer = .unknown
+        XCTAssertEqual(store.cloudGap, .waiting)
+        store.computer.status = .offline
+        XCTAssertEqual(store.cloudGap, .offline)
+        store.cloudOffer = .offered
+        XCTAssertEqual(store.cloudGap, .offline, "offered, and nothing of it was read")
+        store.cloud.list = CloudList(instances: [])
+        XCTAssertNil(store.cloudGap, "what was read stays")
+    }
+
+    func testChangesOfAChatOpenTheirProjectOrSayWhyNot() {
+        let sample = SampleBackend(), store = sample.store
+        let session = store.sessions[0]
+        XCTAssertEqual(store.projectPage(of: session.chat, .changes, title: "Changes"), .files(.project(session.projectRef, tab: .changes)))
+        let gone = ChatRef(.session, id: "gone", title: "Gone")
+        XCTAssertEqual(store.projectPage(of: gone, .changes, title: "Changes"), .unavailable(title: "Changes", reason: "Studio Mac does not list this session now. Open it there."))
+        for mono in store.monos {
+            let copies = Set(sample.sessions(of: mono.id).map(\.projectRef))
+            switch store.projectPage(of: mono.chat, .git, title: "Pull request") {
+            case .files(.project(let ref, tab: .git)): XCTAssertEqual(copies, [ref])
+            case .unavailable: XCTAssertNotEqual(copies.count, 1)
+            default: XCTFail("a page that is not there yet")
+            }
+        }
+    }
 }

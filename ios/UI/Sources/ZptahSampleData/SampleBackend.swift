@@ -112,6 +112,7 @@ public final class SampleBackend: Backend {
         self.delay = delay
         store = AppStore(computer: Computer(name: "Studio Mac", status: scenario == .offline ? .offline : .online, canControl: scenario != .readOnly))
         store.clock = { Self.now }
+        store.cloudOffer = scenario == .offline ? .unknown : .offered
         store.marks = LocalMarks(defaults: nil)
         store.supportsAlwaysAllow = true
         // Photos of the samples are never written.

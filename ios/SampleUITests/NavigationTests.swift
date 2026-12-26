@@ -163,6 +163,23 @@ final class NavigationTests: XCTestCase {
         shot("draft-back")
     }
 
+    func testRowsThatCannotOpenSayWhy() {
+        launch("-screen", "settings", "-scenario", "offline")
+        let cloud = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Cloud'")).firstMatch
+        XCTAssertTrue(cloud.waitForExistence(timeout: 5))
+        for _ in 0..<3 where !cloud.isHittable { app.swipeUp() }
+        tapAtRest(cloud)
+        XCTAssertTrue(title("Studio Mac is offline").waitForExistence(timeout: 5))
+        XCTAssertFalse(title("Not here yet").exists)
+        shot("cloud-offline")
+        app.terminate()
+        launch("-screen", "monoChanges")
+        tapAtRest(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Changes'")).firstMatch)
+        XCTAssertTrue(title("Not available here").waitForExistence(timeout: 5) || app.buttons["Git"].exists)
+        XCTAssertFalse(title("Not here yet").exists)
+        shot("mono-changes")
+    }
+
     // MARK: Tabs
 
     func testTabsOpenTheirScreens() {

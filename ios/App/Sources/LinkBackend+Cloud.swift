@@ -5,8 +5,11 @@ import ZptahWire
 /// The cloud over the real link. Each call that can bill is one request for one tap: nothing here retries or repeats
 /// it, and a lost answer keeps its command id (`AppModel.request`), so the same decision cannot run twice.
 extension LinkBackend: CloudBackend {
-    /// The computer lists "cloud" among what it can do; without it no page of the cloud is offered.
-    var offersCloud: Bool { has("cloud") }
+    /// The computer lists "cloud" among what it can do. Before its first state nothing is known.
+    var cloudOffer: AppStore.CloudOffer {
+        guard model.desktopState["capabilities"] != nil else { return store.cloudOffer }
+        return has("cloud") ? .offered : .notOffered
+    }
     /// Both of the computer's toggles for moves are on, and this phone has Control.
     var canMoveSessions: Bool { store.computer.canControl && has("cloud") && has("cloudMove") }
     /// No method takes back a move the computer waits to confirm.

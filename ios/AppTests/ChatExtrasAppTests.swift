@@ -256,4 +256,39 @@ final class ChatExtrasAppTests: XCTestCase {
         await model.loadDesktops()
         XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "B").writing(session).draft, "")
     }
+
+    // MARK: Cloud
+
+    func testWhetherThereIsACloudIsOnlyWhatTheComputerSays() async throws {
+        let link = await connect(capabilities: ["cloud"])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        XCTAssertEqual(backend.store.cloudOffer, .offered)
+        link.listener.onState(stateJson: JSON.text(["capabilities": ["approvals"]]))
+        await until("not offered") { backend.store.cloudOffer == .notOffered }
+        // Another computer that has not said anything.
+        model.switchTo(Desktop(["id": "B", "name": "Mac B"])!)
+        let other = LinkBackend(model: model)
+        defer { other.close() }
+        XCTAssertEqual(other.store.cloudOffer, .unknown)
+        XCTAssertNotNil(other.store.cloudGap)
+    }
+
+    func testTheOneProjectOfAMonoIsFound() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let mono = ChatRef(.mono, id: "m1", title: "Pixel")
+        let page = { backend.store.projectPage(of: mono, .changes, title: "Changes") }
+        func session(_ id: String, _ project: String) -> [String: Any] { ["id": id, "projectId": project, "title": id, "branch": "main", "updatedAt": 1, "monoId": "m1"] }
+        func answer(_ sessions: [[String: Any]]) async {
+            link.answer("workspace.list", .success(JSON.text(["projects": [["id": "p1", "name": "shop"], ["id": "p2", "name": "site"]], "monos": [["id": "m1", "name": "Pixel"]], "sessions": sessions])))
+            await backend.refresh()
+        }
+        await answer([session("s1", "p1"), session("s2", "p1")])
+        guard case .files(.project(let ref, tab: .changes)) = page() else { return XCTFail("\(page())") }
+        XCTAssertEqual(ref.projectId, "p1")
+        await answer([session("s1", "p1"), session("s2", "p2")])
+        guard case .unavailable = page() else { return XCTFail("\(page())") }
+    }
 }

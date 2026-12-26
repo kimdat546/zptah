@@ -3,7 +3,6 @@ import ZptahUI
 
 /// The cloud of part 4.6. No instance exists and nothing bills; every name is made up.
 extension SampleBackend: CloudBackend {
-    public var offersCloud: Bool { true }
     public var canMoveSessions: Bool { true }
     public var canWithdrawMove: Bool { true }
 

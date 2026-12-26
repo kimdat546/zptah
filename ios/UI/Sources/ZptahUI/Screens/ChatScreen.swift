@@ -511,6 +511,23 @@ struct ChatScreen: View {
     }
 }
 
+extension AppStore {
+    /// A session has one working copy. A Mono has the ones of the sessions it started: only a single one is certain.
+    func projectPage(of chat: ChatRef, _ tab: ProjectTab, title: String) -> Route {
+        guard sessionsBackend?.offersProjectPages == true else { return .unavailable(title: title, reason: "Open it on \(computer.name).") }
+        if chat.kind == .mono {
+            let copies = Set((monosBackend?.sessions(of: chat.id) ?? []).map(\.projectRef))
+            if copies.count == 1, let copy = copies.first { return .files(.project(copy, tab: tab)) }
+            let name = self.title(of: chat)
+            return .unavailable(title: title, reason: copies.isEmpty
+                ? "\(computer.name) does not list a session of \(name) now. Open it there."
+                : "\(name) works in more than one place. Open the session it started, then its files.")
+        }
+        if let session = sessions.first(where: { $0.id == chat.id }) { return .files(.project(session.projectRef, tab: tab)) }
+        return .unavailable(title: title, reason: "\(computer.name) does not list this session now. Open it there.")
+    }
+}
+
 private extension ChatItem.Content {
     var isDocument: Bool { if case .document = self { true } else { false } }
     var isSessions: Bool { if case .sessions = self { true } else { false } }
@@ -655,10 +672,10 @@ private struct ChatItemView: View {
             )
         case .changes(let rows):
             if rows.count == 1, let row = rows.first, let title = row.title {
-                OpenCard(icon: row.kind == .changes ? .code : .pr, title: title, note: row.note) { openProjectPage(row.kind == .changes ? .changes : .git, fallback: "Pull request") }
+                OpenCard(icon: row.kind == .changes ? .code : .pr, title: title, note: row.note) { openProjectPage(row.kind == .changes ? .changes : .git, title: "Pull request") }
             } else {
                 RowGroup(rows) { row in
-                    Button { openProjectPage(row.kind == .changes ? .changes : .git, fallback: row.kind == .changes ? "Changes" : "Pull request") } label: {
+                    Button { openProjectPage(row.kind == .changes ? .changes : .git, title: row.kind == .changes ? "Changes" : "Pull request") } label: {
                         ListRow(icon: row.kind == .changes ? .code : .pr, title: row.kind == .changes ? "Changes" : "Pull request", subtitle: row.note, value: row.stat)
                     }
                     .buttonStyle(RowButtonStyle())
@@ -671,14 +688,8 @@ private struct ChatItemView: View {
 
     private var canSend: Bool { store.computer.status == .online && store.computer.canControl }
 
-    /// The changes or the branch of this session's working copy.
-    private func openProjectPage(_ tab: ProjectTab, fallback: String) {
-        if let session = store.sessions.first(where: { $0.id == chat.ref.id }), store.sessionsBackend?.offersProjectPages == true {
-            store.path.append(.files(.project(session.projectRef, tab: tab)))
-        } else {
-            store.path.append(.upcoming(fallback))
-        }
-    }
+    /// The changes or the branch of the working copy this chat is about.
+    private func openProjectPage(_ tab: ProjectTab, title: String) { store.path.append(store.projectPage(of: chat.ref, tab, title: title)) }
 
     private func send(_ text: String) {
         guard canSend, let backend = store.backend else { return }

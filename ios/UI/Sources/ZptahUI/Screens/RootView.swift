@@ -56,6 +56,8 @@ public struct RootView: View {
                 case .computerSettings(let page): ComputerSettingsDestination(store: store, route: page)
                 case .preferences(let page): PreferencesDestination(store: store, route: page)
                 case .upcoming(let title): UpcomingScreen(title: title)
+                case .unavailable(let title, let reason):
+                    Page(title: title) { EmptyState(icon: .info, title: "Not available here", message: reason).frame(maxWidth: .infinity).padding(.top, 83) }
                 }
             }
         }

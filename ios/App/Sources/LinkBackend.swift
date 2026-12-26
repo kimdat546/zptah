@@ -126,6 +126,7 @@ final class LinkBackend: Backend {
         guard model.currentDesktop?.id == desktopId else { return }
         let computer = Computer(name: model.currentDesktop?.name ?? store.computer.name, status: status, canControl: model.confirmed ? model.canControl : store.computer.canControl)
         if store.computer != computer { store.computer = computer }
+        if store.cloudOffer != cloudOffer { store.cloudOffer = cloudOffer }
         let phone = model.deviceFingerprint.map { AppStore.ControlRequest(fingerprint: String($0.prefix(12))) }
         if store.controlRequest != phone { store.controlRequest = phone }
         if store.savedAt != model.workspaceAt { store.savedAt = model.workspaceAt }

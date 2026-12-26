@@ -3,8 +3,6 @@ import Foundation
 /// What the cloud pages ask for. Starting, resuming, retrying, keeping and moving can bill: each is one call for one
 /// tap, never repeated by the app.
 @MainActor public protocol CloudBackend: Backend {
-    /// Whether this computer has a cloud to show.
-    var offersCloud: Bool { get }
     var canMoveSessions: Bool { get }
     /// No computer can be asked to forget a move it waits to confirm.
     var canWithdrawMove: Bool { get }
@@ -31,6 +29,20 @@ import Foundation
 
 extension AppStore {
     public var cloudBackend: (any CloudBackend)? { backend as? any CloudBackend }
+
+    /// Whether the computer has a cloud for this phone. Only it can say.
+    public enum CloudOffer: Hashable, Sendable { case unknown, offered, notOffered }
+
+    enum CloudGap: Hashable { case offline, waiting, notOffered }
+    /// Why there is nothing of the cloud to show; `nil` when its pages can be shown. What was read before stays.
+    var cloudGap: CloudGap? {
+        if cloudOffer == .notOffered { return .notOffered }
+        if cloudOffer == .offered, computer.status == .online || cloud.list != nil { return nil }
+        return switch computer.status {
+        case .offline, .noRelay: .offline
+        default: .waiting
+        }
+    }
 
     /// One change at a time; a second tap while it runs does nothing.
     func cloudChange(_ action: @escaping (any CloudBackend) async throws -> Void) {

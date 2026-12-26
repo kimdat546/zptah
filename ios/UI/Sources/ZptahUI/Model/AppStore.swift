@@ -72,6 +72,7 @@ public final class AppStore {
     public enum ControlAsk: Hashable, Sendable { case none, waiting, refused }
     @ObservationIgnored public var controlAskEvery: Duration = .seconds(15)
     public var showsControlRequest = false
+    public var cloudOffer: CloudOffer = .unknown
     /// True once the first load is done: until then an empty list means "not known yet", not "nothing".
     public var loaded = false
     /// Whether the computer can keep an approval for the rest of the session. No computer can today.
@@ -258,6 +259,8 @@ public final class AppStore {
         case preferences(PreferencesRoute)
         /// Designed, not built yet: a later phase adds the page.
         case upcoming(String)
+        /// Something that exists and cannot be shown here, and why.
+        case unavailable(title: String, reason: String)
     }
 
     var badge: String? { Format.badge(inbox.count) }
