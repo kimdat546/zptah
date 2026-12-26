@@ -15,14 +15,18 @@ struct ChatScroll: Equatable {
         var byHand: Bool
         /// VoiceOver or Switch Control is on, which move the list without a finger.
         var assisted = false
+
+        /// Not at the end: short of it, or past it with an empty strip under the margin, as when the message box shrank.
+        /// A chat that does not fill the page is at its top.
+        var isOffEnd: Bool { below > ChatScroll.held || below < -ChatScroll.held && above > ChatScroll.held }
     }
 
     enum Step: Equatable { case none, toEnd, loadOlder }
 
-    /// Closer to the end than this is the end, for a user who comes back to it.
-    static let slack: CGFloat = 40
-    /// The end is held this close: the margin under the last message, less than one line.
-    static let held: CGFloat = 20
+    /// Closer to the end than this is the end, for a user who comes back to it: less than one line.
+    static let slack: CGFloat = 20
+    /// The end is held this close, for sizes that are not whole pixels.
+    static let held: CGFloat = 1
 
     /// New messages are followed: the user is at the end and has not gone away from it.
     private(set) var follows = true
@@ -53,7 +57,7 @@ struct ChatScroll: Equatable {
         } else if !follows {
             // A chat that opens at its first message is not held at its end just because it is short.
             if atEnd, up > 0 { follows = true }
-        } else if now.below > Self.held {
+        } else if now.isOffEnd {
             // The status bar or a keyboard moves it up. A step alone is the list correcting a height it had guessed.
             if climbed >= (now.assisted ? 1 : 3) { follows = false }
             // Still, or its size changed below: back to the end. On its way there already: left alone.
@@ -69,7 +73,7 @@ struct ChatScroll: Equatable {
     }
 
     /// Held at the end, and not there.
-    var isLate: Bool { opened && follows && (last?.below ?? 0) > Self.held }
+    var isLate: Bool { opened && follows && last?.isOffEnd == true }
 
     /// The user asked for the end.
     mutating func jumpToEnd() { follows = true }

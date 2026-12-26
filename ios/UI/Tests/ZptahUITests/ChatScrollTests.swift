@@ -31,8 +31,14 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertEqual(step(&scroll, at(8400, of: 9000, page: 300)), .toEnd)
         XCTAssertEqual(step(&scroll, at(8700, of: 9500, page: 300)), .toEnd)
         XCTAssertEqual(step(&scroll, at(8900, of: 9500, page: 300)), .none, "on its way")
-        XCTAssertEqual(step(&scroll, at(9184, of: 9500, page: 300)), .none, "the margin under the last message")
-        XCTAssertEqual(step(&scroll, at(9184, of: 9523, page: 300)), .toEnd, "one more line")
+        XCTAssertEqual(step(&scroll, at(9184, of: 9500, page: 300)), .none, "still on its way")
+        XCTAssertEqual(step(&scroll, at(9184, of: 9500, page: 300)), .toEnd, "at rest, the margin under the last message is missing")
+        XCTAssertTrue(scroll.isLate)
+        XCTAssertEqual(step(&scroll, at(9199.6, of: 9500, page: 300)), .none, "the very end")
+        XCTAssertFalse(scroll.isLate)
+        XCTAssertEqual(step(&scroll, at(9200, of: 9523, page: 300)), .toEnd, "one more line")
+        _ = step(&scroll, at(9223, of: 9523, page: 300))
+        XCTAssertEqual(step(&scroll, at(9223, of: 9523, page: 290)), .toEnd, "the message box grew by less than a line")
     }
 
     func testMovedByHandItStaysAndLoadsOnlyNearTheTop() {
@@ -44,6 +50,29 @@ final class ChatScrollTests: XCTestCase {
         XCTAssertEqual(step(&scroll, at(500, of: 9800, byHand: true), older: false), .none)
         XCTAssertEqual(step(&scroll, at(400, of: 9800, byHand: true), loading: true), .none)
         XCTAssertEqual(step(&scroll, at(300, of: 9800, byHand: true)), .loadOlder)
+    }
+
+    func testPastTheEndItGoesBackAndAShortChatStaysAtItsTop() {
+        var scroll = ChatScroll()
+        _ = step(&scroll, at(8700, of: 9000, page: 300))
+        XCTAssertEqual(step(&scroll, at(8700, of: 9000, page: 375)), .toEnd, "the message box shrank")
+        XCTAssertTrue(scroll.isLate)
+        XCTAssertEqual(step(&scroll, at(8625, of: 9000, page: 375)), .none)
+        XCTAssertFalse(scroll.isLate)
+        var short = ChatScroll()
+        XCTAssertEqual(step(&short, at(0, of: 200), older: false), .none)
+        XCTAssertEqual(step(&short, at(0, of: 200, page: 300), older: false), .none)
+        XCTAssertFalse(short.isLate)
+    }
+
+    func testALineUpIsReadingAndLessIsTheEnd() {
+        var scroll = ChatScroll()
+        _ = step(&scroll, at(8400, of: 9000))
+        _ = step(&scroll, at(8375, of: 9000, byHand: true))
+        XCTAssertEqual(step(&scroll, at(8375, of: 9000)), .none)
+        XCTAssertFalse(scroll.follows || scroll.atEnd)
+        _ = step(&scroll, at(8390, of: 9000, byHand: true))
+        XCTAssertEqual(step(&scroll, at(8390, of: 9000)), .toEnd)
     }
 
     func testBackAtTheEndItFollowsAgain() {

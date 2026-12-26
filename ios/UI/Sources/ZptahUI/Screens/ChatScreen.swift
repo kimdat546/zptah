@@ -15,6 +15,7 @@ struct ChatScreen: View {
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     private static let bottom = "bottom"
     private static let top: CGFloat = 8
+    private static let margin: CGFloat = 17
 
     init(store: AppStore, ref: ChatRef) {
         self.store = store
@@ -99,13 +100,13 @@ struct ChatScreen: View {
                         }
                         .padding(.top, 18)
                     }
-                    Color.clear.frame(height: 1).id(Self.bottom)
+                    // The margin under the last message is part of the row scrolled to, or the end would be above it.
+                    Color.clear.frame(height: Self.margin).id(Self.bottom)
                 }
                 .frame(maxWidth: 640)
                 .frame(maxWidth: .infinity)
                 .padding(.horizontal, Metric.margin)
                 .padding(.top, Self.top)
-                .padding(.bottom, 16)
                 .background { ScrollProbe(driver: driver).accessibilityHidden(true) }
                 .contentShape(Rectangle())
                 .onTapGesture { if acted != nil { chat.sheet = nil } }

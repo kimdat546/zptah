@@ -95,7 +95,8 @@ final class LongChatTests: XCTestCase {
 
     /// Earlier messages come only once the user goes up, and what is read stays where it is.
     private func earlierMessagesLeaveThePlace(_ kind: String) {
-        launch(kind, older: 1500)
+        // Long enough that the page is not put in while the place before it is being read, about 2 s after the tap.
+        launch(kind, older: 3500)
         open()
         XCTAssertTrue(end.waitForExistence(timeout: 10))
         Thread.sleep(forTimeInterval: 1.5)

@@ -45,7 +45,7 @@ struct ComposerTextView: UIViewRepresentable {
             let selection = view.text == text ? view.selectedRange : nil
             view.attributedText = NSAttributedString(string: text, attributes: attributes)
             view.typingAttributes = attributes
-            if let selection { view.selectedRange = selection }
+            if let selection { view.selectedRange = selection } else { view.showCursor() }
             view.invalidateIntrinsicContentSize()
             coordinator.size = size
         }
@@ -83,7 +83,12 @@ struct ComposerTextView: UIViewRepresentable {
         func textViewDidChange(_ view: UITextView) {
             view.invalidateIntrinsicContentSize()
             parent.text = view.text
+            (view as? PasteTextView)?.showCursor()
         }
+
+        func textViewDidChangeSelection(_ view: UITextView) { (view as? PasteTextView)?.showCursor() }
+
+        func scrollViewWillBeginDragging(_ view: UIScrollView) { (view as? PasteTextView)?.leaveCursor() }
 
         func textViewDidBeginEditing(_ view: UITextView) {
             focused = true
@@ -104,10 +109,45 @@ struct ComposerTextView: UIViewRepresentable {
 /// answers without asking the user) until Paste is tapped.
 final class PasteTextView: UITextView {
     var onPastePictures: (([NSItemProvider]) -> Void)?
+    /// The line with the cursor is kept in sight. Not while the user reads further up or down.
+    private var holdsCursor = true
+
+    /// The words or the cursor changed: its line is brought into sight, and held there until the user scrolls away.
+    func showCursor() {
+        holdsCursor = true
+        setNeedsLayout()
+    }
+
+    func leaveCursor() { holdsCursor = false }
+
+    override func accessibilityScroll(_ direction: UIAccessibilityScrollDirection) -> Bool {
+        leaveCursor()
+        return super.accessibilityScroll(direction)
+    }
+
+    /// iOS scrolls only until the cursor touches the edge of the box, which leaves its line in the margin where nothing
+    /// is drawn. Called after every change of the offset or a size, so it also corrects what iOS does later.
+    private func keepCursorInsideMargin() {
+        guard holdsCursor, isScrollEnabled, let selected = selectedTextRange else { return }
+        // The place of words that were not on screen yet is a guess of iOS, corrected once they are laid out.
+        if let layout = textLayoutManager { layout.ensureLayout(for: layout.documentRange) }
+        // A tap on a misspelt word selects it.
+        let cursor = caretRect(for: selected.start).union(caretRect(for: selected.end))
+        guard !cursor.isNull, !cursor.isInfinite else { return }
+        // A selection larger than the box is followed by iOS, at the end that is being dragged.
+        guard selected.isEmpty || cursor.height + textContainerInset.top + textContainerInset.bottom <= bounds.height else { return }
+        let lowest = cursor.minY - textContainerInset.top
+        let highest = cursor.maxY + textContainerInset.bottom - bounds.height
+        // So is the height of them all, which may still be less than where the cursor is.
+        let end = max(0, max(contentSize.height - bounds.height, highest))
+        let wanted = min(max(0, min(max(contentOffset.y, highest), lowest)), end)
+        if abs(wanted - contentOffset.y) > 0.5 { contentOffset.y = wanted }
+    }
 
     /// Once the words scroll, they keep the box's margin at the top and bottom and are not drawn to its edge.
     override func layoutSubviews() {
         super.layoutSubviews()
+        keepCursorInsideMargin()
         guard isScrollEnabled else { return layer.mask = nil }
         let mask = layer.mask ?? CALayer()
         CATransaction.begin()

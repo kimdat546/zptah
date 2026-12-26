@@ -9,7 +9,8 @@ public struct SampleLongChat {
     /// How long a page of earlier turns takes.
     public var older = Duration.milliseconds(300)
     /// What else happens while it opens: "live" (an answer still being written), "twice" (a few turns first, then all),
-    /// "ids" (all rows replaced), "tall" (rows of many screens).
+    /// "ids" (all rows replaced), "tall" (rows of many screens), "short" (two turns that fit the screen), "picture"
+    /// (a chart is last).
     public var kind = ""
     /// Turns held by the computer, those sent first, and those of one page.
     static let turns = 100, window = 40, page = 20
@@ -53,6 +54,14 @@ extension SampleBackend {
         chat.subtitle = "Online"
         let total = SampleLongChat.turns
         let window = long.shaped(SampleLongChat.turns(total - SampleLongChat.window + 1...total))
+        if long.kind == "short" || long.kind == "picture" {
+            let last = long.kind == "short" ? SampleLongChat.turn(1) + SampleLongChat.turn(11) : window + [ChatItem(id: "picture", .visual(Samples.signups))]
+            Task {
+                try? await Task.sleep(for: long.items)
+                chat.afterSlide { chat.items = last }
+            }
+            return
+        }
         Task {
             try? await Task.sleep(for: long.items)
             await withCheckedContinuation { go in chat.afterSlide { go.resume() } }

@@ -11,7 +11,8 @@ import ZptahUI
 ///   -scenario full|homeFrame|empty|loading|offline|readOnly
 ///   -longChat YES                               every chat is a long one, with earlier pages; its first turns come after
 ///                                               -itemsAfter ms and a page after -olderAfter ms;
-///                                               -longKind live|twice|ids|tall (`SampleLongChat.kind`)
+///                                               -longKind live|twice|ids|tall|short|picture (`SampleLongChat.kind`)
+///   -measure YES                                where the box and the chat are scrolled to (`ScrollMeasure`)
 ///   -screen launch              the loading screen over Home, for `-launchSeconds` (default 3)
 ///   -launchStatus "…"           what it says it waits for
 ///   -hideSampleTag YES                          leaves out the "Sample data" tag, to compare with the design
@@ -52,6 +53,9 @@ struct SampleApp: App {
                 // For the UI tests: something stops the instances while the app is away.
                 .onReceive(NotificationCenter.default.publisher(for: UIApplication.didEnterBackgroundNotification)) { _ in
                     if defaults.bool(forKey: "cloudStopsElsewhere") { backend.sampleCloudStoppedElsewhere = true }
+                }
+                .background(alignment: .top) {
+                    if defaults.bool(forKey: "measure") { ScrollMeasure().frame(width: 1, height: 1) }
                 }
                 .overlay(alignment: .top) {
                     if !defaults.bool(forKey: "hideSampleTag") { SampleTag() }
