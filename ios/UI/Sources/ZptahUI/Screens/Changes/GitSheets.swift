@@ -54,12 +54,13 @@ struct WorkSheetView: View {
                     .padding(.top, 10)
                 }
                 if let problem = project.problem { GitNotice(problem: problem, computer: store.computer.name).padding(.top, 10) }
+                GitGate(store: store, asks: false).padding(.top, 10)
                 if git?.canGenerate == true {
                     Button(project.working ? "Working…" : "Write a message for me") {
                         store.wait("git") { if let message = await store.runGit(ref, .generate)?.message { project.message = message } }
                     }
                     .buttonStyle(PillButtonStyle(variant: .ghost))
-                    .disabled(project.working)
+                    .disabled(project.working || !store.canWriteGit)
                     .padding(.top, 4)
                 }
                 HStack(spacing: 41) {
@@ -86,10 +87,12 @@ struct WorkSheetView: View {
                         .buttonStyle(PillButtonStyle(padding: 6))
                     }
                 }
-                .disabled(project.working)
+                .disabled(project.working || !store.canWriteGit)
                 .padding(.top, 10)
-                Text(git?.detached == true ? "No branch is checked out, so the commit cannot be pushed from here." : store.canPushGit ? "Pushing makes the change visible to other people." : "Pushing is off for phones on \(store.computer.name).")
-                    .type(.meta, Tone.muted).padding(.top, 12)
+                if store.canWriteGit {
+                    Text(git?.detached == true ? "No branch is checked out, so the commit cannot be pushed from here." : store.canPushGit ? "Pushing makes the change visible to other people." : "Pushing is off for phones on \(store.computer.name).")
+                        .type(.meta, Tone.muted).padding(.top, 12)
+                }
             }
             .padding(.horizontal, Metric.margin)
         }
@@ -115,6 +118,7 @@ struct WorkSheetView: View {
                 if let problem = project.problem {
                     GitNotice(problem: problem, computer: store.computer.name).multilineTextAlignment(.leading).padding(.top, 14)
                 }
+                GitGate(store: store, asks: false).multilineTextAlignment(.leading).padding(.top, 14)
                 if let sends = question.sends {
                     RowGroup([0], id: \.self, fill: Tone.raised) { _ in
                         ListRow(icon: .commit, title: "Sends", value: sends, trailing: .none)

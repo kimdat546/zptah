@@ -20,6 +20,22 @@ struct GitNotice: View {
     }
 }
 
+/// Why the Git buttons are off or gone: this phone may only read, or the computer is not connected.
+struct GitGate: View {
+    let store: AppStore
+    var asks = true
+
+    var body: some View {
+        if store.changesBackend == nil || store.canWriteGit {
+            EmptyView()
+        } else if store.computer.status == .online {
+            ReadOnlyBanner(store: store, purpose: "to stage, commit and push", asks: asks)
+        } else {
+            Banner(icon: .computerOff, title: "\(store.computer.name) is not connected", subtitle: "Staging, committing and pushing work once it is back.", style: .warning)
+        }
+    }
+}
+
 /// Every notice of the Git actions at once (S200), for the samples.
 struct GitProblemGallery: View {
     let computer: String

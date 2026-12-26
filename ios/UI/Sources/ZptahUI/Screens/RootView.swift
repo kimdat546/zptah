@@ -175,6 +175,28 @@ struct ConnectionBanner: View {
     }
 }
 
+/// This phone can only read, what for it needs Control, and asking the computer for it.
+struct ReadOnlyBanner: View {
+    let store: AppStore
+    /// Ends "Ask Studio Mac for Control …".
+    let purpose: String
+    /// Not over a sheet, which the request could not open above.
+    var asks = true
+
+    var body: some View {
+        let ask = asks && store.canAskForControl
+        let name = store.computer.name
+        let banner = Banner(icon: .keyhole, title: "This phone can only read",
+                            subtitle: ask ? store.controlWords ?? "Ask \(name) for Control \(purpose)." : "Choose Control for it on \(name) \(purpose).",
+                            style: .info, action: ask ? store.controlAsk == .waiting ? "Show" : "Ask" : nil)
+        if ask {
+            Button { store.requestControl() } label: { banner }.buttonStyle(PressableStyle())
+        } else {
+            banner
+        }
+    }
+}
+
 /// S149: the computer is connected and sent nothing yet that Home, Sessions and the Inbox could show.
 struct WorkspaceFailed: View {
     let store: AppStore

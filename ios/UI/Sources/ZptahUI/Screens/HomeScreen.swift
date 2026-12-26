@@ -29,7 +29,7 @@ struct HomeScreen: View {
                     .padding(.top, 20)
                 }
                 if readOnly {
-                    readOnlyBanner.padding(.top, 14)
+                    ReadOnlyBanner(store: store, purpose: "to send").padding(.top, 14)
                 }
                 if !store.loaded {
                     if store.loadFailed { WorkspaceFailed(store: store) } else {
@@ -44,20 +44,6 @@ struct HomeScreen: View {
     }
 
     private var readOnly: Bool { store.loaded && store.computer.status == .online && !store.computer.canControl }
-
-    private var readOnlyBanner: some View {
-        let ask = store.canAskForControl
-        let banner = Banner(icon: .keyhole, title: "This phone can only read",
-                            subtitle: ask ? store.controlWords ?? "Ask \(store.computer.name) for Control to send." : "Choose Control for it on \(store.computer.name) to send.",
-                            style: .info, action: ask ? store.controlAsk == .waiting ? "Show" : "Ask" : nil)
-        return Group {
-            if ask {
-                Button { store.requestControl() } label: { banner }.buttonStyle(PressableStyle())
-            } else {
-                banner
-            }
-        }
-    }
 
     @ViewBuilder private func lists(now: Date, stale: Bool) -> some View {
         if !store.shownMonos.isEmpty {

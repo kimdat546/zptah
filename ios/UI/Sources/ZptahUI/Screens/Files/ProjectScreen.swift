@@ -20,6 +20,7 @@ struct ProjectScreen: View {
                 if store.showsStateGallery, tab == .git {
                     GitProblemGallery(computer: store.computer.name)
                 } else {
+                    if tab == .changes ? project.changes.value != nil : tab == .git && project.git.value != nil { GitGate(store: store).padding(.top, 14) }
                     switch tab {
                     case .files: FilesTab(store: store, ref: ref)
                     case .changes: ChangesTab(store: store, ref: ref)
@@ -33,6 +34,7 @@ struct ProjectScreen: View {
         .bottomSheet(item: Binding(get: { project.sheet }, set: { project.sheet = $0 }), height: { sheetHeight($0) }) { sheet in
             WorkSheetView(store: store, ref: ref, sheet: sheet)
         }
+        .rereadsChanges(store, ref)
         .task(id: ref) {
             project.open(ref)
             if !ref.cloud {
@@ -65,7 +67,7 @@ struct ProjectScreen: View {
         case .commit: 640
         case .confirm(let step):
             (step == .pullRequest ? 430 : (project.asked ?? project.git.value).map { PushQuestion(step, $0, computer: store.computer.name).toDefault } == true ? 470 : 500)
-                + (project.askedAgain || project.problem != nil ? 90 : 0)
+                + (project.askedAgain || project.problem != nil || !store.canWriteGit ? 90 : 0)
         case .link: 500
         }
     }

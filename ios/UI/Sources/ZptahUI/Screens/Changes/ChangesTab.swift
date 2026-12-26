@@ -64,7 +64,9 @@ struct ChangesTab: View {
             }
             .buttonStyle(PressableStyle())
             .disabled(!store.canWriteGit || project.working)
+            .opacity(store.canWriteGit ? 1 : 0.4)
             .accessibilityLabel("\(file.isStaged ? "Unstage" : "Stage") \(ProjectPath.name(file.path))")
+            .accessibilityHint(store.canWriteGit ? "" : store.computer.status == .online ? "Needs Control" : "Needs the computer to be connected")
             Button { store.path.append(.changes(.diff(ref, path: file.path))) } label: {
                 HStack(spacing: 8) {
                     VStack(alignment: .leading, spacing: 1) {
@@ -146,13 +148,26 @@ struct ReadFailed: View {
     }
 }
 
+extension View {
+    /// What could not be read while the computer was away is read once it is back.
+    func rereadsChanges(_ store: AppStore, _ ref: ProjectRef) -> some View {
+        onChange(of: store.computer.status) { _, now in
+            let project = store.project
+            let missing = if case .failed = project.changes { true } else { project.stale != nil }
+            if now == .online, project.ref == ref, missing { Task { await store.loadChanges(ref) } }
+        }
+    }
+}
+
 /// Over changes or a branch that were read earlier, when reading them again failed.
 struct StaleChanges: View {
     let store: AppStore
     let ref: ProjectRef
+    /// The tabs say themselves that the computer is away (`GitGate`).
+    var saysOffline = false
 
     var body: some View {
-        if store.project.ref == ref, store.project.changes.value != nil || store.project.git.value != nil, let stale = store.project.stale {
+        if saysOffline || store.computer.status == .online, store.project.ref == ref, store.project.changes.value != nil || store.project.git.value != nil, let stale = store.project.stale {
             StaleNotice(store: store, key: "read/project",
                         problem: ReadProblem(stale == .offline ? "\(store.computer.name) is offline." : "\(store.computer.name) could not read it again.")) { await store.loadChanges(ref) }
                 .padding(.bottom, 14)

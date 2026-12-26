@@ -78,7 +78,7 @@ struct DiffScreen: View {
 
     var body: some View {
         Page(title: HiddenText.name(ProjectPath.name(path)), subtitle: subtitle.isEmpty ? ref.name : HiddenText.name(subtitle)) {
-            StaleChanges(store: store, ref: ref)
+            StaleChanges(store: store, ref: ref, saysOffline: true)
             if let file {
                 if file.hidden {
                     Banner(icon: .keyhole, title: "Hidden by zptah", subtitle: "Keys, tokens and .env files are not shown on the phone.", style: .warning)
@@ -96,6 +96,7 @@ struct DiffScreen: View {
                 }
             }
         }
+        .rereadsChanges(store, ref)
         .task {
             store.project.open(ref)
             if store.project.changes.value == nil { await store.loadChanges(ref) }
