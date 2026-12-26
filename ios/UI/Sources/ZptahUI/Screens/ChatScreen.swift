@@ -108,6 +108,7 @@ struct ChatScreen: View {
                 .padding(.horizontal, Metric.margin)
                 .padding(.top, Self.top)
                 .background { ScrollProbe(driver: driver).accessibilityHidden(true) }
+                .background { SelectionPlace { [weak driver] selected, _ in driver?.selected?(selected) }.accessibilityHidden(true) }
                 .contentShape(Rectangle())
                 .onTapGesture { if acted != nil { chat.sheet = nil } }
             }
@@ -132,10 +133,11 @@ struct ChatScreen: View {
             .onChange(of: typing) { if typing, driver.scroll.follows { scrollToEnd(proxy) } }
             .onAppear {
                 driver.changed = { [weak driver] in if let driver { listMoved(driver, proxy) } }
+                driver.selected = addsToChat
                 driver.note()
             }
-            // The callback holds this view, which holds the driver.
-            .onDisappear { driver.changed = nil }
+            // The callbacks hold this view, which holds the driver.
+            .onDisappear { driver.changed = nil; driver.selected = nil }
             .onChange(of: acted) { _, id in if let id { withAnimation(reduceMotion ? nil : .easeOut(duration: 0.2)) { proxy.scrollTo(id) } } }
         }
         .onChange(of: chat.items.isEmpty) { driver.note() }
@@ -244,6 +246,15 @@ struct ChatScreen: View {
         chat.replyTo = text
         chat.sheet = nil
         typing = true
+    }
+
+    /// Only while the message box is there to take the words.
+    private func addsToChat(_ selected: SelectionMenu.Selected) -> (() -> Void)? {
+        guard acted == nil, chat.unavailable == nil, chat.dictation == nil, !readOnly, blocked == nil, cloudWait == nil, chat.isAnswer(selected.all) else { return nil }
+        return {
+            chat.quote(selected.words)
+            typing = true
+        }
     }
 
     private func copy(_ text: String) {
