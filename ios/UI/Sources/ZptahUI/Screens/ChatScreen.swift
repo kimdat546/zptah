@@ -52,7 +52,13 @@ struct ChatScreen: View {
                             ChatItemView(item: item, store: store, chat: chat)
                                 .opacity(dims(index) ? 0.35 : 1)
                                 .allowsHitTesting(acted == nil)
-                            if acted == item.id, case .text(let text) = item.content { actions(item.id, text) }
+                            if acted == item.id {
+                                switch item.content {
+                                case .text(let text): actions(item.id, text)
+                                case .user(let text): MessageActions(isMono: false, onReply: readOnly ? nil : { reply(to: text) }, onCopy: { copy(text) })
+                                default: EmptyView()
+                                }
+                            }
                         }
                         .id(item.id)
                         .padding(.top, isHidden(item) ? 0 : Self.space(before: item.content, after: index > 0 ? chat.items[index - 1].content : nil))
@@ -219,16 +225,28 @@ struct ChatScreen: View {
 
     private func actions(_ id: String, _ text: String) -> some View {
         MessageActions(
-            text: text, reaction: chat.reactions[id], isMono: chat.ref.kind == .mono,
+            reaction: chat.reactions[id], isMono: chat.ref.kind == .mono,
             onReact: { emoji in
                 chat.reactions[id] = chat.reactions[id] == emoji ? nil : emoji
                 store.marks.setReactions(chat.reactions, in: chat.ref)
                 chat.sheet = nil
             },
-            onReply: { chat.replyTo = text; chat.sheet = nil; typing = true },
-            onCopy: { UIPasteboard.general.string = text; chat.sheet = nil; store.toast = "Copied" },
+            onReply: { reply(to: text) },
+            onCopy: { copy(text) },
             onUnread: { chat.sheet = nil; store.markUnread(chat.ref); store.path.removeAll() }
         )
+    }
+
+    private func reply(to text: String) {
+        chat.replyTo = text
+        chat.sheet = nil
+        typing = true
+    }
+
+    private func copy(_ text: String) {
+        UIPasteboard.general.string = text
+        chat.sheet = nil
+        store.toast = "Copied"
     }
 
     private func takeDraft() {
@@ -508,7 +526,7 @@ private struct ChatItemView: View {
         case .day(let label):
             Text(label).type(.caption, Tone.muted).frame(maxWidth: .infinity, minHeight: 28).accessibilityAddTraits(.isHeader)
         case .user(let text):
-            UserBubble(text: text)
+            UserBubble(text: text, own: item.own, mono: chat.ref.title) { chat.sheet = .actions(item: item.id) }
         case .speaker(let name, let look, let time):
             HStack(spacing: 8) {
                 PixelMono(look, size: 22)

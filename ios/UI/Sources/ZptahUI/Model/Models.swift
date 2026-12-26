@@ -368,12 +368,31 @@ public struct ChatItem: Identifiable, Hashable, Sendable {
         case caption(String)
     }
 
+    /// What the computer knows of a message of the user's own, besides its words.
+    public struct Own: Hashable, Sendable {
+        /// "9:40". Messages sent one after another share the last one's.
+        public var time: String?
+        /// The emoji the Mono answered with.
+        public var reaction: String?
+        /// The Chief that passed the message on.
+        public var via: String?
+
+        public init(time: String? = nil, reaction: String? = nil, via: String? = nil) {
+            self.time = time
+            self.reaction = reaction
+            self.via = via
+        }
+    }
+
     public var id: String
     public var content: Content
+    /// Set on a `.user` message only.
+    public var own: Own?
 
-    public init(id: String, _ content: Content) {
+    public init(id: String, _ content: Content, own: Own? = nil) {
         self.id = id
         self.content = content
+        self.own = own
     }
 }
 

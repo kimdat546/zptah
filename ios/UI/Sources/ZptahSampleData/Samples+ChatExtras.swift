@@ -56,6 +56,17 @@ extension SampleBackend {
                     ChatItem(id: "text", .text("The notes are ready. Shall I publish them?")),
                 ]
             }
+        case "ownMessages":
+            openChat(pixel) { chat in
+                chat.subtitle = "Online · storefront"
+                chat.items = [
+                    ChatItem(id: "one", .user("Is the release ready?")),
+                    ChatItem(id: "two", .user("Check the notes too"), own: .init(time: "9:40", reaction: "👀")),
+                    ChatItem(id: "who", .speaker(name: "Pixel", look: Samples.ghost, time: "9:41")),
+                    ChatItem(id: "text", .text("Both are ready.")),
+                    ChatItem(id: "relay", .user("Publish the notes at noon"), own: .init(time: "9:50", via: "Chief")),
+                ]
+            }
         default: return false
         }
         return true

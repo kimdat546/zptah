@@ -104,4 +104,27 @@ final class ChatExtrasTests: XCTestCase {
         guard case .work(_, _, let detail?) = rows.first?.content else { return XCTFail("nothing to open") }
         XCTAssertEqual(detail.entries.count, 1)
     }
+
+    // MARK: The user's own messages
+
+    func testTheTimeReactionAndChiefOfAnOwnMessage() throws {
+        let at = Date(timeIntervalSince1970: 1_800_000_000).formatted(date: .omitted, time: .shortened)
+        let rows = try rows("""
+        {"type":"user","id":"a","text":"One","at":1800000000000,"compact":true},
+        {"type":"user","id":"b","text":"Two","at":1800000000000,"reaction":"🙌"},
+        {"type":"user","id":"c","text":"Three","chiefRelay":{"proposalId":"p","instruction":"Three","chiefName":"Chief"}},
+        {"type":"user","id":"d","text":"Four","chiefRelay":{"chiefName":"Chief"}}
+        """)
+        XCTAssertEqual(rows.map(\.content), [.user("One"), .user("Two"), .user("Three"), .user("Four")])
+        XCTAssertEqual(rows.map(\.own), [nil, .init(time: at, reaction: "🙌"), .init(via: "Chief"), nil])
+    }
+
+    func testAReactionThatComesLaterChangesTheRow() throws {
+        let reader = ChatRows(), ref = ChatRef(.mono, id: "m", title: "M")
+        let read = { (more: String) throws -> [ChatItem] in
+            reader.rows([try self.object(#"{"id":"t","items":[{"type":"user","id":"a","text":"One"\#(more)}]}"#)], speaker: nil, ref: ref, now: .now)
+        }
+        XCTAssertNil(try read("").first?.own)
+        XCTAssertEqual(try read(#","reaction":"👍""#).first?.own?.reaction, "👍")
+    }
 }

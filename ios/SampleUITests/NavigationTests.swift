@@ -129,6 +129,23 @@ final class NavigationTests: XCTestCase {
         XCTAssertTrue(app.buttons["Request control"].firstMatch.waitForExistence(timeout: 5), "it can be asked again")
     }
 
+    func testAnOwnMessageHasItsActions() {
+        launch("-screen", "ownMessages")
+        let message = app.staticTexts["You, 9:40: Check the notes too. Pixel reacted 👀"].firstMatch
+        XCTAssertTrue(message.waitForExistence(timeout: 5))
+        XCTAssertTrue(app.staticTexts["You, via Chief, 9:50: Publish the notes at noon"].exists)
+        shot("own-messages")
+        message.press(forDuration: 1)
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.waitForExistence(timeout: 5))
+        XCTAssertFalse(app.buttons["Mark unread"].exists)
+        XCTAssertFalse(app.buttons["React 👍"].exists)
+        shot("own-actions")
+        tapAtRest(app.buttons["Reply"].firstMatch)
+        XCTAssertTrue(app.buttons["Copy"].firstMatch.waitForNonExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 1)
+        shot("own-reply")
+    }
+
     // MARK: Tabs
 
     func testTabsOpenTheirScreens() {

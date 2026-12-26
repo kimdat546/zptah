@@ -28,7 +28,7 @@ public extension Wire {
             let text = string(item["text"]) ?? ""
             switch string(item["type"]) {
             case "user":
-                if !text.isEmpty { result.append(ChatItem(id: id, .user(text))) }
+                if !text.isEmpty { result.append(ChatItem(id: id, .user(text), own: own(item))) }
                 if let files = number(item["attachments"]), files > 0 { result.append(ChatItem(id: "\(id)/files", .notice(files == 1 ? "1 attachment" : "\(Int(files)) attachments", isError: false))) }
             case "header":
                 if let speaker {
@@ -84,6 +84,16 @@ public extension Wire {
             }
         }
         return result
+    }
+
+    /// The time, the Mono's reaction and the Chief of a message of the user's own.
+    private static func own(_ item: Object) -> ChatItem.Own? {
+        let relay = item["chiefRelay"] as? Object
+        // As the web app reads it: all three, or no relay.
+        let via = relay.flatMap { string($0["proposalId"]) != nil && string($0["instruction"]) != nil ? string($0["chiefName"]) : nil }
+        let time = item["compact"] as? Bool == true ? nil : date(item["at"])?.formatted(date: .omitted, time: .shortened)
+        let own = ChatItem.Own(time: time, reaction: string(item["reaction"]).flatMap { $0.isEmpty ? nil : $0 }, via: via.flatMap { $0.isEmpty ? nil : $0 })
+        return own == ChatItem.Own() ? nil : own
     }
 
     /// An error of the computer, worded for the phone (web/app/src/features/transcript/sessionError.ts).

@@ -1,14 +1,15 @@
 import SwiftUI
 
-/// S27: the reactions and actions that open under a message. Reactions stay on this phone.
+/// S27: the reactions and actions that open under a message. Reactions stay on this phone. The user's own messages have
+/// neither reactions nor "Mark unread".
 struct MessageActions: View {
-    let text: String
-    let reaction: String?
+    var reaction: String?
     let isMono: Bool
-    let onReact: (String) -> Void
-    let onReply: () -> Void
+    var onReact: ((String) -> Void)?
+    /// `nil` on a phone that cannot send.
+    var onReply: (() -> Void)?
     let onCopy: () -> Void
-    let onUnread: () -> Void
+    var onUnread: (() -> Void)?
 
     static let reactions = ["👍", "❤️", "🎉", "👀", "🙏", "🔥", "😂"]
 
@@ -17,7 +18,7 @@ struct MessageActions: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 0) {
+            if let onReact { HStack(spacing: 0) {
                 ForEach(Self.reactions, id: \.self) { emoji in
                     Button { onReact(emoji) } label: {
                         Text(Self.glyph(emoji)).font(.system(size: 22)).foregroundStyle(Tone.text)
@@ -31,21 +32,25 @@ struct MessageActions: View {
             }
             .padding(.horizontal, 4)
             .padding(.vertical, 6)
-            .background(Tone.raised, in: Capsule())
+            .background(Tone.raised, in: Capsule()) }
             VStack(spacing: 0) {
-                action(.reply, "Reply", onReply)
-                divider
+                if let onReply {
+                    action(.reply, "Reply", onReply)
+                    divider
+                }
                 action(.copy, "Copy", onCopy)
-                if isMono {
+                if isMono, let onUnread {
                     divider
                     action(.chat, "Mark unread", onUnread)
                 }
             }
             .background(Tone.raised)
             .clipShape(RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
-            Text(isMono ? "Reactions stay on this phone. They are not sent to the Mono." : "Reactions stay on this phone.")
-                .type(.meta, Tone.muted)
-                .padding(.top, 6)
+            if onReact != nil {
+                Text(isMono ? "Reactions stay on this phone. They are not sent to the Mono." : "Reactions stay on this phone.")
+                    .type(.meta, Tone.muted)
+                    .padding(.top, 6)
+            }
         }
         .dynamicTypeSize(...DynamicTypeSize.xxxLarge)
     }
@@ -219,6 +224,11 @@ struct FailureCard: View {
 /// A long message of the user, four lines until "Show more".
 struct UserBubble: View {
     let text: String
+    var own: ChatItem.Own?
+    /// Who reacted.
+    var mono = "The Mono"
+    /// Opens the actions of the message. Without them the words can be selected instead.
+    var onActions: (() -> Void)?
     @State private var expanded = false
 
     static func isLong(_ text: String) -> Bool { text.count > 140 || text.split(separator: "\n").count > 4 }
@@ -226,22 +236,52 @@ struct UserBubble: View {
 
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
-            Text(text)
-                .type(.body)
-                .lineLimit(long && !expanded ? 4 : nil)
-                .textSelection(.enabled)
-                .padding(.horizontal, 16)
-                .padding(.vertical, 9.5)
-                .background(Tone.bubble, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
-                .accessibilityLabel("You: \(text)")
+            if let via = own?.via { Text("From you, via \(via)").type(.caption, Tone.muted).accessibilityHidden(true) }
+            words
             if long {
                 Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                     .buttonStyle(PressableStyle())
                     .type(.metaMedium, Tone.accent)
                     .touchTarget(height: 18)
             }
+            if let time = own?.time { Text(time).type(.caption, Tone.muted).padding(.trailing, 6).accessibilityHidden(true) }
         }
         .padding(.leading, 48)
         .frame(maxWidth: .infinity, alignment: .trailing)
+    }
+
+    @ViewBuilder private var words: some View {
+        let bubble = Text(text)
+            .type(.body)
+            .accessibilityLabel(spoken)
+            .lineLimit(long && !expanded ? 4 : nil)
+            .padding(.horizontal, 16)
+            .padding(.vertical, 9.5)
+            .background(Tone.bubble, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
+            .overlay(alignment: .topLeading) {
+                if let reaction = own?.reaction {
+                    Text(MessageActions.glyph(reaction)).font(.system(size: 14))
+                        .padding(.horizontal, 7).padding(.vertical, 3)
+                        .background(Tone.raised, in: Capsule())
+                        .overlay(Capsule().strokeBorder(Tone.background, lineWidth: 2))
+                        .offset(x: -14, y: -10)
+                        .accessibilityHidden(true)
+                }
+            }
+            .padding(.top, own?.reaction == nil ? 0 : 6)
+        if let onActions {
+            bubble
+                .contentShape(Rectangle())
+                .onLongPressGesture(perform: onActions)
+                .accessibilityAction(named: "Message actions", onActions)
+        } else {
+            bubble.textSelection(.enabled)
+        }
+    }
+
+    private var spoken: String {
+        let who = own?.via.map { "You, via \($0)" } ?? "You"
+        let said = [who, own?.time].compactMap { $0 }.joined(separator: ", ") + ": \(text)"
+        return own?.reaction.map { "\(said). \(mono) reacted \($0)" } ?? said
     }
 }
