@@ -4,12 +4,16 @@ import Foundation
 @MainActor public protocol ComputerSettingsBackend: Backend {
     /// Tells one computer's choices on this phone from another's.
     var computerKey: String { get }
-    /// Confirming and revoking a device need a passkey check, which the released app cannot make yet.
+    /// Revoking a device or the computer needs a passkey check, which the released app cannot make yet.
     var canUsePasskeyForDevices: Bool { get }
+    /// Whether a waiting device can be confirmed from here, after a passkey check.
+    var canConfirmDevices: Bool { get }
 
     func computerSummary() async -> ComputerSummary
     func devices() async throws -> DeviceList
     func confirm(device: DeviceAccess) async throws
+    /// After a lost answer: whether the computer let the device in. Throws when that cannot be told yet.
+    func wasConfirmed(device: DeviceAccess) async throws -> Bool
     func deny(device: DeviceAccess) async throws
     func revoke(device: DeviceAccess) async throws
     /// Takes Control from this phone. Only the computer can give it back.
@@ -32,22 +36,17 @@ extension AppStore {
     public var computerSettingsBackend: (any ComputerSettingsBackend)? { backend as? any ComputerSettingsBackend }
 
     /// One change at a time; a second tap while it runs does nothing.
-    func computerChange(_ done: String? = nil, _ action: @escaping (any ComputerSettingsBackend) async throws -> Void) {
+    @discardableResult
+    func computerChange(_ done: String? = nil, doing: String? = nil, check: ((any ComputerSettingsBackend) async throws -> Bool)? = nil,
+                        _ action: @escaping (any ComputerSettingsBackend) async throws -> Void) -> Task<Void, Never>? {
         let state = computerSettings
-        guard !state.busy, let backend = computerSettingsBackend else { return }
-        guard changes.begin("computer") else { return }
+        guard !state.busy, !changes.isRunning("computer"), let backend = computerSettingsBackend else { return nil }
         state.busy = true
-        Task {
-            defer { state.busy = false; changes.end("computer") }
-            do {
-                try await action(backend)
-                state.sheet = nil
-                state.revision += 1
-                if let done { succeeded = done; toast = done }
-            } catch {
-                state.sheet = nil
-                report(error, failed: "\(computer.name) did not do it", key: "computer") { self.computerChange(done, action) }
-            }
+        return perform("computer", doing: doing, done: done, failed: "\(computer.name) did not do it", check: check.map { check in { try await check(backend) } },
+                       applied: { state.revision += 1 }, finished: { _ in state.busy = false; state.sheet = nil }) {
+            // Also when it is tried again from the notice.
+            state.busy = true
+            try await action(backend)
         }
     }
 }

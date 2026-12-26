@@ -145,6 +145,13 @@ function Details({ data, link }: { data: AppHandoffDescription; link: HandoffLin
       <PageHeader size="display" title={title} description={description} />
       <SettingsCard>
         {data.monoId !== null ? <SettingsRow icon="info" title={link.name ? safeLabel(link.name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId, 256)}`} /> : null}
+        {data.targetName !== null ? (
+          <SettingsRow
+            icon="userAdd"
+            title={safeLabel(data.targetName)}
+            description={`The new device. Continue only if it shows this key: ${fingerprintLines(data.targetFingerprint ?? "").join(" ")}`}
+          />
+        ) : null}
         {detail ? <SettingsRow icon={detail.icon} title={link.detail ? safeLabel(link.detail, 256) : "Not named by the app"} description={`${detail.label}. Named by the app`} /> : null}
         {facts.map((fact) => (
           <SettingsRow key={fact.title} {...fact} />

@@ -101,10 +101,11 @@ pub const APP_METHODS: &[&str] = &[
     "cloudSettings.update",
     "cloudSettings.removePlan",
     "cloudSettings.removeAccount",
-    // 4.7: computer settings. `device.confirm` needs a passkey ticket. 4.8 uses only the Worker API.
+    // 4.7: computer settings. `device.confirm` goes with a passkey ticket. 4.8 uses only the Worker API.
     "desktop.updateStatus",
     "desktop.update",
     "device.leave",
+    "device.confirm",
     "device.deny",
 ];
 

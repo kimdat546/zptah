@@ -116,6 +116,7 @@ enum HandoffAction: String {
     case browserOn = "mono-browser-on", browserProfile = "mono-browser-profile"
     case browserAct = "mono-browser-act", browserFullAuto = "mono-browser-full-auto"
     case browserUnblock = "mono-browser-unblock", browserAllow = "mono-browser-allow", browserAnySite = "mono-browser-any-site"
+    case deviceConfirm = "device-confirm"
 }
 
 /// A group of actions that the server's owner turns on (`APP_HANDOFF_ACTIONS`).
@@ -123,6 +124,7 @@ enum HandoffFeature: String {
     case monoReset = "mono-reset"
     case monoDelete = "mono-delete"
     case monoBrowser = "mono-browser"
+    case deviceConfirm = "device-confirm"
 }
 
 extension AppModel {
@@ -140,14 +142,14 @@ extension AppModel {
     /// What the computer says it takes from this phone.
     func computerTakes(_ capability: String) -> Bool { (desktopState["capabilities"] as? [String])?.contains(capability) == true }
 
-    /// A single-use ticket for exactly this action, computer and phone.
-    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil, detail: String? = nil) async throws -> String {
+    /// A single-use ticket for exactly this action, computer, phone and target: a Mono, or a waiting device.
+    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil, detail: String? = nil, device: String? = nil) async throws -> String {
         guard let desktop = currentDesktop, let deviceId = prefs.deviceId else { throw LinkError.NotReady }
         let server = api, turn = accountTurn
         let ticket: String
         do {
             let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name, detail: detail) {
-                try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, challenge: $0)
+                try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, targetDeviceId: device, challenge: $0)
             }
             ticket = try await server.exchangeAction(proof)
         } catch let failure as PasskeySignIn.Failure where failure.cancelled {

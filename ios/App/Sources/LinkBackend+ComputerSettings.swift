@@ -2,11 +2,12 @@ import Foundation
 import ZptahUI
 import ZptahWire
 
-/// Part 4.7 on the real link. Only what the desktop lets a remote device do is here; anything that needs a passkey
-/// check is not offered, because this build cannot make one.
+/// Part 4.7 on the real link. Only what the desktop lets a remote device do is here. Confirming a device goes over the
+/// server's page, as far as its owner turned that on; anything else that needs a passkey check is not offered.
 extension LinkBackend: ComputerSettingsBackend {
     var computerKey: String { model.currentDesktop?.id ?? "" }
     var canUsePasskeyForDevices: Bool { false }
+    var canConfirmDevices: Bool { model.offers(.deviceConfirm) && model.computerTakes("deviceApproval") }
 
     /// The computer on screen, so that an answer or a second step never lands on another one.
     func current() throws -> Desktop {
@@ -85,7 +86,28 @@ extension LinkBackend: ComputerSettingsBackend {
         return DeviceList(devices: devices.sorted { $0.current && !$1.current }, webTerminal: terminal ? true : nil)
     }
 
-    func confirm(device: DeviceAccess) async throws { throw BackendError("Confirm it on the computer.") }
+    /// The new device gets Read and what this phone sees; the computer decides that and checks the ticket.
+    func confirm(device: DeviceAccess) async throws {
+        guard canConfirmDevices else { throw BackendError("Confirm it on the computer.") }
+        try reached()
+        let desktop = try current()
+        let ticket = try await model.ticket(.deviceConfirm, device: device.id)
+        try still(desktop)
+        _ = try await ask("device.confirm", ["deviceId": device.id, "ticket": ticket])
+        // The computer tells the server in its own time, and the list comes from the server.
+        _ = try? await wasConfirmed(device: device)
+    }
+
+    func wasConfirmed(device: DeviceAccess) async throws -> Bool {
+        for attempt in 0..<5 {
+            if attempt > 0 { try await Task.sleep(for: .seconds(1)) }
+            // Not on the list any more: it was denied or forgotten meanwhile.
+            guard let found = try await devices().devices.first(where: { $0.id == device.id }) else { return false }
+            if found.access != .waiting { return true }
+        }
+        throw BackendError("\(store.computer.name) did not say yet whether \(device.name) was confirmed.")
+    }
+
     func revoke(device: DeviceAccess) async throws { throw BackendError("Revoke it on the computer or in the web app.") }
 
     /// Saying no needs no passkey: the server gives a single-use ticket to a device the computer confirmed, and the

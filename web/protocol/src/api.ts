@@ -112,13 +112,14 @@ export const AppHandoffAction = z.enum([
   "mono-browser-unblock",
   "mono-browser-allow",
   "mono-browser-any-site",
+  "device-confirm",
 ]);
 export type AppHandoffAction = z.infer<typeof AppHandoffAction>;
 /** The groups of actions that `APP_HANDOFF_ACTIONS` turns on one by one. The first two actions need only `APP_HANDOFF`. */
-export const AppHandoffFeature = z.enum(["mono-reset", "mono-delete", "mono-browser"]);
+export const AppHandoffFeature = z.enum(["mono-reset", "mono-delete", "mono-browser", "device-confirm"]);
 export type AppHandoffFeature = z.infer<typeof AppHandoffFeature>;
 /** What each action is about, and the group it belongs to. */
-export const APP_HANDOFF_ACTIONS: Record<AppHandoffAction, { target: "none" | "mono"; feature: AppHandoffFeature | null }> = {
+export const APP_HANDOFF_ACTIONS: Record<AppHandoffAction, { target: "none" | "mono" | "device"; feature: AppHandoffFeature | null }> = {
   "selection-widen": { target: "none", feature: null },
   "mono-full-access": { target: "mono", feature: null },
   "mono-reset": { target: "mono", feature: "mono-reset" },
@@ -131,6 +132,7 @@ export const APP_HANDOFF_ACTIONS: Record<AppHandoffAction, { target: "none" | "m
   "mono-browser-unblock": { target: "mono", feature: "mono-browser" },
   "mono-browser-allow": { target: "mono", feature: "mono-browser" },
   "mono-browser-any-site": { target: "mono", feature: "mono-browser" },
+  "device-confirm": { target: "device", feature: "device-confirm" },
 };
 /** 32 bytes, base64url: a request, a code, a PKCE verifier or its S256 challenge. */
 const Bytes32 = z.string().regex(/^[A-Za-z0-9_-]{43}$/);
@@ -140,14 +142,15 @@ export const AppHandoffStatusResponse = z.object({ enabled: z.literal(true), fea
 export const AppHandoffStartBody = z.object({ client: AppHandoffClient, challenge: Bytes32 });
 /**
  * `POST /api/app/actions/start`. A Mono id that means something else to a ticket is refused: `vault` is the scope of vault
- * tickets, and `delete:<id>` is what a ticket to delete a Mono is bound to.
+ * tickets, and `delete:<id>` is what a ticket to delete a Mono is bound to. `targetDeviceId` is the device to confirm.
  */
 export const AppActionStartBody = z
-  .object({ client: AppHandoffClient, challenge: Bytes32, action: AppHandoffAction, desktopId: Id.max(128), deviceId: Id.max(128), monoId: z.string().min(1).max(249).optional() })
-  .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "mono") === (body.monoId !== undefined) && body.monoId !== "vault" && !body.monoId?.startsWith("delete:"), { message: "Wrong Mono for this action" });
+  .object({ client: AppHandoffClient, challenge: Bytes32, action: AppHandoffAction, desktopId: Id.max(128), deviceId: Id.max(128), monoId: z.string().min(1).max(249).optional(), targetDeviceId: Id.max(128).optional() })
+  .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "mono") === (body.monoId !== undefined) && body.monoId !== "vault" && !body.monoId?.startsWith("delete:"), { message: "Wrong Mono for this action" })
+  .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "device") === (body.targetDeviceId !== undefined) && body.targetDeviceId !== body.deviceId, { message: "Wrong device for this action" });
 export const AppHandoffStartResponse = z.object({ request: Bytes32, expiresAt: z.number() });
 export const AppHandoffRequestBody = z.object({ request: Bytes32 });
-/** The desktop, device and Mono are null for a sign-in. */
+/** The desktop, device and Mono are null for a sign-in. `targetName` and `targetFingerprint`: the device to confirm. */
 export const AppHandoffDescribeResponse = z.object({
   client: AppHandoffClient,
   action: z.enum(["sign-in", ...AppHandoffAction.options]),
@@ -156,6 +159,8 @@ export const AppHandoffDescribeResponse = z.object({
   deviceName: z.string().nullable(),
   deviceFingerprint: z.string().nullable(),
   monoId: z.string().nullable(),
+  targetName: z.string().nullable(),
+  targetFingerprint: z.string().nullable(),
 });
 export type AppHandoffDescription = z.infer<typeof AppHandoffDescribeResponse>;
 export const AppHandoffOptionsResponse = z.object({ options: WebAuthnOptions });
@@ -163,7 +168,7 @@ export const AppHandoffApproveBody = z.object({ request: Bytes32, response: WebA
 /** `code` lives 60 seconds and is used once, together with the verifier of the app that started the request. */
 export const AppHandoffApproveResponse = z.object({ code: Bytes32 });
 export const AppHandoffExchangeBody = z.object({ client: AppHandoffClient, request: Bytes32, code: Bytes32, verifier: Bytes32 });
-/** The ticket is one the desktop already knows: a selection, Mono browser or Mono reset ticket. */
+/** The ticket is one the desktop already knows: a selection, Mono browser, Mono reset or device approval ticket. */
 export const AppActionExchangeResponse = z.object({ action: AppHandoffAction, ticket: z.string().min(1).max(256), expiresAt: z.number() });
 
 export const ReauthOptionsResponse = WebAuthnChallenge;

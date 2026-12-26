@@ -1,5 +1,14 @@
 import SwiftUI
 
+extension AppStore {
+    /// Lets a waiting device in after a passkey check. The sheet goes first: the server's page opens over the app.
+    @discardableResult
+    func confirm(_ device: DeviceAccess) -> Task<Void, Never>? {
+        computerSettings.sheet = nil
+        return computerChange("\(device.name) confirmed", doing: "Confirming \(device.name)", check: { try await $0.wasConfirmed(device: device) }) { try await $0.confirm(device: device) }
+    }
+}
+
 extension View {
     /// The questions of the computer settings pages. Each says what happens before anything does.
     func computerSheets(_ store: AppStore) -> some View {
@@ -64,8 +73,8 @@ struct ComputerSheetView: View {
             }
         case .confirm(let device):
             question(.device, Tone.accent, Tone.accentFill, "Confirm \(device.name)?",
-                     "It gets read only access to the same projects as this phone.", fact: ("Fingerprint there", device.fingerprint)) {
-                button("Confirm with passkey", .primary, icon: .fingerprint) { store.computerChange("Confirmed") { try await $0.confirm(device: device) } }
+                     "It gets read only access to the same projects and Monos as this phone. Confirm only if it shows this fingerprint.", fact: ("Fingerprint there", device.fingerprint)) {
+                button("Confirm with passkey", .primary, icon: .fingerprint) { store.confirm(device) }
                 button("Deny", .destructive) { store.computerChange("Denied") { try await $0.deny(device: device) } }
                 button("Decide later", .ghost, action: close)
             }

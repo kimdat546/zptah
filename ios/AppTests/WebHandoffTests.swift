@@ -12,7 +12,7 @@ final class WebHandoffTests: XCTestCase {
     private let request = String(repeating: "r", count: 43)
     private let code = String(repeating: "c", count: 43)
     private let key = Data(repeating: 7, count: 32)
-    private static let features = ["mono-reset", "mono-delete", "mono-browser"]
+    private static let features = ["mono-reset", "mono-delete", "mono-browser", "device-confirm"]
 
     override func setUp() async throws {
         FakeServer.reset()
@@ -466,6 +466,62 @@ final class WebHandoffTests: XCTestCase {
         XCTAssertTrue(link?.requests("mono.browserUpdate").isEmpty ?? false)
         link?.listener.onState(stateJson: JSON.text(["capabilities": ["monoBrowser"]]))
         await until("an older computer") { backend.browserElsewhere != nil }
+    }
+
+    // MARK: A new device
+
+    private let waiting = DeviceAccess(id: "device-2", name: "New laptop", fingerprint: "cdcd cdcd cdcd", access: .waiting)
+
+    private func grants(_ state: String?) {
+        FakeServer.on("GET /api/desktops/A/grants", 200, ["grants": state.map { [["deviceId": "device-2", "deviceName": "New laptop", "state": $0, "permission": "read", "fingerprint": "cdcdcdcdcdcd"]] } ?? []])
+    }
+
+    func testConfirmingADeviceSendsATicketForThatDevice() async throws {
+        // As in the web app, a phone that is read only may do this.
+        let backend = await connect("read", capabilities: ["deviceApproval"])
+        defer { backend.close() }
+        XCTAssertTrue(backend.canConfirmDevices)
+        XCTAssertFalse(backend.canUsePasskeyForDevices, "revoking stays in the web app and on the computer")
+        grants("confirmed")
+        try await backend.confirm(device: waiting)
+        let start = body("POST /api/app/actions/start")
+        XCTAssertEqual(start["action"] as? String, "device-confirm")
+        XCTAssertEqual(start["targetDeviceId"] as? String, "device-2")
+        XCTAssertEqual(start["deviceId"] as? String, "device-1")
+        XCTAssertNil(start["monoId"])
+        XCTAssertNil(fragment(pages.last!)["n"], "the page has the name from the server")
+        let sent = link?.requests("device.confirm").last?.params ?? [:]
+        XCTAssertEqual(sent["deviceId"] as? String, "device-2")
+        XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+    }
+
+    func testADeviceIsNotConfirmedWithoutThePageOrTheComputersWord() async {
+        let backend = await connect(capabilities: ["other"])
+        defer { backend.close() }
+        XCTAssertFalse(backend.canConfirmDevices)
+        await refused { try await backend.confirm(device: waiting) }
+        link?.listener.onState(stateJson: JSON.text(["capabilities": ["deviceApproval"]]))
+        await until("a computer that takes it") { backend.canConfirmDevices }
+        page { "error=cancelled&state=\($0)" }
+        await refused("cancelled") { try await backend.confirm(device: waiting) }
+        model.handoffFeatures = []
+        await refused { try await backend.confirm(device: waiting) }
+        XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, 1)
+        XCTAssertTrue(link?.requests("device.confirm").isEmpty ?? false)
+    }
+
+    func testAfterALostAnswerTheListSaysWhetherTheDeviceIsIn() async throws {
+        let backend = await connect(capabilities: ["deviceApproval"])
+        defer { backend.close() }
+        link?.answer("device.confirm", .failure(LinkError.SessionEnded))
+        await refused("timeout") { try await backend.confirm(device: waiting) }
+        grants("confirmed")
+        let there = try await backend.wasConfirmed(device: waiting)
+        XCTAssertTrue(there)
+        grants(nil)
+        let gone = try await backend.wasConfirmed(device: waiting)
+        XCTAssertFalse(gone)
+        XCTAssertEqual(link?.requests("device.confirm").count, 1, "never sent again by itself")
     }
 
     // MARK: New Mono

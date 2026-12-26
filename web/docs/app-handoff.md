@@ -17,10 +17,11 @@ body size, `Origin`, rate limit, session and any database access.
 | Reset a Mono's conversation | yes: on the computer | the web sheet, once turned on (`mono-reset`) |
 | Delete a Mono | yes: on the computer | the web sheet, once turned on (`mono-delete`) and once the computer takes it (`monoDelete`) |
 | Turn a Mono's browser on or raise it | yes: on the computer | the web sheet, once turned on (`mono-browser`) |
+| Confirm a new device | yes: on the computer | the web sheet, once turned on (`device-confirm`). Denying one needs no passkey |
 | Terminal, vault values, revoking, passkeys, codes | on the computer or the web app | unchanged: the app says where |
 
 No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets`,
-`mono_browser_tickets` and `mono_reset_tickets`, with the checks it already has.
+`mono_browser_tickets`, `mono_reset_tickets` and `device_approve_tickets`, with the checks it already has.
 
 ## Turning actions on
 
@@ -34,6 +35,7 @@ the names (`features`), so it offers only what this server takes.
 | `mono-reset` | `mono-reset`; `mono-reset-files` also deletes the provider's session files | `mono_reset_tickets`, the Mono |
 | `mono-delete` | `mono-delete`, for a desktop that advertises `monoDelete` | `mono_reset_tickets`, `delete:<Mono id>` |
 | `mono-browser` | `mono-browser-on`, `-profile`, `-act`, `-full-auto`, `-unblock`, `-allow` (one more site on the list of allowed ones), `-any-site` (removes that list) | `mono_browser_tickets`, the Mono |
+| `device-confirm` | `device-confirm`, with `targetDeviceId`; the page shows that device's name and key from the server's own rows | `device_approve_tickets`, the waiting device and `confirm` |
 
 The action's name carries everything the page has to say, so the page takes its words from the server's row and never from the
 link. The names of a Mono, a site and a browser profile are the
@@ -44,8 +46,9 @@ exception: the server does not know them (see Limits).
 `request`, `code`, `state` and `verifier` are 32 random bytes, base64url. The server stores SHA-256 of `request` and `code`.
 
 1. The app makes `verifier` and `state`, keeps them in memory, and calls **start** with `challenge = S256(verifier)`,
-   `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?}`. Start of an action needs the app's
-   session, an own live device with a confirmed Control grant on an own live computer. Answer: `request` (5 minutes).
+   `client: "zptah-ios"` and, for an action, `{action, desktopId, deviceId, monoId?, targetDeviceId?}`. Start of an action needs the app's
+   session, an own live device with a confirmed Control grant on an own live computer (to confirm a device any confirmed grant,
+   as in the web app, and an own device that still waits there). Answer: `request` (5 minutes).
 2. The app opens `<server>/authorize#r=<request>&s=<state>` (plus `&n=<name>` for a Mono and `&d=<site or profile>` for its browser) in an ephemeral session.
    A fragment is never sent to a server or in a referrer. The web app reads and removes it before its router starts and keeps
    it in memory only. `/authorize` is a public route: it never leads to `/login` and never loads the account.
@@ -78,7 +81,7 @@ exception: the server does not know them (see Limits).
 | `POST /api/app/actions/start`, `/exchange` | session |
 
 Public POSTs share 60 calls per IP per 10 minutes; starting an action, 20 per user per 10 minutes. An approval also counts
-against the existing allowance of its ticket (10 Mono browser and 10 Mono reset tickets per user per 10 minutes), so there are
+against the existing allowance of its ticket (10 Mono browser, 10 Mono reset and 20 device approval tickets per user per 10 minutes), so there are
 no more of those than today; it counts after the passkey check, so a session alone cannot use them up. Ids travel in bodies, never in paths.
 
 ## Rules of the result

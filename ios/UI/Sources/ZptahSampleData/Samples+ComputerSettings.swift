@@ -5,6 +5,7 @@ import ZptahUI
 extension SampleBackend: ComputerSettingsBackend {
     public var computerKey: String { "sample" }
     public var canUsePasskeyForDevices: Bool { true }
+    public var canConfirmDevices: Bool { true }
 
     public func computerSummary() async -> ComputerSummary {
         do { try await reading("summary") } catch {
@@ -24,6 +25,8 @@ extension SampleBackend: ComputerSettingsBackend {
     public func confirm(device: DeviceAccess) async throws {
         if let at = sampleDevices.devices.firstIndex(where: { $0.id == device.id }) { sampleDevices.devices[at].access = .read }
     }
+
+    public func wasConfirmed(device: DeviceAccess) async throws -> Bool { sampleDevices.devices.contains { $0.id == device.id && $0.access != .waiting } }
 
     public func deny(device: DeviceAccess) async throws { sampleDevices.devices.removeAll { $0.id == device.id } }
     public func revoke(device: DeviceAccess) async throws { sampleDevices.devices.removeAll { $0.id == device.id } }

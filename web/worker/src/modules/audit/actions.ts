@@ -163,7 +163,7 @@ export const AUDIT_ACTIONS = {
   /** The desktop consumed such a ticket: the raise is going ahead. */
   "mono.browser.ticket.consumed": spec(["desktop"], { deviceId: Id, desktopId: Id }),
   /** A confirmed web device got a single-use ticket to confirm (fresh passkey re-auth) or deny a pending device of a desktop. `deviceId` decides, `targetDeviceId` is decided on. */
-  "device.approve.ticket": spec(["user"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]) }),
+  "device.approve.ticket": spec(["user"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]), handoff: AppHandoffAction.optional() }),
   /** The desktop consumed such a ticket: the decision is going ahead on the desktop. */
   "device.approve.ticket.consumed": spec(["desktop"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]) }),
   // Admin

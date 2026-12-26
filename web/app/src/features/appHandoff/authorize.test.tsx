@@ -21,7 +21,7 @@ import { handoffLink, onHandoffHashChange, parseHandoffFragment, takeHandoffFrag
 const REQUEST = "r".repeat(43);
 const STATE = "s".repeat(43);
 const CODE = "c".repeat(43);
-const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null };
+const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null, targetName: null, targetFingerprint: null };
 const MONO: AppHandoffDescription = { ...SIGN_IN, action: "mono-full-access", desktopName: "Work Mac", deviceName: "My iPhone", deviceFingerprint: "ab".repeat(32), monoId: "mono-1" };
 
 let calls: { url: string; body: unknown }[] = [];
@@ -210,6 +210,17 @@ describe("/authorize", () => {
       expect(screen.getByText(`${label}. Named by the app`)).toBeInTheDocument();
     } else expect(screen.queryByText("https://a.example")).toBeNull();
     expect(screen.getByText(/another browser setting of the Mono or for full access, also of another Mono on Work Mac/)).toBeInTheDocument();
+  });
+
+  it("device-confirm shows the new device and its key from the server, whatever the link says", async () => {
+    answers.describe = [200, { ...MONO, action: "device-confirm", monoId: null, targetName: "New\u202e laptop", targetFingerprint: "cd".repeat(32) }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Mine&d=Mine`);
+    expect(await screen.findByRole("heading", { name: "Confirm a new device?" })).toBeInTheDocument();
+    expect(screen.getByText(/read the same projects and Monos on Work Mac as the device that asks.*cannot change anything/)).toBeInTheDocument();
+    expect(screen.getByText("New laptop")).toBeInTheDocument();
+    expect(screen.getByText(/Continue only if it shows this key: cdcd cdcd/)).toBeInTheDocument();
+    expect(screen.getByText("My iPhone")).toBeInTheDocument();
+    expect(screen.queryByText("Mine")).toBeNull();
   });
 
   it("says so when the app did not name the site", async () => {

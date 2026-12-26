@@ -4,7 +4,7 @@ import { expect } from "vitest";
 import { randomToken } from "../../src/lib/crypto.ts";
 import { s256 } from "../../src/modules/handoff/handlers.ts";
 import { fakeRoom, json, pairDesktop, registerDevice, reportState, requestGrant, tokenCall, withEnv } from "../relay/support/api-support.ts";
-import { authedCall, createTestInvite, loginAs, postJson, registerUser, setCookies, type RegisteredUser } from "./accounts.ts";
+import { authedCall, createTestInvite, loginAs, postJson, registerUser, setCookies, type RegisteredUser, withVars } from "./accounts.ts";
 import type { VirtualAuthenticator } from "./authenticator.ts";
 
 export const CLIENT = "zptah-ios";
@@ -13,7 +13,8 @@ export const room = withEnv({ ROOM: fakeRoom().namespace });
 export const code = async (res: Response) => ((await res.json()) as { code: string }).code;
 export const now = () => Math.floor(Date.now() / 1000);
 export const cookieOf = (res: Response) => setCookies(res)[0]?.split(";")[0] ?? "";
-export const newUser = async () => registerUser((await createTestInvite(env)).code);
+/** Without the cap of 150 users: these files make more. */
+export const newUser = async () => registerUser((await createTestInvite(env)).code, { testEnv: withVars(env, { MAX_USERS: "0" }) });
 
 export interface Pending {
   request: string;

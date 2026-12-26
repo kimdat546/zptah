@@ -719,7 +719,6 @@ fn app_methods_exist_in_the_registry_with_an_allowed_class() {
         // Need a passkey ticket, which the app cannot get.
         "vault.reveal",
         "vault.remove",
-        "device.confirm",
         "workflows.list",
         "mono.saveFile",
         "device.enroll",

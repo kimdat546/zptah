@@ -55,6 +55,10 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
       { icon: "file", title: "Kept", description: `Its saved conversation, sessions and notes, and its folder on ${computer} with its soul, memory and habits` },
     ],
   }),
+  "device-confirm": (computer) => ({
+    title: "Confirm a new device?",
+    description: `It can then read the same projects and Monos on ${computer} as the device that asks, with their chats and files. It cannot change anything.`,
+  }),
   "mono-browser-on": (computer) =>
     browser(computer, {
       title: "Let a Mono use the browser?",

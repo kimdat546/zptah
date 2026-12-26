@@ -113,9 +113,10 @@ final class WorkerAPI {
         _ = try await exchange("/api/auth/app/exchange", proof)
     }
 
-    func startAction(_ action: String, desktopId: String, deviceId: String, monoId: String?, challenge: String) async throws -> String {
+    func startAction(_ action: String, desktopId: String, deviceId: String, monoId: String?, targetDeviceId: String?, challenge: String) async throws -> String {
         var body = ["client": Self.client, "challenge": challenge, "action": action, "desktopId": desktopId, "deviceId": deviceId]
         if let monoId { body["monoId"] = monoId }
+        if let targetDeviceId { body["targetDeviceId"] = targetDeviceId }
         return try Self.request(try await call("POST", "/api/app/actions/start", body: body))
     }
 
