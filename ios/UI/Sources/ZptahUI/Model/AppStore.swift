@@ -54,6 +54,9 @@ public final class AppStore {
     public var searchDraft: String?
     /// The computers a new link can be made with. `computers` in the app; a sample shows fewer on the list itself.
     public var linkable: [ComputerCard] = []
+    /// The server has said which computers the account has, and why its last answer did not come.
+    public var computersRead = false
+    public var computersProblem: ReadProblem?
     var allComputers: [ComputerCard] { linkable.isEmpty ? computers : linkable }
     /// When the workspace shown was read from the computer.
     public var savedAt: Date?

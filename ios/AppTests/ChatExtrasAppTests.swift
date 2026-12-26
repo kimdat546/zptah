@@ -62,6 +62,28 @@ final class ChatExtrasAppTests: XCTestCase {
     private func refused(_ code: String) -> Result<String, Error> { .failure(LinkError.Desktop(message: "no", code: code, retryAfter: nil)) }
     private let session = ChatRef(.session, id: "s1", title: "One")
 
+    // MARK: Computers
+
+    func testAListOfComputersThatCannotBeReadSaysWhy() async {
+        await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        FakeServer.on("GET /api/desktops", 503, ["error": "down"])
+        await backend.loadComputers()
+        XCTAssertNotNil(backend.store.computersProblem)
+        XCTAssertFalse(backend.store.computersRead)
+        FakeServer.on("GET /api/desktops", 200, ["desktops": [["id": "A", "name": "Mac A"]]])
+        FakeServer.on("GET /api/desktops/A/peers", 200, ["peers": []])
+        await backend.loadComputers()
+        XCTAssertNil(backend.store.computersProblem)
+        XCTAssertTrue(backend.store.computersRead)
+        XCTAssertEqual(backend.store.computers.map(\.name), ["Mac A"])
+        FakeServer.on("GET /api/desktops", 503, ["error": "down"])
+        await backend.loadComputers()
+        XCTAssertNotNil(backend.store.computersProblem, "the old list stays and says so")
+        XCTAssertEqual(backend.store.computers.count, 1)
+    }
+
     // MARK: Files
 
     private func failure(of read: () async throws -> FileContent) async -> FileFailure? {

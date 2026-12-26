@@ -11,12 +11,18 @@ extension LinkBackend: ComputersBackend {
     func loadComputers() async {
         await model.loadDesktops()
         show(cards: model.desktops)
+        // Still why it failed when only the names kept from before are known.
+        var problem = model.desktopsProblem.map { ReadProblem($0) }
+        defer { if store.computersProblem != problem { store.computersProblem = problem } }
+        if store.computersRead != model.desktopsRead { store.computersRead = model.desktopsRead }
         guard let current = model.currentDesktop else { return }
         if !model.confirmed { machinesMissed = true }
         if model.confirmed, let machines = try? await model.request("chief.machines", [:]) { chiefMachines = machines["machines"] as? [[String: Any]] ?? [] }
         if let peers = try? await model.api.peers(current.id) {
             let linked = Wire.peers(peers, machines: chiefMachines, now: Date())
             if store.peers != linked { store.peers = linked }
+        } else if problem == nil {
+            problem = ReadProblem("The computers linked to \(store.computer.name) could not be read.")
         }
     }
 

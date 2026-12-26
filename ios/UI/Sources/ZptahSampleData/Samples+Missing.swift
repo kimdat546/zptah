@@ -12,6 +12,21 @@ extension SampleBackend {
         case "diffGone": store.path = [.changes(.diff(ref, path: "src/old.ts"))]
         case "changes": store.path = [.files(.project(ref, tab: .changes))]
         case "git": store.path = [.files(.project(ref, tab: .git))]
+        case "inboxLoading", "inboxFailed", "inboxOffline", "sessionsFailed":
+            store.monos = []
+            store.sessions = []
+            store.inbox = []
+            store.loaded = false
+            store.loadFailed = screen.hasSuffix("Failed")
+            if screen == "inboxOffline" { store.computer.status = .offline }
+            store.tab = screen == "sessionsFailed" ? .sessions : .inbox
+        case "inboxSaved":
+            store.inbox = []
+            store.savedAt = Samples.ago(minutes: 4)
+            store.computer.status = .offline
+            store.tab = .inbox
+        case "computers": store.path = [.computers(.list)]
+        case "switchComputer": store.sessionSheet = .switchComputer
         default: return false
         }
         return true

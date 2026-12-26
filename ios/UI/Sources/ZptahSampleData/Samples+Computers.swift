@@ -74,6 +74,11 @@ extension SampleBackend: ComputersBackend {
     public var canManageLinks: Bool { true }
 
     public func loadComputers() async {
+        do { try await reading("computers") } catch {
+            store.computersProblem = ReadProblem(error)
+            return
+        }
+        store.computersProblem = nil
         if store.computers.isEmpty {
             store.computers = Samples.computers
             store.peers = Samples.peers

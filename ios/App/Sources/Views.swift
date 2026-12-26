@@ -67,7 +67,12 @@ struct DesktopsView: View {
                 NoComputersView { await model.loadDesktops() }
             } else {
             List {
-                if let error = model.error { Text(error).foregroundStyle(.red) }
+                if let error = model.error {
+                    Text(error).foregroundStyle(.red)
+                    Button("Try again") { Task { await model.loadDesktops() } }
+                } else if !loaded, model.desktops.isEmpty {
+                    HStack(spacing: 10) { ProgressView(); Text("Loading your computers…").foregroundStyle(.secondary) }.accessibilityElement(children: .combine)
+                }
                 Section("Desktops") {
                     ForEach(model.desktops) { desktop in
                         Button { model.switchTo(desktop) } label: {

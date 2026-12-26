@@ -10,9 +10,7 @@ struct ComputersScreen: View {
         let several = store.computers.count > 1
         let pairs = backend?.canPair == true && several
         Page(title: "Computers", action: pairs ? (.add, "Pair a computer", { pair() }) : nil) {
-            if store.computers.isEmpty {
-                LoadingRows(count: 3, computer: "the server")
-            } else {
+            ComputersRead(store: store) {
                 // Alone on the page, the computer shown needs no words about switching (S153).
                 if several { Text("Switch the computer this phone shows.").type(.body, Tone.muted).padding(.bottom, 14) }
                 RowGroup(store.computers) { card in
@@ -69,6 +67,20 @@ struct ComputersScreen: View {
     }
 }
 
+/// The computers of the account once the server named them, on the page and in the sheet.
+private struct ComputersRead<Rows: View>: View {
+    let store: AppStore
+    var fill: Color = Tone.surface
+    @ViewBuilder let rows: () -> Rows
+
+    var body: some View {
+        Reading(store: store, key: "read/computers", isHere: !store.computers.isEmpty || store.computersRead, problem: store.computersProblem, title: "Could not load your computers",
+                rows: 3, from: "the server", fill: fill, read: { await store.computersBackend?.loadComputers() }) {
+            if store.computers.isEmpty { FootNote("There is no computer in this account.") } else { rows() }
+        }
+    }
+}
+
 /// S145: the computer of the header, and the others.
 struct SwitchComputerSheet: View {
     let store: AppStore
@@ -77,9 +89,7 @@ struct SwitchComputerSheet: View {
     var body: some View {
         SheetScaffold(title: "Switch computer", onDone: close) {
             VStack(alignment: .leading, spacing: 16) {
-                if store.computers.isEmpty {
-                    LoadingRows(count: 3, computer: "the server", fill: Tone.raised)
-                } else {
+                ComputersRead(store: store, fill: Tone.raised) {
                     RowGroup(store.computers, id: \.id, fill: Tone.raised) { card in
                         Button {
                             close()

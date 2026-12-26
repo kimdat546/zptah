@@ -152,6 +152,8 @@ final class AppModel: ObservableObject {
     var mirror = ExtensionMirror()
     /// The computers were read at least once since signing in, so an empty list means there are none.
     private(set) var desktopsRead = false
+    /// Why the last question for them had no answer.
+    private(set) var desktopsProblem: String?
 
     /// What other parts keep for the account; see `clearAccount()`.
     let accountData = AccountData()
@@ -336,6 +338,7 @@ final class AppModel: ObservableObject {
         pendingRoute = nil
         pendingScreen = nil
         desktopsRead = false
+        desktopsProblem = nil
         pendingOpen = nil
         unknownLink = false
         visibleChat = nil
@@ -521,12 +524,16 @@ final class AppModel: ObservableObject {
             for id in shelves.keys where !listed.contains(where: { $0.id == id }) && id != currentDesktop?.id { shelves.removeValue(forKey: id)?.detach() }
             writingDisk?.keep(only: listed.map(\.id) + [currentDesktop?.id].compactMap { $0 })
             error = nil
+            desktopsProblem = nil
             shareWithExtensions()
             openLast()
         } catch let e as APIError where e.needsLogin {
-            if api.cookie == nil { sessionLost() }
+            if api.cookie == nil { sessionLost() } else { desktopsProblem = e.localizedDescription }
+        } catch is CancellationError {
+        } catch let error as URLError where error.code == .cancelled {
         } catch {
             self.error = error.localizedDescription
+            desktopsProblem = error.localizedDescription
         }
     }
 

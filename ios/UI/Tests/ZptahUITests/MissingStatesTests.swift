@@ -44,6 +44,20 @@ final class MissingStatesTests: XCTestCase {
         XCTAssertNil(project.stale, "another working copy starts again")
     }
 
+    // MARK: Computers
+
+    func testTheListOfComputersSaysWhyItIsOld() async {
+        backend.sampleReadsFail = ["computers", "computers"]
+        await backend.loadComputers()
+        XCTAssertTrue(store.computers.isEmpty)
+        XCTAssertEqual(store.computersProblem, ReadProblem("Studio Mac did not answer."))
+        store.computers = Samples.computers
+        await backend.loadComputers()
+        XCTAssertNotNil(store.computersProblem, "an old list is not taken for a new one")
+        await backend.loadComputers()
+        XCTAssertNil(store.computersProblem)
+    }
+
     func testWhatIsWorthTryingAgain() {
         XCTAssertEqual(ReadProblem(FileFailure.busy)?.canRetry, true)
         XCTAssertEqual(ReadProblem(FileFailure.binary)?.canRetry, false)
