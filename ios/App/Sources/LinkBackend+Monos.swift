@@ -4,19 +4,25 @@ import ZptahWire
 
 /// The Mono pages over the real link.
 extension LinkBackend: MonosBackend {
-    /// Passkeys need the Associated Domains entitlement of the paid Apple account, so nothing that needs a ticket is
-    /// offered: no reset, no raising of the browser. Full access goes over the server's page.
+    /// Passkeys need the Associated Domains entitlement of the paid Apple account. What needs one goes over the server's
+    /// page, as far as its owner turned that on.
     var canUsePasskey: Bool { false }
+    var resetElsewhere: String? { elsewhere(.monoReset, "Reset it") }
+
+    /// Why something that needs a passkey cannot be done from here, and where it can.
+    private func elsewhere(_ feature: HandoffFeature, _ doing: String) -> String? {
+        let computer = store.computer.name
+        if !model.canControl { return "This phone is read only. \(doing) on \(computer)." }
+        return model.offers(feature) ? nil : "This needs your passkey, and your server does not take it from this app. \(doing) on \(computer)."
+    }
     var fullAccessElsewhere: String? {
         let computer = store.computer.name
         if model.handoff != true { return "This needs your passkey, which this app cannot use here. Turn it on at \(computer)." }
         if !model.canControl { return "This phone is read only. Turn it on at \(computer), or give this phone Control there under Settings, Devices, Web app." }
-        let known = (model.desktopState["capabilities"] as? [String])?.contains("monoFullAccess") == true
+        let known = model.computerTakes("monoFullAccess")
         return known ? nil : "\(computer) does not take this from a phone. Turn it on there."
     }
-    var offersReset: Bool {
-        (model.desktopState["capabilities"] as? [String])?.contains("monoReset") == true
-    }
+    var offersReset: Bool { model.computerTakes("monoReset") }
 
     func sessions(of mono: String) -> [SessionSummary] {
         guard let text = model.lastWorkspaceJson else { return [] }
@@ -178,15 +184,34 @@ extension LinkBackend: MonosBackend {
     }
 
     func reset(mono: String, deleteFiles: Bool) async throws {
-        throw BackendError("Resetting needs your passkey. Reset it on the computer.")
+        if let resetElsewhere { throw BackendError(resetElsewhere) }
+        // What the chat had before says afterwards whether it was reset, if the answer is lost.
+        beforeReset[mono] = nil
+        beforeReset[mono] = try? await turns(of: mono)
+        let ticket = try await model.ticket(deleteFiles ? .monoResetFiles : .monoReset, mono: (mono, name(of: mono)))
+        _ = try await ask("mono.reset", ["monoId": mono, "deleteFiles": deleteFiles, "ticket": ticket])
+        await refresh()
+    }
+
+    func wasReset(mono: String) async throws -> Bool {
+        guard let before = beforeReset[mono], !before.isEmpty else { throw BackendError("Look in the chat.") }
+        return try await turns(of: mono).isDisjoint(with: before)
+    }
+
+    private func turns(of mono: String) async throws -> Set<String> {
+        guard let turns = try await ask("conversation.read", ["conversationId": "mono:\(mono)"])["turns"] as? [[String: Any]] else { throw BackendError("The chat could not be read.") }
+        return Set(turns.compactMap { $0["id"] as? String })
+    }
+
+    /// For the server's page. A Mono just made may not be in the list on screen yet.
+    private func name(of mono: String) -> String {
+        let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }
+        return listed?.name ?? "Mono"
     }
 
     func turnOnFullAccess(mono: String) async throws {
         if let fullAccessElsewhere { throw BackendError(fullAccessElsewhere) }
-        // A Mono just made may not be in the list on screen yet.
-        let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }
-        let name = listed?.name ?? "Mono"
-        let ticket = try await model.ticket(.monoFullAccess, mono: (mono, name))
+        let ticket = try await model.ticket(.monoFullAccess, mono: (mono, name(of: mono)))
         _ = try await ask("session.configure", ["conversationId": "mono:\(mono)", "runtimeMode": "full-access", "confirmFullAccess": true, "ticket": ticket])
         await refresh()
     }

@@ -140,6 +140,8 @@ final class AppModel: ObservableObject {
     var codesLater = false
     /// Whether the server confirms passkey steps on a page of its own. `nil` until it answered.
     @Published var handoff: Bool?
+    /// The further actions the page can confirm there (`HandoffFeature`), each turned on by the server's owner.
+    @Published var handoffFeatures: Set<String> = []
     let webHandoff = WebHandoff()
     @Published var error: String?
     @Published var desktops: [Desktop] = []
@@ -483,6 +485,7 @@ final class AppModel: ObservableObject {
         await signOut(from: old)
         prefs.baseURL = url
         handoff = nil
+        handoffFeatures = []
         signInProblem = nil
         await checkHandoff()
     }

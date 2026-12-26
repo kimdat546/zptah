@@ -172,6 +172,11 @@ is turned on. After turning it on: sign in once from the app, check that the ses
 and check that the app is signed out. To turn it off, set `off` and deploy; sessions it gave stay until they are revoked.
 Without the daily cron, expired requests go whenever a new one starts.
 
+`APP_HANDOFF_ACTIONS` names what else the app may ask for there, separated by commas
+([app-handoff.md](app-handoff.md) "Turning actions on"). It is empty by default and needs no migration. To turn a name off,
+take it out and deploy. The app asks for the list when it starts, so open it again after a change. Before a rollback to a
+Worker without this setting, empty the list first and wait a minute: an older Worker does not know the new actions.
+
 ## Deploy log
 
 Append the printed line (date, commit, app version, operator) at the end.

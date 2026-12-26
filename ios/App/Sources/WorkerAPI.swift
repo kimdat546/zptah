@@ -96,8 +96,12 @@ final class WorkerAPI {
     // MARK: The confirmation page (web/docs/app-handoff.md)
 
     /// A server without it, or with it turned off, answers 404.
-    func handoffOffered() async throws -> Bool {
-        do { return try await call("GET", "/api/auth/app")["enabled"] as? Bool == true } catch let error as APIError where error.status == 404 { return false }
+    /// `features` names what it takes from the app besides sign-in, more projects and Full access; an older server names none.
+    func handoffOffered() async throws -> (on: Bool, features: Set<String>) {
+        do {
+            let json = try await call("GET", "/api/auth/app")
+            return json["enabled"] as? Bool == true ? (true, Set(json["features"] as? [String] ?? [])) : (false, [])
+        } catch let error as APIError where error.status == 404 { return (false, []) }
     }
 
     func startSignIn(challenge: String) async throws -> String {

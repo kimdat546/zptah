@@ -16,6 +16,7 @@ import { PageHeader } from "@/ui/PageHeader";
 import { SettingsCard, SettingsRow } from "@/ui/SettingsCard";
 import { callbackUrl, navigation, type HandoffResult } from "./callback";
 import { handoffLink, type HandoffLink } from "./fragment";
+import { wordsOf } from "./words";
 
 function errorMessage(error: unknown): string {
   if (isApiError(error, "network")) return NETWORK_ERROR;
@@ -138,22 +139,17 @@ function Details({ data, name }: { data: AppHandoffDescription; name: string | n
     );
   }
   const computer = safeLabel(data.desktopName ?? "");
-  const mono = data.action === "mono-full-access";
+  const { title, description, facts = [] } = wordsOf(data.action, computer);
   return (
     <>
-      <PageHeader
-        size="display"
-        title={mono ? "Give a Mono full access?" : "Show a device more?"}
-        description={
-          mono
-            ? `The zptah app asks to let a Mono run commands and change files on ${computer} without asking first. This also allows changes to the Mono's browser settings. ${computer} does not check the name again, so a changed copy of the app could use this for another Mono there.`
-            : `The zptah app asks to see more of ${computer}. It adds what you picked in the app. This can be any project or Mono there, including ones made later.`
-        }
-      />
+      <PageHeader size="display" title={title} description={description} />
       <SettingsCard>
-        {mono ? <SettingsRow icon="info" title={name ? safeLabel(name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId ?? "", 256)}`} /> : null}
+        {data.monoId !== null ? <SettingsRow icon="info" title={name ? safeLabel(name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId, 256)}`} /> : null}
+        {facts.map((fact) => (
+          <SettingsRow key={fact.title} {...fact} />
+        ))}
         <SettingsRow icon="computer" title={computer} description="Computer" />
-        <SettingsRow icon="smartphone" title={safeLabel(data.deviceName ?? "")} description={`The device that gets this. Its key: ${fingerprintLines(data.deviceFingerprint ?? "").join(" ")}`} />
+        <SettingsRow icon="smartphone" title={safeLabel(data.deviceName ?? "")} description={`${data.action === "selection-widen" || data.action === "mono-full-access" ? "The device that gets this" : "The device that asks"}. Its key: ${fingerprintLines(data.deviceFingerprint ?? "").join(" ")}`} />
       </SettingsCard>
     </>
   );

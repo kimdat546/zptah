@@ -26,9 +26,10 @@ import { nowSeconds } from "../../lib/time.ts";
 import { requireAuth } from "../../middleware/auth.ts";
 import { auditStatement, PREVIOUS_CHANGED } from "../audit/audit.ts";
 import { auditCounterRefused, findPasskey, parseTransports, PASSKEY_USE_APPLIED_SQL, passkeyUseParams, publicKeyBytes, UPDATE_PASSKEY_USE_SQL } from "../auth/login.ts";
-import { CONTROL_GRANT_SQL, MONO_BROWSER_TICKET_TTL_SECONDS, OWN_DESKTOP_SQL, SELECTION_TICKET_TTL_SECONDS } from "../grants/handlers.ts";
+import { CONTROL_GRANT_SQL, MONO_BROWSER_TICKET_TTL_SECONDS, MONO_RESET_TICKET_TTL_SECONDS, OWN_DESKTOP_SQL, SELECTION_TICKET_TTL_SECONDS } from "../grants/handlers.ts";
 import { buildAuthenticationOptions, verifyAuthentication } from "../passkeys/webauthn.ts";
 import { auditBreach, consume, LIMITS, rateLimitKey } from "../ratelimit/index.ts";
+import { actionOn, handoffFeatures } from "./gate.ts";
 import { closeSessionSockets, createSession, currentSessionHash, deleteSessionStatement, SESSION_CREATED_SQL } from "../sessions/session.ts";
 
 /** How long a request waits for its approval, seconds. */
@@ -67,7 +68,25 @@ export const SIGN_IN_VALID_SQL = `${CODE_VALID} AND h.action = 'sign-in')`;
 export const ACTION_VALID_SQL = `${CODE_VALID} AND h.action = ? AND h.user_id = ? AND h.session_hash = ?) AND EXISTS (${OWN_DESKTOP_SQL}) AND EXISTS (${CONTROL_GRANT_SQL})`;
 export const ACTION_TARGET_SQL = "SELECT action, desktop_id, device_id, mono_id FROM app_handoffs WHERE code_hash = ? AND action <> 'sign-in'";
 export const MINT_SELECTION_TICKET_SQL = `INSERT INTO selection_tickets (token_hash, user_id, desktop_id, device_id, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ? WHERE ${ACTION_VALID_SQL}`;
-export const MINT_MONO_TICKET_SQL = `INSERT INTO mono_browser_tickets (token_hash, user_id, desktop_id, device_id, mono_id, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${ACTION_VALID_SQL}`;
+const mintMonoTicketSql = (table: "mono_browser_tickets" | "mono_reset_tickets"): string =>
+  `INSERT INTO ${table} (token_hash, user_id, desktop_id, device_id, mono_id, created_at, expires_at) SELECT ?, ?, ?, ?, ?, ?, ? WHERE ${ACTION_VALID_SQL}`;
+export const MINT_MONO_TICKET_SQL = mintMonoTicketSql("mono_browser_tickets");
+export const MINT_RESET_TICKET_SQL = mintMonoTicketSql("mono_reset_tickets");
+
+/** The existing ticket an action ends in. */
+type TicketKind = "selection" | "mono-browser" | "mono-reset";
+const TICKET_OF: Record<AppHandoffAction, TicketKind> = {
+  "selection-widen": "selection",
+  "mono-full-access": "mono-browser",
+  "mono-reset": "mono-reset",
+  "mono-reset-files": "mono-reset",
+};
+/** Each kind keeps the lifetime, allowance and audit action that a ticket from the web app has. */
+const TICKETS = {
+  selection: { ttl: SELECTION_TICKET_TTL_SECONDS, limit: null, audit: "selection.ticket" },
+  "mono-browser": { ttl: MONO_BROWSER_TICKET_TTL_SECONDS, limit: "mono-browser-ticket", audit: "mono.browser.ticket" },
+  "mono-reset": { ttl: MONO_RESET_TICKET_TTL_SECONDS, limit: "mono-reset-ticket", audit: "mono.reset.ticket" },
+} as const satisfies Record<TicketKind, unknown>;
 
 const invalid = (c: AppContext): Response => apiError(c, 400, "invalid", "Invalid request");
 /** Unknown, expired, approved and used requests are one answer, so nobody learns which it was or who approved it. */
@@ -115,7 +134,7 @@ async function store(env: Pick<Env, "DB">, input: NewHandoff): Promise<{ request
 }
 
 /** `GET /api/auth/app`: how the app learns that this server has the feature (a 404 otherwise). */
-export const status: Handler<AppEnv> = (c) => respond(c, AppHandoffStatusResponse, { enabled: true });
+export const status: Handler<AppEnv> = (c) => respond(c, AppHandoffStatusResponse, { enabled: true, features: handoffFeatures(c.env) });
 
 export const startSignIn: Handler<AppEnv> = async (c) => {
   const body = AppHandoffStartBody.safeParse(await bodyOf(c));
@@ -124,7 +143,7 @@ export const startSignIn: Handler<AppEnv> = async (c) => {
 };
 
 /** Counts a call of the signed-in user, or returns the 429. */
-async function limitUser(c: AppContext, group: "app-action" | "mono-browser-ticket", userId: string): Promise<Response | null> {
+async function limitUser(c: AppContext, group: "app-action" | "mono-browser-ticket" | "mono-reset-ticket", userId: string): Promise<Response | null> {
   const spec = LIMITS[group];
   const limit = await consume(c.env, rateLimitKey(group, "user", await identifierHash(c.env, "user", userId)), spec.limit, spec.windowSeconds);
   if (limit.ok) return null;
@@ -138,6 +157,7 @@ export const startAction: Handler<AppEnv> = async (c) => {
   const body = AppActionStartBody.safeParse(await bodyOf(c));
   if (!body.success) return invalid(c);
   const { desktopId, deviceId } = body.data;
+  if (!actionOn(c.env, body.data.action)) return apiError(c, 403, "forbidden", "This server does not take this from the app");
   if ((await c.env.DB.prepare(OWN_DESKTOP_SQL).bind(desktopId, user.id).first()) === null) return apiError(c, 404, "not_found", "Not found");
   if ((await c.env.DB.prepare(CONTROL_GRANT_SQL).bind(desktopId, deviceId, user.id).first()) === null) return apiError(c, 403, "forbidden", "This device does not have Control access to this desktop");
   const limited = await limitUser(c, "app-action", user.id);
@@ -160,7 +180,7 @@ export const describeRequest: Handler<AppEnv> = async (c) => {
   const body = AppHandoffRequestBody.safeParse(await bodyOf(c));
   if (!body.success) return invalid(c);
   const row = await c.env.DB.prepare(DESCRIBE_HANDOFF_SQL).bind(await sha256Hex(body.data.request), nowSeconds()).first<DescribeRow>();
-  if (!row) return gone(c);
+  if (!row || !actionOn(c.env, row.action)) return gone(c);
   return respond(c, AppHandoffDescribeResponse, {
     client: row.client,
     action: row.action,
@@ -186,8 +206,8 @@ export const approve: Handler<AppEnv> = async (c) => {
   const body = AppHandoffApproveBody.safeParse(await bodyOf(c));
   if (!body.success) return invalid(c);
   const requestHash = await sha256Hex(body.data.request);
-  const open = await c.env.DB.prepare(OPEN_HANDOFF_SQL).bind(requestHash, nowSeconds()).first<{ action: string; user_id: string | null; webauthn_challenge: string | null }>();
-  if (!open) return gone(c);
+  const open = await c.env.DB.prepare(OPEN_HANDOFF_SQL).bind(requestHash, nowSeconds()).first<{ action: DescribeRow["action"]; user_id: string | null; webauthn_challenge: string | null }>();
+  if (!open || !actionOn(c.env, open.action)) return gone(c);
   if (open.webauthn_challenge === null) return invalid(c);
   const taken = await c.env.DB.prepare(TAKE_HANDOFF_CHALLENGE_SQL).bind(requestHash, open.webauthn_challenge).run();
   if (taken.meta.changes !== 1) return invalid(c);
@@ -212,9 +232,10 @@ export const approve: Handler<AppEnv> = async (c) => {
   if (passkey.status === "blocked") return apiError(c, 403, "blocked", "Account blocked");
   // Told only to someone who holds a valid passkey here.
   if (open.user_id !== null && open.user_id !== passkey.user_id) return apiError(c, 403, "forbidden", "This passkey belongs to another account");
-  // One approval gives at most one ticket, so there are no more Mono tickets than today. Counted after the passkey: a
+  // One approval gives at most one ticket, so there are no more of a kind than today. Counted after the passkey: a
   // session alone must not use the allowance up.
-  const limited = open.action === "mono-full-access" ? await limitUser(c, "mono-browser-ticket", passkey.user_id) : null;
+  const group = open.action === "sign-in" ? null : TICKETS[TICKET_OF[open.action]].limit;
+  const limited = group ? await limitUser(c, group, passkey.user_id) : null;
   if (limited) return limited;
 
   const code = randomToken(32);
@@ -286,24 +307,25 @@ export const exchangeAction: Handler<AppEnv> = async (c) => {
   const { client, request, code, verifier } = body.data;
   const codeHash = await sha256Hex(code);
   const target = await c.env.DB.prepare(ACTION_TARGET_SQL).bind(codeHash).first<{ action: AppHandoffAction; desktop_id: string; device_id: string; mono_id: string | null }>();
-  if (!target) return gone(c);
+  if (!target || !actionOn(c.env, target.action)) return gone(c);
 
   const { action, desktop_id: desktopId, device_id: deviceId, mono_id: monoId } = target;
-  const mono = action === "mono-full-access";
+  const kind = TICKET_OF[action];
   const ticket = randomToken(32);
   const ticketHash = await sha256Hex(ticket);
   const now = nowSeconds();
-  const expiresAt = now + (mono ? MONO_BROWSER_TICKET_TTL_SECONDS : SELECTION_TICKET_TTL_SECONDS);
+  const expiresAt = now + TICKETS[kind].ttl;
   const valid = [codeHash, await sha256Hex(request), client, await s256(verifier), now, action, user.id, session.idHash, desktopId, user.id, desktopId, deviceId, user.id];
-  const mint = mono
-    ? c.env.DB.prepare(MINT_MONO_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, monoId, now, expiresAt, ...valid)
-    : c.env.DB.prepare(MINT_SELECTION_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, now, expiresAt, ...valid);
+  const mint =
+    kind === "selection"
+      ? c.env.DB.prepare(MINT_SELECTION_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, now, expiresAt, ...valid)
+      : c.env.DB.prepare(kind === "mono-reset" ? MINT_RESET_TICKET_SQL : MINT_MONO_TICKET_SQL).bind(ticketHash, user.id, desktopId, deviceId, monoId, now, expiresAt, ...valid);
   const results = await c.env.DB.batch([
     c.env.DB.prepare(USE_ACTION_CODE_SQL).bind(now, codeHash),
     mint,
     auditStatement(
       c.env,
-      { action: mono ? "mono.browser.ticket" : "selection.ticket", actorUserId: user.id, targetType: "grant", targetId: deviceId, meta: { deviceId, desktopId }, ts: now },
+      { action: TICKETS[kind].audit, actorUserId: user.id, targetType: "grant", targetId: deviceId, meta: { deviceId, desktopId, handoff: action }, ts: now },
       PREVIOUS_CHANGED,
     ),
   ]);

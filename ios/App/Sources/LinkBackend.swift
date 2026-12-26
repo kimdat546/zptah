@@ -36,6 +36,8 @@ final class LinkBackend: Backend {
     var returning: Set<String> = []
     /// Sessions asked to move to the cloud, until they are on it.
     var leaving: Set<String> = []
+    /// The turns a Mono's chat had right before it was asked to be reset.
+    var beforeReset: [String: Set<String>] = [:]
     /// The computer this one shows; events of another one are not for it.
     let desktopId: String?
     let id = UUID()

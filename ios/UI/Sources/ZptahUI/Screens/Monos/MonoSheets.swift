@@ -85,40 +85,46 @@ private struct MonoActionsSheet: View {
     }
 }
 
-/// S52. Resetting takes a passkey: without one the sheet says where to do it.
+/// S52. Resetting takes a passkey: when it cannot be asked for from here the sheet says where to do it.
 private struct ResetMonoSheet: View {
     let store: AppStore
     let mono: MonoSummary
     @State private var files = false
     @State private var filesLabel: String?
+    @State private var read = false
 
     var body: some View {
-        let passkey = store.monosBackend?.canUsePasskey == true
+        let elsewhere = store.monosBackend.map(\.resetElsewhere) ?? "Reset it on \(store.computer.name)."
+        let passkey = elsewhere == nil
         ConfirmSheet(
             icon: .trash, color: Tone.danger, fill: Tone.dangerFill, title: "Reset \(mono.name)'s conversation?",
             message: "All messages in this chat are deleted and any reply in progress stops. This can't be undone. Its soul, memory and habits are kept.",
             messageAlignment: .leading
         ) {
             if passkey, filesLabel != nil {
-                Card { SwitchRow(icon: .file, title: "Also delete the session files", subtitle: "On \(store.computer.name)", isOn: $files) }.padding(.top, 14)
+                Card { SwitchRow(icon: .file, title: "Also delete the \(filesLabel ?? "") session files", subtitle: "On \(store.computer.name). They can't be recovered.", isOn: $files) }.padding(.top, 14)
             }
-            if !passkey {
-                Text("Resetting needs your passkey, which this app cannot use yet. Reset it on \(store.computer.name).").type(.meta, Tone.warning)
+            if let elsewhere {
+                Text(elsewhere).type(.meta, Tone.warning)
                     .frame(maxWidth: .infinity, alignment: .leading).padding(.top, 12)
             }
         } buttons: {
             if passkey {
-                Button("Reset conversation") {
-                    let id = mono.id, files = files
-                    store.monoChange("mono/\(id)/reset", doing: "Resetting the conversation", done: "Conversation reset", failed: "The conversation was not reset") { backend in try await backend.reset(mono: id, deleteFiles: files) }
+                Button {
+                    let id = mono.id, files = files && filesLabel != nil
+                    store.monoChange("mono/\(id)/reset", doing: "Resetting the conversation", done: "Conversation reset", failed: "The conversation was not reset", check: { try await $0.wasReset(mono: id) }) { backend in try await backend.reset(mono: id, deleteFiles: files) }
                     store.monoSheet = nil
-                }
+                } label: { Label { Text("Reset conversation") } icon: { Icon(.fingerprint, size: 18) } }
                 .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
-                .disabled(!store.canAnswerNow)
+                // Not before it is known whether there is a choice about the session files.
+                .disabled(!store.canAnswerNow || !read)
             }
             Button(passkey ? "Cancel" : "Close") { store.monoSheet = nil }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
         }
-        .task { filesLabel = try? await store.monosBackend?.details(of: mono.id).resetFilesLabel }
+        .task {
+            filesLabel = try? await store.monosBackend?.details(of: mono.id).resetFilesLabel
+            read = true
+        }
     }
 }
 

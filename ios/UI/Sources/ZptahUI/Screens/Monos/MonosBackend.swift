@@ -25,8 +25,12 @@ public protocol MonosBackend: Backend {
     func update(_ change: MonoChange, mono: String) async throws
     func browser(of mono: String) async throws -> MonoBrowser
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser
-    /// Only reachable when `canUsePasskey`.
+    /// Why a conversation cannot be reset from here and where it can; `nil` when it can, after a passkey check.
+    var resetElsewhere: String? { get }
+    /// Only reachable when `resetElsewhere` is `nil`.
     func reset(mono: String, deleteFiles: Bool) async throws
+    /// After a lost answer: whether the chat has lost what it had before `reset`. Throws when that cannot be told.
+    func wasReset(mono: String) async throws -> Bool
     /// Why Full access cannot be turned on from here and where it can; `nil` when it can, after a passkey check.
     var fullAccessElsewhere: String? { get }
     /// Only reachable when `fullAccessElsewhere` is `nil`.

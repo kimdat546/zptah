@@ -14,10 +14,25 @@ body size, `Origin`, rate limit, session and any database access.
 | Connect the phone to a computer | yes: the computer asks "Confirm this device?" (Settings, Devices, Web app) | that way; no sheet |
 | Choose projects and Monos, Control | yes: in the same dialog on the computer, or later on the device's row | that way, or the web sheet to add from the phone (needs Control) |
 | Full access for a Mono | yes: on the computer | that way, or the web sheet (needs Control) |
-| Terminal, vault values, revoking, passkeys, codes, Mono browser and reset | on the computer or the web app | unchanged: the app says where |
+| Reset a Mono's conversation | yes: on the computer | the web sheet, once turned on (`mono-reset`) |
+| Terminal, vault values, revoking, passkeys, codes, Mono browser | on the computer or the web app | unchanged: the app says where |
 
-No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets` and
-`mono_browser_tickets`, with the checks it already has.
+No desktop change: the desktop sees an ordinary web device and spends the existing `selection_tickets`,
+`mono_browser_tickets` and `mono_reset_tickets`, with the checks it already has.
+
+## Turning actions on
+
+`APP_HANDOFF` alone gives what it gave before: sign-in, more projects and Monos, Full access. Everything else is named in
+`APP_HANDOFF_ACTIONS`, a list separated by commas. It is empty by default, an unknown name does nothing, and there is no name
+for "all". The list is read at every step, so taking a name off also ends its open requests. `GET /api/auth/app` tells the app
+the names (`features`), so it offers only what this server takes.
+
+| Name | Actions (`action` of a request) | Ticket |
+|---|---|---|
+| `mono-reset` | `mono-reset`; `mono-reset-files` also deletes the provider's session files | `mono_reset_tickets`, the Mono |
+
+The action's name carries everything the page has to say, so the page takes its words from the server's row and never from the
+link. The name of a Mono is the exception: the server does not know it (see Limits).
 
 ## Flow
 
@@ -53,13 +68,13 @@ No desktop change: the desktop sees an ordinary web device and spends the existi
 
 | Route | Auth |
 |---|---|
-| `GET /api/auth/app` → `{enabled: true}` | public |
+| `GET /api/auth/app` → `{enabled: true, features}` | public |
 | `POST /api/auth/app/start`, `/describe`, `/options`, `/approve`, `/exchange` | public, `Origin` and CSRF header like login |
 | `POST /api/app/actions/start`, `/exchange` | session |
 
-Public POSTs share 60 calls per IP per 10 minutes; starting an action, 20 per user per 10 minutes. Approving Full access also
-counts against the existing 10 Mono tickets per user, so there are no more of those than today; it counts after the passkey
-check, so a session alone cannot use them up. Ids travel in bodies, never in paths.
+Public POSTs share 60 calls per IP per 10 minutes; starting an action, 20 per user per 10 minutes. An approval also counts
+against the existing allowance of its ticket (10 Mono browser and 10 Mono reset tickets per user per 10 minutes), so there are
+no more of those than today; it counts after the passkey check, so a session alone cannot use them up. Ids travel in bodies, never in paths.
 
 ## Rules of the result
 
@@ -69,7 +84,9 @@ check, so a session alone cannot use them up. Ids travel in bodies, never in pat
   needs a passkey today. This is stricter than a passkey login, which is fresh for 5 minutes.
 - A ticket keeps its rules: 120 s (selection) or 60 s (Mono), single use, one user, computer, device and Mono, SHA-256 stored.
   The passkey check is at most 60 s old when it is minted, because the code lives 60 s.
-- Monos named `vault` are refused: the desktop uses that word as the scope of vault tickets.
+- A Mono id `vault` or `delete:…` is refused: a ticket bound to it would mean something else to the desktop (the vault, or
+  deleting a Mono).
+- The activity log says which action a ticket was confirmed for (`handoff` in the ticket's row). Ids and names of actions only.
 - Revoking any session (which is also how the web signs out everywhere else), recovery and blocking delete the account's
   approved sign-ins. A request also goes with the session that started it and with the passkey that approved it (`ON DELETE CASCADE`).
 
@@ -92,6 +109,9 @@ check, so a session alone cannot use them up. Ids travel in bodies, never in pat
 | H13 | Rolling the Worker back | One new table, nothing changed; the previous version ignores it and the app falls back when the routes are 404 |
 
 ## Limits
+
+- The desktop asks the server about a reset ticket without saying whether session files go too. The page says what was chosen
+  in the app, but a changed copy of the app could use a ticket for "files are kept" to delete them.
 
 - The desktop asks the server about a Mono ticket without saying what it is for, so a Full access ticket would also be
   accepted for raising that same Mono's browser settings, and a selection ticket does not say which items are added. Both are

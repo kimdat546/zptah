@@ -88,7 +88,7 @@ Out of scope: a compromised desktop OS, a compromised user browser or OS, Cloudf
 - Lifetimes: idle timeout 7 days (`idle_expires_at`, extended on use at most once per hour to limit D1 writes), absolute 30 days (`expires_at`). `recovery_only` sessions last 30 minutes.
 - Re-auth for sensitive actions: a fresh passkey assertion sets `reauth_at`; "fresh" means within 5 minutes. Required for: approve pairing, delete a desktop, delete a device, delete a passkey, regenerate recovery codes, revoke a grant, mint a selection ticket (widening what a web device may see; this one needs a re-auth within the last 60 seconds, not 5 minutes, so the web prompts for the passkey right before widening), mint a device approval ticket to confirm a pending device (the same 60 second rule; denying needs no re-auth), and every admin action.
 - Logout deletes the row. Blocking a user deletes all their sessions.
-- App handoff (off unless `APP_HANDOFF` is `on`): the iPhone app gets a session, or a selection or Mono ticket, after the user confirmed one named request with a passkey on `/authorize`. Its session is never fresh (`reauth_at` stays null). Flow, threats and limits: [app-handoff.md](app-handoff.md).
+- App handoff (off unless `APP_HANDOFF` is `on`): the iPhone app gets a session, or a selection or Mono ticket, after the user confirmed one named request with a passkey on `/authorize`. Further actions are off until `APP_HANDOFF_ACTIONS` names them. Its session is never fresh (`reauth_at` stays null). Flow, threats and limits: [app-handoff.md](app-handoff.md).
 
 ### 3.4 CSRF
 

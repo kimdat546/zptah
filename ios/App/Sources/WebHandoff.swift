@@ -108,6 +108,13 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
 enum HandoffAction: String {
     case widenSelection = "selection-widen"
     case monoFullAccess = "mono-full-access"
+    case monoReset = "mono-reset"
+    case monoResetFiles = "mono-reset-files"
+}
+
+/// A group of actions that the server's owner turns on (`APP_HANDOFF_ACTIONS`).
+enum HandoffFeature: String {
+    case monoReset = "mono-reset"
 }
 
 extension AppModel {
@@ -116,22 +123,31 @@ extension AppModel {
         guard handoff == nil else { return }
         let server = api
         guard let offered = try? await server.handoffOffered(), server.baseURL == prefs.baseURL else { return }
-        handoff = offered
+        handoffFeatures = offered.features
+        handoff = offered.on
     }
+
+    func offers(_ feature: HandoffFeature) -> Bool { handoff == true && handoffFeatures.contains(feature.rawValue) }
+
+    /// What the computer says it takes from this phone.
+    func computerTakes(_ capability: String) -> Bool { (desktopState["capabilities"] as? [String])?.contains(capability) == true }
 
     /// A single-use ticket for exactly this action, computer and phone.
     func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil) async throws -> String {
         guard let desktop = currentDesktop, let deviceId = prefs.deviceId else { throw LinkError.NotReady }
         let server = api, turn = accountTurn
-        let proof: WebHandoff.Proof
+        let ticket: String
         do {
-            proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name) {
+            let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name) {
                 try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, challenge: $0)
             }
+            ticket = try await server.exchangeAction(proof)
         } catch let failure as PasskeySignIn.Failure where failure.cancelled {
             throw SendRefused(code: "cancelled", message: "The passkey was cancelled. Nothing was changed.")
+        } catch is URLError {
+            // Not an answer the computer owes: it was not asked yet.
+            throw SendRefused(code: "no_ticket", message: "The server could not be reached. Nothing was changed.")
         }
-        let ticket = try await server.exchangeAction(proof)
         // The page can stay open for minutes: the ticket is of no use for another account or computer.
         guard turn == accountTurn, currentDesktop?.id == desktop.id else { throw CancellationError() }
         return ticket

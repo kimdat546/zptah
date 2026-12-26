@@ -1,6 +1,7 @@
 // The switch of the app handoff (docs/app-handoff.md) and what ends its open sign-ins. It imports no handler, so the
 // session, recovery and admin modules can use it without a cycle.
 import type { MiddlewareHandler } from "hono";
+import { APP_HANDOFF_ACTIONS, AppHandoffFeature, type AppHandoffAction } from "@monoptah/protocol";
 import type { Env } from "../../env.ts";
 import { apiError, type AppEnv } from "../../http.ts";
 import type { StatementCondition } from "../audit/audit.ts";
@@ -9,6 +10,20 @@ import { branchCte, MEMBERS } from "../admin/branch.ts";
 /** Off unless `APP_HANDOFF` is exactly `on`. */
 export function handoffOn(env: Pick<Env, "APP_HANDOFF">): boolean {
   return env.APP_HANDOFF === "on";
+}
+
+/** The groups of actions `APP_HANDOFF_ACTIONS` names, separated by commas. Unset or empty: none. Unknown names do nothing. */
+export function handoffFeatures(env: Pick<Env, "APP_HANDOFF_ACTIONS">): AppHandoffFeature[] {
+  const named = new Set((env.APP_HANDOFF_ACTIONS ?? "").split(",").map((name) => name.trim()));
+  return AppHandoffFeature.options.filter((feature) => named.has(feature));
+}
+
+/** Whether this server lets the app ask for `action` now. Asked at every step, so turning a group off ends its open requests. */
+export function actionOn(env: Pick<Env, "APP_HANDOFF_ACTIONS">, action: AppHandoffAction | "sign-in"): boolean {
+  if (action === "sign-in") return true;
+  // A row can hold a name this version does not know.
+  const known = (APP_HANDOFF_ACTIONS as Partial<typeof APP_HANDOFF_ACTIONS>)[action];
+  return known !== undefined && (known.feature === null || handoffFeatures(env).includes(known.feature));
 }
 
 /** The paths of the handoff routes, for `app.use`. A pattern `/x/*` also matches `/x`. */

@@ -194,6 +194,7 @@ extension SampleBackend: MonosBackend {
     public var canUsePasskey: Bool { true }
     public var fullAccessElsewhere: String? { nil }
     public var offersReset: Bool { true }
+    public var resetElsewhere: String? { nil }
 
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
@@ -301,6 +302,8 @@ extension SampleBackend: MonosBackend {
     public func reset(mono: String, deleteFiles: Bool) async throws {
         openChats.filter { $0.ref.id == mono }.forEach { $0.items = []; $0.isNew = true }
     }
+
+    public func wasReset(mono: String) async throws -> Bool { openChats.first { $0.ref.id == mono }?.items.isEmpty == true }
 
     public func turnOnFullAccess(mono: String) async throws {
         var catalog = monoCatalogs[mono] ?? Samples.catalog(access: "auto")

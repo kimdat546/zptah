@@ -167,6 +167,20 @@ describe("/authorize", () => {
     expect(screen.getByText(/any project or Mono there, including ones made later/)).toBeInTheDocument();
   });
 
+  it.each([
+    ["mono-reset", "Session files are kept"],
+    ["mono-reset-files", "Session files are deleted too"],
+  ] as const)("%s says what goes and what stays, and takes no word for it from the link", async (action, files) => {
+    answers.describe = [200, { ...MONO, action }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops&action=sign-in&files=other`);
+    expect(await screen.findByRole("heading", { name: "Reset a Mono's conversation?" })).toBeInTheDocument();
+    expect(screen.getByText(/on Work Mac will be deleted.*can't be undone.*soul, memory and habits will be kept/)).toBeInTheDocument();
+    expect(screen.getByText(files)).toBeInTheDocument();
+    expect(screen.getByText("Ops")).toBeInTheDocument();
+    expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
+    expect(screen.getByText(/The device that asks\. Its key: abab/)).toBeInTheDocument();
+  });
+
   it("an ended request offers only the way back", async () => {
     answers.describe = [404, { error: "gone", code: "not_found" }];
     open();

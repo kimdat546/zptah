@@ -12,6 +12,7 @@ final class WebHandoffTests: XCTestCase {
     private let request = String(repeating: "r", count: 43)
     private let code = String(repeating: "c", count: 43)
     private let key = Data(repeating: 7, count: 32)
+    private static let features = ["mono-reset"]
 
     override func setUp() async throws {
         FakeServer.reset()
@@ -20,7 +21,7 @@ final class WebHandoffTests: XCTestCase {
         UserDefaults.standard.set(server, forKey: "baseURL")
         for account in try Keychain().accounts() { try Keychain().remove(account) }
         SessionCookie.clear(for: server)
-        FakeServer.on("GET /api/auth/app", 200, ["enabled": true])
+        FakeServer.on("GET /api/auth/app", 200, ["enabled": true, "features": Self.features])
         FakeServer.on("POST /api/auth/app/start", 200, ["request": request, "expiresAt": 1])
         FakeServer.on("POST /api/auth/app/exchange", json: ["user": ["id": "u1", "handle": "u1"]], headers: ["Set-Cookie": "\(WorkerAPI.cookieName)=cookie-web; HttpOnly; Secure; Path=/; SameSite=Strict; Max-Age=100"])
         FakeServer.on("POST /api/app/actions/start", 200, ["request": request, "expiresAt": 1])
@@ -241,7 +242,6 @@ final class WebHandoffTests: XCTestCase {
         let backend = await connect()
         defer { backend.close() }
         XCTAssertNil(backend.fullAccessElsewhere)
-        XCTAssertFalse(backend.canUsePasskey, "reset and the browser stay on the computer")
         try await backend.turnOnFullAccess(mono: "m1")
         let start = body("POST /api/app/actions/start")
         XCTAssertEqual(start["action"] as? String, "mono-full-access")
@@ -265,6 +265,74 @@ final class WebHandoffTests: XCTestCase {
         do { try await backend.turnOnFullAccess(mono: "m1"); XCTFail("turned on") } catch { XCTAssertEqual((error as? SendRefused)?.code, "cancelled") }
         XCTAssertTrue(link?.requests("session.configure").isEmpty ?? false)
         XCTAssertTrue(FakeServer.calls("POST /api/app/actions/exchange").isEmpty)
+    }
+
+    private func refused(_ code: String? = nil, file: StaticString = #filePath, line: UInt = #line, _ body: () async throws -> Void) async {
+        do { try await body(); XCTFail("went through", file: file, line: line) } catch {
+            if let code { XCTAssertEqual((error as? SendRefused)?.code, code, file: file, line: line) }
+        }
+    }
+
+    private func turns(_ ids: String...) -> Result<String, Error> { .success(JSON.text(["turns": ids.map { ["id": $0, "items": []] as [String: Any] }])) }
+
+    // MARK: Reset
+
+    func testResetNamesTheChoiceAboutTheSessionFiles() async throws {
+        let backend = await connect(capabilities: ["monoReset"])
+        defer { backend.close() }
+        XCTAssertTrue(backend.offersReset)
+        XCTAssertNil(backend.resetElsewhere)
+        for (files, action) in [(false, "mono-reset"), (true, "mono-reset-files")] {
+            try await backend.reset(mono: "m1", deleteFiles: files)
+            let start = body("POST /api/app/actions/start")
+            XCTAssertEqual(start["action"] as? String, action)
+            XCTAssertEqual(start["monoId"] as? String, "m1")
+            let sent = link?.requests("mono.reset").last?.params ?? [:]
+            XCTAssertEqual(sent["monoId"] as? String, "m1")
+            XCTAssertEqual(sent["deleteFiles"] as? Bool, files)
+            XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+        }
+    }
+
+    func testAServerThatDoesNotTakeAResetIsNotAsked() async {
+        FakeServer.on("GET /api/auth/app", 200, ["enabled": true])
+        let backend = await connect(capabilities: ["monoReset"])
+        defer { backend.close() }
+        XCTAssertEqual(model.handoff, true)
+        XCTAssertNotNil(backend.resetElsewhere)
+        await refused { try await backend.reset(mono: "m1", deleteFiles: false) }
+        XCTAssertTrue(FakeServer.calls("POST /api/app/actions/start").isEmpty)
+        XCTAssertTrue(link?.requests("mono.reset").isEmpty ?? false)
+    }
+
+    func testACancelledOrUnreachableConfirmationResetsNothing() async {
+        let backend = await connect(capabilities: ["monoReset"])
+        defer { backend.close() }
+        page { "error=cancelled&state=\($0)" }
+        await refused("cancelled") { try await backend.reset(mono: "m1", deleteFiles: true) }
+        // The page itself could not be reached: nothing went to the computer, so nothing is unknown.
+        model.webHandoff.show = { _ in throw URLError(.networkConnectionLost) }
+        await refused("no_ticket") { try await backend.reset(mono: "m1", deleteFiles: true) }
+        XCTAssertTrue(link?.requests("mono.reset").isEmpty ?? false)
+    }
+
+    func testAfterALostAnswerTheChatSaysWhetherItWasReset() async throws {
+        let backend = await connect(capabilities: ["monoReset"])
+        defer { backend.close() }
+        link?.answer("mono.reset", .failure(LinkError.SessionEnded))
+        link?.answer("conversation.read", turns("t1", "t2"))
+        await refused("timeout") { try await backend.reset(mono: "m1", deleteFiles: false) }
+        let still = try await backend.wasReset(mono: "m1")
+        XCTAssertFalse(still)
+        // A heartbeat may have written into the fresh chat already.
+        link?.answer("conversation.read", turns("t9"))
+        let gone = try await backend.wasReset(mono: "m1")
+        XCTAssertTrue(gone)
+        XCTAssertEqual(link?.requests("mono.reset").count, 1, "never sent again by itself")
+        // A chat that was empty before cannot tell.
+        link?.answer("conversation.read", turns())
+        await refused("timeout") { try await backend.reset(mono: "m1", deleteFiles: false) }
+        await refused { _ = try await backend.wasReset(mono: "m1") }
     }
 
     // MARK: New Mono
