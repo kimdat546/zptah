@@ -74,6 +74,9 @@ struct SampleApp: App {
         // `-answers refuse,ok -answerSeconds 5`: how the next changes go.
         backend.sampleAnswers = (arguments.string(forKey: "answers") ?? "").split(separator: ",").compactMap { SampleAnswer(rawValue: String($0)) }
         backend.sampleAnswerAfter = .milliseconds(Int(arguments.double(forKey: "answerSeconds") * 1000))
+        // `-readsFail changes,changes -readsHang devices`: which reads fail (each entry once) or never end.
+        backend.sampleReadsFail = (arguments.string(forKey: "readsFail") ?? "").split(separator: ",").map(String.init)
+        backend.sampleReadsHang = Set((arguments.string(forKey: "readsHang") ?? "").split(separator: ",").map(String.init))
         backend.sampleStartLost = arguments.bool(forKey: "startLost")
         if arguments.bool(forKey: "cloudStopsElsewhere") { backend.sampleCloudHoldsStill() }
         if arguments.bool(forKey: "longChat") {

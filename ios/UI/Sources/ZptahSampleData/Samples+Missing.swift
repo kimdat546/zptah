@@ -1,0 +1,19 @@
+import Foundation
+import ZptahUI
+
+/// States no design screen draws: a page that still waits for the computer, or could not read it. What fails is said
+/// with `-readsFail` and `-readsHang`.
+extension SampleBackend {
+    func showMissing(_ screen: String) -> Bool {
+        let ref = Samples.storefront
+        switch screen {
+        // Nothing read yet, unlike s201.
+        case "diff": store.path = [.changes(.diff(ref, path: "src/auth/session.ts"))]
+        case "diffGone": store.path = [.changes(.diff(ref, path: "src/old.ts"))]
+        case "changes": store.path = [.files(.project(ref, tab: .changes))]
+        case "git": store.path = [.files(.project(ref, tab: .git))]
+        default: return false
+        }
+        return true
+    }
+}

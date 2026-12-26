@@ -16,8 +16,9 @@ struct GitTab: View {
                 RowGroup([0, 1, 2, 3], id: \.self) { _ in SkeletonRow(dot: 22) }.padding(.top, 16)
                     .accessibilityElement().accessibilityLabel("Loading the branch")
             case .failed(let failure):
-                ReadFailed(failure: failure, computer: store.computer.name) { store.wait("read/project") { await store.loadChanges(ref) } }.padding(.top, 14)
+                ReadFailed(failure: failure, store: store, ref: ref).padding(.top, 14)
             case .value(let git):
+                StaleChanges(store: store, ref: ref).padding(.top, 14)
                 if let pr = git.pullRequest { card(pr, git).padding(.top, 16) }
                 SectionLabel(title: "Branch").padding(.top, 16)
                 rows(git)

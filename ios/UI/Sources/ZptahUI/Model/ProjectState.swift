@@ -41,6 +41,8 @@ public final class ProjectState {
     public var marks: [String: String] = [:]
     public var changes: Loaded<ProjectChanges> = .loading
     public var git: Loaded<GitStatus> = .loading
+    /// Why the changes and the branch on screen are older ones: the last read of them failed.
+    public var stale: FileFailure?
     /// What the commit sheet holds.
     public var message = ""
     /// The working copies with a Git action on its way. Opening another one and coming back does not forget it, so
@@ -71,6 +73,7 @@ public final class ProjectState {
         marks = [:]
         changes = .loading
         git = .loading
+        stale = nil
         message = ""
         asked = nil
         askedAgain = false

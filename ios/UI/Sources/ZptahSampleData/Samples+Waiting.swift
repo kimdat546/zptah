@@ -31,6 +31,14 @@ extension SampleBackend {
         }
     }
 
+    /// One read of a page, named for `-readsFail` and `-readsHang`.
+    func reading(_ name: String) async throws {
+        if sampleReadsHang.contains(name) { try await Task.sleep(for: .seconds(3600)) }
+        guard let at = sampleReadsFail.firstIndex(of: name) else { return }
+        sampleReadsFail.remove(at: at)
+        throw BackendError("\(store.computer.name) did not answer.")
+    }
+
     /// A read, which fails while the computer is silent.
     func readable() throws {
         if sampleSilent { throw SendRefused(code: "timeout") }

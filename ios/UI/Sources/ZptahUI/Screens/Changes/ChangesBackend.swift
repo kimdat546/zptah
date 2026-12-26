@@ -27,8 +27,10 @@ extension AppStore {
         guard let backend = changesBackend, computer.status == .online else {
             if project.changes.value == nil { project.changes = .failed(.offline) }
             if project.git.value == nil { project.git = .failed(.offline) }
+            if project.ref == ref { project.stale = .offline }
             return
         }
+        var failed: FileFailure?
         do {
             let changes = try await backend.projectChanges(ref)
             if project.ref == ref {
@@ -36,14 +38,18 @@ extension AppStore {
                 project.marks = changes.marks
             }
         } catch {
+            failed = error as? FileFailure ?? .unreadable
             if project.ref == ref, project.changes.value == nil { project.changes = .failed(error as? FileFailure ?? .unreadable) }
         }
         do {
             let git = try await backend.projectGit(ref)
             if project.ref == ref { project.git = .value(git) }
         } catch {
+            failed = failed ?? error as? FileFailure ?? .unreadable
             if project.ref == ref, project.git.value == nil { project.git = .failed(error as? FileFailure ?? .unreadable) }
         }
+        // A read given up with its page says nothing about the computer.
+        if project.ref == ref, !Task.isCancelled { project.stale = failed }
     }
 
     /// Runs one Git action and reads the state again. One at a time.

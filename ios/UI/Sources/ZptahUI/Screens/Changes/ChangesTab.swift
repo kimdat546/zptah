@@ -15,8 +15,9 @@ struct ChangesTab: View {
                 RowGroup([0, 1, 2], id: \.self) { _ in SkeletonRow(dot: 22) }.padding(.top, 14)
                     .accessibilityElement().accessibilityLabel("Loading the changes")
             case .failed(let failure):
-                ReadFailed(failure: failure, computer: store.computer.name) { store.wait("read/project") { await store.loadChanges(ref) } }.padding(.top, 14)
+                ReadFailed(failure: failure, store: store, ref: ref).padding(.top, 14)
             case .value(let changes):
+                StaleChanges(store: store, ref: ref).padding(.top, 12)
                 if changes.files.isEmpty { clean(changes) } else { list(changes) }
             }
         }
@@ -129,20 +130,32 @@ struct ChangesTab: View {
     }
 }
 
-/// A read that did not come back.
+/// The changes or the branch did not come back.
 struct ReadFailed: View {
     let failure: FileFailure
-    let computer: String
-    let retry: () -> Void
+    let store: AppStore
+    let ref: ProjectRef
 
     var body: some View {
         if failure == .notRepository {
-            GitNotice(problem: .notRepository, computer: computer)
+            GitNotice(problem: .notRepository, computer: store.computer.name)
         } else {
-            Button(action: retry) {
-                Banner(icon: .warning, title: failure == .offline ? "\(computer) is offline" : "Could not load", subtitle: "Check the connection.", style: .danger, action: "Retry")
-            }
-            .buttonStyle(PressableStyle())
+            ReadFailure(store: store, key: "read/project", title: failure == .offline ? "\(store.computer.name) is offline" : "Could not load the changes",
+                        problem: ReadProblem(failure == .offline ? "The changes are read from the computer." : "Check the connection, then try again.")) { await store.loadChanges(ref) }
+        }
+    }
+}
+
+/// Over changes or a branch that were read earlier, when reading them again failed.
+struct StaleChanges: View {
+    let store: AppStore
+    let ref: ProjectRef
+
+    var body: some View {
+        if store.project.ref == ref, store.project.changes.value != nil || store.project.git.value != nil, let stale = store.project.stale {
+            StaleNotice(store: store, key: "read/project",
+                        problem: ReadProblem(stale == .offline ? "\(store.computer.name) is offline." : "\(store.computer.name) could not read it again.")) { await store.loadChanges(ref) }
+                .padding(.bottom, 14)
         }
     }
 }

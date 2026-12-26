@@ -75,6 +75,9 @@ public final class SampleBackend: Backend {
     var sampleControlAsked = false
     public var sampleAnswerAfter: Duration = .zero
     var sampleSilent = false
+    /// Reads that fail, by name, each entry once; and those that never end.
+    public var sampleReadsFail: [String] = []
+    public var sampleReadsHang: Set<String> = []
     /// How many changes were asked.
     var sampleAsked = 0
     var sampleStartRefused: String?

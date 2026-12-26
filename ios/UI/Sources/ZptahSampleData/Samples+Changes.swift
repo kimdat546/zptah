@@ -44,8 +44,14 @@ extension Samples {
 extension SampleBackend: ChangesBackend {
     public var canPush: Bool { true }
 
-    public func projectChanges(_ ref: ProjectRef) async throws -> ProjectChanges { sampleChanges }
-    public func projectGit(_ ref: ProjectRef) async throws -> GitStatus { sampleGit }
+    public func projectChanges(_ ref: ProjectRef) async throws -> ProjectChanges {
+        try await reading("changes")
+        return sampleChanges
+    }
+    public func projectGit(_ ref: ProjectRef) async throws -> GitStatus {
+        try await reading("git")
+        return sampleGit
+    }
 
     public func gitAction(_ ref: ProjectRef, _ action: GitAction, expected: GitExpectation?) async throws -> GitReply {
         sampleExpected.append(expected)

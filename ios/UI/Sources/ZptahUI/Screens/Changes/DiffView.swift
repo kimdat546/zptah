@@ -71,13 +71,14 @@ struct DiffScreen: View {
     /// How many lines of each fold are shown, from its top.
     @State private var shown: [Int: Int] = [:]
 
-    private var file: ChangedFile? { store.project.changes.value?.files.first { $0.path == path } }
+    private var file: ChangedFile? { store.project.ref != ref ? nil : store.project.changes.value?.files.first { $0.path == path } }
     private var subtitle: String {
         [ProjectPath.folder(path), file?.stat ?? ""].filter { !$0.isEmpty }.joined(separator: " · ")
     }
 
     var body: some View {
         Page(title: HiddenText.name(ProjectPath.name(path)), subtitle: subtitle.isEmpty ? ref.name : HiddenText.name(subtitle)) {
+            StaleChanges(store: store, ref: ref)
             if let file {
                 if file.hidden {
                     Banner(icon: .keyhole, title: "Hidden by zptah", subtitle: "Keys, tokens and .env files are not shown on the phone.", style: .warning)
@@ -87,7 +88,12 @@ struct DiffScreen: View {
                     diff(file)
                 }
             } else {
-                Banner(icon: .success, title: "No longer changed", subtitle: "It has no uncommitted changes.", style: .success)
+                // Another working copy may still be the open one, until the task below has run.
+                switch store.project.ref == ref ? store.project.changes : .loading {
+                case .loading: LoadingRows(computer: store.computer.name)
+                case .failed(let failure): ReadFailed(failure: failure, store: store, ref: ref)
+                case .value: Banner(icon: .success, title: "No longer changed", subtitle: "It has no uncommitted changes.", style: .success)
+                }
             }
         }
         .task {

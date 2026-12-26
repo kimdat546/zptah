@@ -91,6 +91,14 @@ public enum FileFailure: Error, Equatable, Sendable {
         if message.hasPrefix("No such file") || message == "Not a file" { return .missing }
         return .unreadable
     }
+
+    /// Whether the same question can get another answer.
+    var canRetry: Bool {
+        switch self {
+        case .busy, .offline, .missing, .unreadable: true
+        case .hidden, .outside, .tooLarge, .binary, .notRepository, .notOffered: false
+        }
+    }
 }
 
 extension FileFailure: LocalizedError {
