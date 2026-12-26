@@ -178,8 +178,8 @@ extension SampleBackend: ComposerBackend {
     public func controlIsAsked() async throws -> Bool { sampleControlAsked }
 
     public func send(_ message: OutgoingMessage, to chat: ChatStore) async throws {
-        let files = message.attachments.map(\.name).joined(separator: ", ")
-        try await send([message.text, files].filter { !$0.isEmpty }.joined(separator: "\n"), to: chat)
+        if message.attachments.isEmpty { return try await send(message.text, to: chat) }
+        try await sendFiles(message, to: chat)
     }
 
     public func loadCatalog(_ chat: ChatStore) async throws {

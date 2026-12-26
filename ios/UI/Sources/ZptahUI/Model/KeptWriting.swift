@@ -104,6 +104,8 @@ extension Writing {
         } else if let waking, !waking.text.isEmpty {
             // The computer has it, and drops it when the start fails.
             kept.unsent = .init(text: waking.text, mayHaveArrived: true, before: waking.before.map { $0.sorted() }, hadFiles: !waking.attachments.isEmpty)
+        } else if let outgoing, !outgoing.taken, !outgoing.text.isEmpty {
+            kept.unsent = .init(text: outgoing.text, mayHaveArrived: true, before: nil, hadFiles: true)
         }
         return kept
     }

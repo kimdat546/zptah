@@ -28,8 +28,9 @@ public extension Wire {
             let text = string(item["text"]) ?? ""
             switch string(item["type"]) {
             case "user":
-                if !text.isEmpty { result.append(ChatItem(id: id, .user(text), own: own(item))) }
-                if let files = number(item["attachments"]), files > 0 { result.append(ChatItem(id: "\(id)/files", .notice(files == 1 ? "1 attachment" : "\(Int(files)) attachments", isError: false))) }
+                // The files belong to the message; one of files only has no words.
+                let own = own(item)
+                if !text.isEmpty || (own?.files ?? 0) > 0 { result.append(ChatItem(id: id, .user(text), own: own)) }
             case "header":
                 if let speaker {
                     result.append(ChatItem(id: "\(id)/who", .speaker(name: speaker.name, look: speaker.look, time: date(item["startedAt"]).map { $0.formatted(date: .omitted, time: .shortened) } ?? "")))
@@ -91,8 +92,10 @@ public extension Wire {
         let relay = item["chiefRelay"] as? Object
         // As the web app reads it: all three, or no relay.
         let via = relay.flatMap { string($0["proposalId"]) != nil && string($0["instruction"]) != nil ? string($0["chiefName"]) : nil }
-        let time = item["compact"] as? Bool == true ? nil : date(item["at"])?.formatted(date: .omitted, time: .shortened)
-        let own = ChatItem.Own(time: time, reaction: string(item["reaction"]).flatMap { $0.isEmpty ? nil : $0 }, via: via.flatMap { $0.isEmpty ? nil : $0 })
+        let at = date(item["at"])
+        let time = item["compact"] as? Bool == true ? nil : at?.formatted(date: .omitted, time: .shortened)
+        let files = number(item["attachments"]).map { Int(max(0, min($0, 1000))) } ?? 0
+        let own = ChatItem.Own(time: time, reaction: string(item["reaction"]).flatMap { $0.isEmpty ? nil : $0 }, via: via.flatMap { $0.isEmpty ? nil : $0 }, at: at, files: files)
         return own == ChatItem.Own() ? nil : own
     }
 

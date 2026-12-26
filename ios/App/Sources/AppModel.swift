@@ -271,6 +271,8 @@ final class AppModel: ObservableObject {
         // Here, not where a computer is opened: a session can end before one was.
         accountData.onClear("unsent words and last place") { [weak self] in self?.dropWriting() }
         if !signedIn { writingDisk?.wipe() }
+        accountData.onClear("sent pictures") { SentFiles.app.wipe() }
+        if !signedIn { SentFiles.app.wipe() }
         accountData.onClear("session defaults") { SessionDefault.clear() }
         watchLaunch()
     }
@@ -544,6 +546,7 @@ final class AppModel: ObservableObject {
             // A computer that was removed from the account elsewhere is forgotten too.
             for id in shelves.keys where !listed.contains(where: { $0.id == id }) && id != currentDesktop?.id { shelves.removeValue(forKey: id)?.detach() }
             writingDisk?.keep(only: listed.map(\.id) + [currentDesktop?.id].compactMap { $0 })
+            SentFiles.app.keep(only: listed.map(\.id) + [currentDesktop?.id].compactMap { $0 })
             error = nil
             desktopsProblem = nil
             shareWithExtensions()
@@ -969,6 +972,7 @@ final class AppModel: ObservableObject {
     func forgetLocal(_ desktopId: String) {
         shelves.removeValue(forKey: desktopId)?.detach()
         writingDisk?.remove(desktopId)
+        SentFiles.app.remove(computer: desktopId)
         if prefs.lastDesktopId == desktopId { prefs.lastDesktopId = nil }
         SessionDefault.write(SessionDefault(), for: desktopId)
     }

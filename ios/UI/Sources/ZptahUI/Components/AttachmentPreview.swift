@@ -13,6 +13,15 @@ enum PictureData {
         return CGImageSourceCreateThumbnailAtIndex(source, 0, options as CFDictionary)
     }
 
+    /// How large it is as shown, read from its first bytes. `nil` when it is not a picture the phone can draw.
+    static func size(_ data: Data) -> CGSize? {
+        guard let source = CGImageSourceCreateWithData(data as CFData, [kCGImageSourceShouldCache: false] as CFDictionary),
+              let read = CGImageSourceCopyPropertiesAtIndex(source, 0, nil) as? [CFString: Any],
+              let width = read[kCGImagePropertyPixelWidth] as? Double, let height = read[kCGImagePropertyPixelHeight] as? Double, width > 0, height > 0 else { return nil }
+        // Lying on its side.
+        return (read[kCGImagePropertyOrientation] as? Int ?? 1) >= 5 ? CGSize(width: height, height: width) : CGSize(width: width, height: height)
+    }
+
     static func decode(_ data: Data, maxSide: Int) async -> CGImage? {
         await Task.detached(priority: .userInitiated) { image(data, maxSide: maxSide) }.value
     }
@@ -39,12 +48,13 @@ struct AttachmentThumbnail: View {
     }
 }
 
-/// An attached picture full screen, before it is sent. With more than one, a swipe moves between them.
+/// An attached picture full screen, before or after it is sent. With more than one, a swipe moves between them.
 struct AttachmentPreview: View {
     /// The attached pictures.
     let files: [ComposerAttachment]
     @State var shown: ComposerAttachment.ID
-    let onRemove: (ComposerAttachment) -> Void
+    /// `nil` once it is sent.
+    let onRemove: ((ComposerAttachment) -> Void)?
     let onClose: () -> Void
 
     private var file: ComposerAttachment? { files.first { $0.id == shown } }
@@ -63,20 +73,22 @@ struct AttachmentPreview: View {
             .frame(height: 52)
             TabView(selection: $shown) {
                 ForEach(files) { file in
-                    PreviewPage(file: file, current: file.id == shown).tag(file.id)
+                    PreviewPage(file: file, current: file.id == shown, isSent: onRemove == nil).tag(file.id)
                 }
             }
             .tabViewStyle(.page(indexDisplayMode: files.count > 1 ? .automatic : .never))
-            Button { if let file { onRemove(file) } } label: {
-                HStack(spacing: 8) {
-                    Icon(.trash, size: 18)
-                    Text("Remove")
+            if let onRemove {
+                Button { if let file { onRemove(file) } } label: {
+                    HStack(spacing: 8) {
+                        Icon(.trash, size: 18)
+                        Text("Remove")
+                    }
                 }
+                .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
+                .padding(.horizontal, Metric.margin)
+                .padding(.vertical, 12)
+                .accessibilityLabel("Remove this picture")
             }
-            .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
-            .padding(.horizontal, Metric.margin)
-            .padding(.vertical, 12)
-            .accessibilityLabel("Remove this picture")
         }
         .background(Tone.background.ignoresSafeArea())
         .preferredColorScheme(.dark)
@@ -87,6 +99,7 @@ struct AttachmentPreview: View {
 private struct PreviewPage: View {
     let file: ComposerAttachment
     let current: Bool
+    let isSent: Bool
     /// Attached photos are scaled to 2048 px; a chosen file can be larger.
     private static let maxSide = 4096
     @State private var image: UIImage?
@@ -98,7 +111,7 @@ private struct PreviewPage: View {
             if let image {
                 ZoomableImage(image: image, label: file.name, zoom: $zoom)
             } else if failed {
-                EmptyState(icon: .image, title: "Can't show this picture", message: "The phone cannot read it. It is still attached.")
+                EmptyState(icon: .image, title: "Can't show this picture", message: isSent ? "The phone cannot read it." : "The phone cannot read it. It is still attached.")
             } else {
                 Spinner(size: 28).foregroundStyle(Tone.muted).accessibilityLabel("Loading the picture")
             }

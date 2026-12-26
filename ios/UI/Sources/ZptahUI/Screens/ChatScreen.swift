@@ -79,8 +79,9 @@ struct ChatScreen: View {
                     }
                     if let info = chat.info { InfoChip(text: info).padding(.top, 12) }
                     if let limit = chat.usageLimit { usageLimit(limit).padding(.top, 10) }
-                    if let unsent = chat.unsent {
-                        UnsentView(message: unsent, retry: { retry(unsent) }, discard: { chat.unsent = nil }).padding(.top, 12)
+                    if let outgoing = chat.outgoing { OutgoingView(message: outgoing, computer: store.computer.name).padding(.top, chat.items.isEmpty ? 0 : 14) }
+                    if let unsent = chat.unsent, chat.outgoing.map({ $0.text != unsent.text || $0.attachments != unsent.attachments }) ?? true {
+                        UnsentView(message: unsent, computer: store.computer.name, retry: { retry(unsent) }, discard: { chat.sent?.all.drop(files: unsent.attachments); chat.unsent = nil }).padding(.top, 12)
                     }
                     if !chat.notices.isEmpty {
                         NoticeList(notices: chat.notices) {
@@ -130,6 +131,7 @@ struct ChatScreen: View {
             .onChange(of: [chat.notices.count, chat.unsent == nil ? 0 : 1, chat.usageLimit == nil ? 0 : 1]) { _, now in
                 if driver.scroll.follows, now != [0, 0, 0] { scrollToEnd(proxy) }
             }
+            .onChange(of: chat.outgoing == nil) { _, isGone in if !isGone { scrollToEnd(proxy) } }
             .onChange(of: typing) { if typing, driver.scroll.follows { scrollToEnd(proxy) } }
             .onAppear {
                 driver.changed = { [weak driver] in if let driver { listMoved(driver, proxy) } }
@@ -559,7 +561,7 @@ private struct ChatItemView: View {
         case .day(let label):
             Text(label).type(.caption, Tone.muted).frame(maxWidth: .infinity, minHeight: 28).accessibilityAddTraits(.isHeader)
         case .user(let text):
-            UserBubble(text: text, own: item.own, mono: chat.ref.title) { chat.sheet = .actions(item: item.id) }
+            UserBubble(text: text, own: item.own, mono: chat.ref.title, onActions: { chat.sheet = .actions(item: item.id) }, files: MessageFiles(item, in: chat, computer: store.computer.name))
         case .speaker(let name, let look, let time):
             HStack(spacing: 8) {
                 PixelMono(look, size: 22)

@@ -55,6 +55,7 @@ final class LinkBackend: Backend {
         store.backend = self
         if let desktopId {
             store.shelf = model.shelf(desktopId)
+            store.sentFiles = SentFilesOfComputer(.app, computer: desktopId)
             lastPlace = model.takeLastPlace(desktopId)
         }
         // `objectWillChange` fires before the change; one hop later the values are the new ones.
@@ -363,6 +364,8 @@ final class LinkBackend: Backend {
         }
         for card in open.cards { items.append(ChatItem(id: "browser/\(card.id)", .browser(card))) }
         if let question = link.question { items.append(ChatItem(id: "question/\(question.requestId)", .question(Self.request(question)))) }
+        // First: whether a sent picture is certain to be of a message depends on it.
+        if chat.isWorking != link.busy { chat.isWorking = link.busy }
         if chat.items != items { chat.items = items }
         let isNew = link.loaded && isEmpty
         if chat.isNew != isNew { chat.isNew = isNew }
@@ -384,7 +387,6 @@ final class LinkBackend: Backend {
             let chips = chat.catalog.map { SessionChips(model: $0.current?.name, access: $0.accessLabel, context: context?.percent) }
             if chat.chips != chips { chat.chips = chips }
         }
-        if chat.isWorking != link.busy { chat.isWorking = link.busy }
         let subtitle = subtitle(chat, busy: link.busy)
         if chat.subtitle != subtitle { chat.subtitle = subtitle }
         // Only a change of the watch's own error: a frame must not wipe what a failed action says.

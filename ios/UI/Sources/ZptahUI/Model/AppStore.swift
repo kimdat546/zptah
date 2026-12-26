@@ -155,6 +155,8 @@ public final class AppStore {
         do {
             let chat = try await backend.start(draft)
             unconfirmedStart = nil
+            // Its first message: there is nothing before it, and nothing it could be taken for.
+            if let chat, !draft.attachments.isEmpty { sentFiles?.remember(draft.text, draft.attachments, in: chat) }
             return chat
         } catch let lost as SendRefused where lost.code == "timeout" {
             throw lost
@@ -185,7 +187,13 @@ public final class AppStore {
     }
 
     /// A page of `ref`, with what was left unsent there.
-    public func page(of ref: ChatRef) -> ChatStore { ChatStore(ref, writing: shelf.writing(ref)) }
+    public func page(of ref: ChatRef) -> ChatStore {
+        let chat = ChatStore(ref, writing: shelf.writing(ref))
+        chat.sent = sentFiles
+        return chat
+    }
+    /// The pictures sent from this phone to this computer.
+    @ObservationIgnored public var sentFiles: SentFilesOfComputer?
     public let computerSettings = ComputerSettingsState()
     public let terminal = TerminalState()
     /// What the computer was asked and has not answered.
@@ -504,6 +512,8 @@ public final class Writing {
     var unsent: UnsentMessage? { didSet { if unsent != oldValue { changed?() } } }
     var question: QuestionDraft?
     var sending = false
+    /// A message with files that is not in the chat yet.
+    var outgoing: OutgoingFiles? { didSet { if outgoing != oldValue { changed?() } } }
     /// A message that went along with the start of a cloud instance and is not in the chat yet.
     var waking: WakingMessage? { didSet { if waking?.text != oldValue?.text { changed?() } } }
     /// For the shelf, which keeps the words on disk.
@@ -610,12 +620,17 @@ public final class ChatStore: Identifiable {
     /// One per opened page, never used again. An address would be, once this object is gone.
     public nonisolated let id = UUID()
     public nonisolated let ref: ChatRef
-    public var items: [ChatItem] = []
+    public var items: [ChatItem] = [] { didSet { findSentFiles() } }
+    /// The files of the messages sent from this phone, by item.
+    public internal(set) var knownFiles: [String: KnownFiles] = [:]
+    @ObservationIgnored var sent: SentFilesOfComputer?
+    /// The message with files that is on its way, shown under the others.
+    public var outgoing: OutgoingFiles? { get { writing.outgoing } set { writing.outgoing = newValue } }
     /// The computer said there is nothing in this chat yet.
     public var isNew = false
     /// "Working · storefront"
     public var subtitle: String?
-    public var isWorking = false
+    public var isWorking = false { didSet { if isWorking != oldValue { findSentFiles() } } }
     public var error: String?
     /// The computer will not show this conversation, and why.
     public var unavailable: Unavailable?
@@ -797,6 +812,25 @@ public final class ChatStore: Identifiable {
         defer { sending = false }
         notices = []
         info = nil
+        // With files it leaves the box at once and is seen in the chat; when it does not go it comes back.
+        let inChat = !files.isEmpty && command == nil
+        let box = (draft: draft, replyTo: replyTo, files: attachments, unsent: unsent)
+        var record: UUID?
+        if inChat {
+            record = showOutgoing(text, files, after: lastSentAt)
+            taken()
+            findSentFiles()
+        }
+        /// Not sent. `boxed`: back into the box, as it was.
+        func back(boxed: Bool) {
+            if inChat { outgoing = nil }
+            if let record { sent?.all.drop([record]) }
+            guard inChat, boxed else { return }
+            if draft != box.draft { if draft.isEmpty { draft = box.draft } else { put(box.draft) } }
+            if replyTo == nil { replyTo = box.replyTo }
+            if unsent == nil { unsent = box.unsent }
+            attachments = box.files + attachments.filter { file in !box.files.contains { $0.id == file.id } }
+        }
         do {
             if let command, let composer = backend as? any ComposerBackend {
                 guard files.isEmpty else { throw BackendError("Remove the files to save a draft or ask a side question") }
@@ -809,21 +843,35 @@ public final class ChatStore: Identifiable {
             } else {
                 throw BackendError("This computer cannot take attachments")
             }
-            taken()
+            if inChat {
+                if let record { sent?.all.taken(record) }
+            } else {
+                taken()
+            }
             // Only this one: a message still waiting is not dropped because another went.
             if earlier != nil { unsent = nil }
             if wake, command == nil {
                 writing.waking = WakingMessage(text: text, attachments: files, since: Date(), before: before)
                 wakeSent = true
             }
+            if inChat { outgoingTaken() }
             error = nil
             return true
         } catch let refused as SendRefused {
             error = nil
             if refused.code == "wake_required", !wake {
+                back(boxed: true)
                 sheet = .wake(WakeRequest(action: .send(text: text, attachments: files), instance: cloudInstance ?? "Cloud instance", price: cloudPrice))
             } else {
-                taken()
+                if !inChat {
+                    taken()
+                } else if refused.code == "timeout" {
+                    // It may be in the chat, or get there: then with its pictures.
+                    if let record { sent?.all.taken(record) }
+                    outgoing = nil
+                } else {
+                    back(boxed: false)
+                }
                 var held = UnsentMessage(text: text, attachments: files, problems: [.of(refused.code, computer: computer, message: refused.message)])
                 held.wake = wake
                 held.command = command
@@ -835,6 +883,7 @@ public final class ChatStore: Identifiable {
             }
             return refused.code == "timeout" ? nil : false
         } catch {
+            back(boxed: true)
             self.error = error.localizedDescription
             return false
         }
