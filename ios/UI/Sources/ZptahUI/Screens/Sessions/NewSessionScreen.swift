@@ -170,6 +170,8 @@ struct NewSessionScreen: View {
                     canSend: canStart,
                     blocked: nil,
                     attachments: box.attachments,
+                    reading: box.readingFiles,
+                    onStopReading: { box.stopReadingFiles() },
                     model: shownCatalog?.modelLabel,
                     access: shownCatalog?.accessLabel,
                     onSend: start,
@@ -198,7 +200,7 @@ struct NewSessionScreen: View {
     }
 
     private var canStart: Bool {
-        !starting && !draft.projectId.isEmpty && (!box.attachments.isEmpty || !box.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
+        !starting && box.readingFiles == 0 && !draft.projectId.isEmpty && (!box.attachments.isEmpty || !box.draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty)
     }
 
     private func start() {

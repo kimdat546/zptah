@@ -43,6 +43,12 @@ extension SampleBackend {
         case "boardStale":
             store.monoBoards[Samples.pixel.id] = Samples.board
             store.path = [.monos(.tasks(mono: Samples.pixel.id))]
+        case "readingPhoto":
+            openChat(Samples.pixel) { chat in
+                chat.items = Samples.shortChat(title: "Pixel")
+                chat.draft = "What is wrong on this page?"
+                Task { await chat.readFiles(1) { try? await Task.sleep(for: .seconds(3600)) } take: { _ in } }
+            }
         case "computers": store.path = [.computers(.list)]
         case "switchComputer": store.sessionSheet = .switchComputer
         default: return false

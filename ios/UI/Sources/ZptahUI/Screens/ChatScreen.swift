@@ -371,6 +371,8 @@ struct ChatScreen: View {
             blocked: blocked ?? cloudWait,
             blockedByCloud: blocked == nil && cloudWait != nil,
             attachments: chat.attachments,
+            reading: chat.readingFiles,
+            onStopReading: { chat.stopReadingFiles() },
             model: store.catalog(of: chat)?.modelLabel,
             access: store.catalog(of: chat)?.accessLabel,
             onSend: { send() },

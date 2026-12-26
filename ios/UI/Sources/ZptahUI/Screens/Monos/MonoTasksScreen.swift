@@ -5,13 +5,14 @@ struct MonoTasksScreen: View {
     let store: AppStore
     let mono: String
     @State private var showClosed = false
-    @State private var failure: String?
+    @State private var problem: ReadProblem?
 
     var body: some View {
         let name = store.mono(mono)?.name ?? "Mono"
         let board = store.monoBoards[mono]
         Page(title: "Mono tasks", subtitle: board.map { "\(name) · \($0.open) open" } ?? name) {
             if let board {
+                if let problem { StaleNotice(store: store, key: "read/board", problem: problem, read: load).padding(.bottom, 14) }
                 if board.open == 0 { FootNote("Nothing open. The Mono keeps pull requests waiting for a review and anything waiting for your decision here.") }
                 ForEach(MonoTask.Lane.allCases, id: \.self) { lane in
                     let tasks = board.tasks.filter { $0.lane == lane }
@@ -29,10 +30,10 @@ struct MonoTasksScreen: View {
                         .buttonStyle(PillButtonStyle(variant: .ghost))
                         .padding(.top, -4)
                 }
-            } else if let failure {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { store.wait("read/board", load) }
+            } else if let problem {
+                ReadFailure(store: store, key: "read/board", title: "Could not load the tasks", problem: problem, read: load)
             } else {
-                HStack(spacing: 8) { Spinner(); Text("Asking \(store.computer.name)…").type(.meta, Tone.muted) }.frame(maxWidth: .infinity, minHeight: 44)
+                LoadingRows(computer: store.computer.name)
             }
         }
         .task { await load() }
@@ -42,9 +43,9 @@ struct MonoTasksScreen: View {
         guard let backend = store.monosBackend else { return }
         do {
             store.monoBoards[mono] = try await backend.board(of: mono)
-            failure = nil
+            problem = nil
         } catch {
-            failure = error.localizedDescription
+            problem = ReadProblem(error) ?? problem
         }
     }
 

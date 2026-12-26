@@ -12,6 +12,9 @@ struct Composer: View {
     /// The wait is for a cloud instance: the box keeps its send button, off.
     var blockedByCloud = false
     var attachments: [ComposerAttachment] = []
+    /// How many more are being read, and giving up on them.
+    var reading = 0
+    var onStopReading: () -> Void = {}
     /// What the chat runs with; `nil` hides the two buttons.
     var model: String?
     var access: String?
@@ -51,6 +54,7 @@ struct Composer: View {
             } else {
                 // One layout for both shapes, so the field keeps the keyboard when the box opens.
                 VStack(alignment: .leading, spacing: 0) {
+                    if reading > 0 { readingRow }
                     if !attachments.isEmpty { files }
                     HStack(alignment: .bottom, spacing: 0) {
                         if !expanded { sideButton(.add, "Add", width: 48, action: onAttach) }
@@ -94,6 +98,22 @@ struct Composer: View {
                 insets: UIEdgeInsets(top: padding.top + extra / 2, left: padding.leading, bottom: padding.bottom + extra / 2, right: padding.trailing),
                 lineSpacing: extra, onPastePictures: onPastePictures)
         }
+    }
+
+    private var readingRow: some View {
+        HStack(spacing: 8) {
+            Spinner(size: 16).foregroundStyle(Tone.accent)
+            Text(reading == 1 ? "Reading the file…" : "Reading \(reading) files…").type(.labelRegular)
+            Spacer(minLength: 0)
+            Button(action: onStopReading) { Icon(.close, size: 14).foregroundStyle(Tone.muted).frame(width: 44, height: 44).contentShape(Rectangle()) }
+                .buttonStyle(PressableStyle())
+                .accessibilityLabel("Stop reading")
+        }
+        .padding(.leading, 17)
+        .padding(.trailing, 4)
+        .padding(.top, 4)
+        .accessibilityElement(children: .contain)
+        .onAppear { AccessibilityNotification.Announcement("Reading the file").post() }
     }
 
     private var files: some View {

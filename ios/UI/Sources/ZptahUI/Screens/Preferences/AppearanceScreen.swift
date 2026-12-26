@@ -141,6 +141,7 @@ struct ChatBackgroundScreen: View {
             VStack(spacing: 0) {
                 Button { picks = true } label: { ListRow(icon: .image, title: image == nil ? "Choose a photo" : "Replace photo") }
                     .buttonStyle(RowButtonStyle())
+                    .pending("read/photo")
                 if image != nil {
                     RowDivider()
                     Button { backgrounds.remove(project); failed = false } label: { ListRow(icon: .trash, title: "Remove photo", iconColor: Tone.danger, titleColor: Tone.danger, trailing: .none) }
@@ -167,10 +168,10 @@ struct ChatBackgroundScreen: View {
         .photosPicker(isPresented: $picks, selection: $picked, matching: .images)
         .onChange(of: picked) { _, item in
             guard let item else { return }
-            Task {
-                let data = try? await item.loadTransferable(type: Data.self)
-                failed = data.map { !backgrounds.set($0, for: project) } ?? true
-                picked = nil
+            picked = nil
+            store.wait("read/photo", doing: "Reading the photo") {
+                guard let data = try? await item.loadTransferable(type: Data.self) else { return failed = true }
+                failed = await !backgrounds.take(data, for: project)
             }
         }
     }

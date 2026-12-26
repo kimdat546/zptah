@@ -39,21 +39,32 @@ public final class ChatBackgrounds {
 
     /// Scales the photo down and keeps it. `false` when it is not a picture.
     @discardableResult
-    public func set(_ data: Data, for project: String) -> Bool {
-        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return false }
+    public func set(_ data: Data, for project: String) -> Bool { Self.small(data).map { keep($0, for: project) } ?? false }
+
+    /// The same without holding the screen up while a large photo is made smaller.
+    func take(_ data: Data, for project: String) async -> Bool {
+        guard let small = await Task.detached(priority: .userInitiated, operation: { Self.small(data) }).value else { return false }
+        return keep(small, for: project)
+    }
+
+    private nonisolated static func small(_ data: Data) -> (image: UIImage, png: Data)? {
+        guard let image = UIImage(data: data), image.size.width > 0, image.size.height > 0 else { return nil }
         let scale = min(1, 1600 / max(image.size.width, image.size.height))
         let size = CGSize(width: image.size.width * scale, height: image.size.height * scale)
         let format = UIGraphicsImageRendererFormat()
         format.scale = 1
         let small = UIGraphicsImageRenderer(size: size, format: format).image { _ in image.draw(in: CGRect(origin: .zero, size: size)) }
+        return small.pngData().map { (small, $0) }
+    }
+
+    private func keep(_ small: (image: UIImage, png: Data), for project: String) -> Bool {
         if let file = file(project), let folder {
-            guard let png = small.pngData() else { return false }
             do {
                 try FileManager.default.createDirectory(at: folder, withIntermediateDirectories: true)
-                try png.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
+                try small.png.write(to: file, options: [.atomic, .completeFileProtectionUntilFirstUserAuthentication])
             } catch { return false }
         }
-        loaded[project] = small
+        loaded[project] = small.image
         changes += 1
         return true
     }

@@ -75,6 +75,47 @@ final class MissingStatesTests: XCTestCase {
         }
     }
 
+    // MARK: Git on a phone that can only read
+
+    func testAPhoneThatCanOnlyReadMayAskFromTheGitTabs() async {
+        backend = SampleBackend(.readOnly, delay: .zero)
+        XCTAssertFalse(store.canWriteGit)
+        XCTAssertTrue(store.canAskForControl, "so the notice has its button")
+        store.computer.status = .offline
+        XCTAssertFalse(store.canAskForControl)
+        XCTAssertFalse(store.canWriteGit)
+    }
+
+    // MARK: Files that take long
+
+    func testAMessageWaitsForAFileThatIsStillRead() async {
+        let chat = ChatStore(ChatRef(.session, id: "s", title: "One"))
+        chat.draft = "Look at this"
+        var go: CheckedContinuation<Void, Never>?
+        let read = Task { await chat.readFiles(2) { await withCheckedContinuation { go = $0 }; return "file" } take: { chat.info = $0 } }
+        while go == nil { await Task.yield() }
+        XCTAssertEqual(chat.readingFiles, 2)
+        XCTAssertFalse(chat.canSend, "it would go without the file")
+        go?.resume()
+        await read.value
+        XCTAssertEqual(chat.readingFiles, 0)
+        XCTAssertEqual(chat.info, "file")
+        XCTAssertTrue(chat.canSend)
+    }
+
+    func testAFileThatWasGivenUpDoesNotComeLater() async {
+        let chat = ChatStore(ChatRef(.session, id: "s", title: "One"))
+        var go: CheckedContinuation<Void, Never>?
+        let read = Task { await chat.readFiles(1) { await withCheckedContinuation { go = $0 }; return "file" } take: { chat.info = $0 } }
+        while go == nil { await Task.yield() }
+        chat.stopReadingFiles()
+        XCTAssertEqual(chat.readingFiles, 0)
+        go?.resume()
+        await read.value
+        XCTAssertNil(chat.info)
+        XCTAssertEqual(chat.readingFiles, 0)
+    }
+
     func testWhatIsWorthTryingAgain() {
         XCTAssertEqual(ReadProblem(FileFailure.busy)?.canRetry, true)
         XCTAssertEqual(ReadProblem(FileFailure.binary)?.canRetry, false)

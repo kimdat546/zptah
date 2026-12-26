@@ -32,7 +32,7 @@ struct ComputerEditScreen: View {
         .onChange(of: picked) { _, item in
             guard let item else { return }
             picked = nil
-            Task {
+            store.wait("read/photo", doing: "Reading the photo") {
                 if let data = try? await item.loadTransferable(type: Data.self), let small = Self.avatar(data) {
                     look?.avatar = .image(small)
                 } else {

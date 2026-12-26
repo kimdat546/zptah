@@ -26,12 +26,12 @@ private struct AttachmentPicker: ViewModifier {
                 Task { await take(items) }
             }
             .fileImporter(isPresented: showing(.files), allowedContentTypes: [.item], allowsMultipleSelection: true) { result in
-                if case .success(let urls) = result { take(urls) }
+                if case .success(let urls) = result { Task { await take(urls) } }
             }
             .fullScreenCover(isPresented: showing(.camera)) {
                 Camera { image in
                     source = nil
-                    if let image { add([ChatStore.photo(image, name: "photo")]) }
+                    if let image { Task { await take(image) } }
                 }
                 .ignoresSafeArea()
             }
@@ -46,36 +46,53 @@ private struct AttachmentPicker: ViewModifier {
         chat.wantsKeyboard = true
     }
 
+    private func take(_ image: UIImage) async {
+        await chat.readFiles(1) {
+            await Task.detached(priority: .userInitiated) { ChatStore.photo(image, name: "photo") }.value
+        } take: { add([$0]) }
+    }
+
     private func take(_ items: [PhotosPickerItem]) async {
-        var pictures: [(data: Data?, type: UTType?)] = []
-        for item in items {
-            pictures.append((try? await item.loadTransferable(type: Data.self), item.supportedContentTypes.first))
+        await chat.addPictures(items.count, unreadable: "A photo could not be read", again: "Choose it again.") {
+            var pictures: [(data: Data?, type: UTType?)] = []
+            for item in items {
+                pictures.append((try? await item.loadTransferable(type: Data.self), item.supportedContentTypes.first))
+            }
+            return pictures
         }
-        chat.addPictures(pictures, unreadable: "A photo could not be read", again: "Choose it again.")
         chat.wantsKeyboard = true
     }
 
-    private func take(_ urls: [URL]) {
-        var files: [(ComposerAttachment, Bool)] = []
+    private func take(_ urls: [URL]) async {
+        await chat.readFiles(urls.count) {
+            await Task.detached(priority: .userInitiated) { Self.read(urls) }.value
+        } take: { read in
+            add(read.files.map { ($0, false) })
+            // Before what adding them says, which replaces the notices.
+            chat.notices = read.notices + chat.notices
+        }
+    }
+
+    private nonisolated static func read(_ urls: [URL]) -> (files: [ComposerAttachment], notices: [ComposerNotice]) {
+        var files: [ComposerAttachment] = []
+        var notices: [ComposerNotice] = []
         for url in urls {
             let access = url.startAccessingSecurityScopedResource()
             defer { if access { url.stopAccessingSecurityScopedResource() } }
             // The size is checked before the file is read, so a huge one is never loaded.
             let size = (try? url.resourceValues(forKeys: [.fileSizeKey]))?.fileSize ?? 0
             if size > AttachmentRules.maxEncodedBytes / 4 * 3 {
-                chat.note(ComposerNotice(kind: .tooLarge, title: "\(url.lastPathComponent) is too large", message: "One message can carry about 6 MB."))
+                notices.append(ComposerNotice(kind: .tooLarge, title: "\(url.lastPathComponent) is too large", message: "One message can carry about 6 MB."))
                 continue
             }
             guard let data = try? Data(contentsOf: url) else {
-                chat.note(ComposerNotice(kind: .unreadable, title: "\(url.lastPathComponent) could not be read", message: "Choose it again."))
+                notices.append(ComposerNotice(kind: .unreadable, title: "\(url.lastPathComponent) could not be read", message: "Choose it again."))
                 continue
             }
             let mime = UTType(filenameExtension: url.pathExtension)?.preferredMIMEType ?? "application/octet-stream"
-            files.append((ComposerAttachment(name: url.lastPathComponent, mimeType: mime, data: data), false))
+            files.append(ComposerAttachment(name: url.lastPathComponent, mimeType: mime, data: data))
         }
-        let early = chat.notices
-        add(files)
-        chat.notices = early + chat.notices
+        return (files, notices)
     }
 }
 
@@ -83,31 +100,37 @@ private struct AttachmentPicker: ViewModifier {
 extension ChatStore {
     /// Pasted pictures, or ones taken from another item provider.
     func paste(_ items: [NSItemProvider]) async {
-        var pictures: [(data: Data?, type: UTType?)] = []
-        for item in items { pictures.append(await Self.picture(of: item)) }
-        addPictures(pictures, unreadable: "A picture could not be read", again: "Copy it again.")
+        await addPictures(items.count, unreadable: "A picture could not be read", again: "Copy it again.") {
+            var pictures: [(data: Data?, type: UTType?)] = []
+            for item in items { pictures.append(await Self.picture(of: item)) }
+            return pictures
+        }
     }
 
-    /// A small picture in a format every provider reads goes as it is; any other becomes a JPEG.
-    func addPictures(_ pictures: [(data: Data?, type: UTType?)], unreadable: String, again: String) {
-        var files: [(file: ComposerAttachment, scaled: Bool)] = []
-        var failed = false
-        for (index, picture) in pictures.enumerated() {
-            guard let data = picture.data, let image = UIImage(data: data) else {
-                failed = true
-                continue
-            }
-            let name = "photo-\(attachments.count + index + 1)"
+    /// Reads and prepares pictures away from the screen: a large one takes a second or more.
+    func addPictures(_ count: Int, unreadable: String, again: String, _ load: () async -> [(data: Data?, type: UTType?)]) async {
+        await readFiles(count) {
+            let pictures = await load()
+            let held = attachments.count
+            return await Task.detached(priority: .userInitiated) { Self.prepared(pictures, after: held) }.value
+        } take: { files in
+            addPictured(files.compactMap { $0 })
+            // After the files: adding them replaces the notices.
+            if files.contains(where: { $0 == nil }) { note(ComposerNotice(kind: .unreadable, title: unreadable, message: again)) }
+        }
+    }
+
+    /// A small picture in a format every provider reads goes as it is; any other becomes a JPEG. `nil` is no picture.
+    private nonisolated static func prepared(_ pictures: [(data: Data?, type: UTType?)], after held: Int) -> [(file: ComposerAttachment, scaled: Bool)?] {
+        pictures.enumerated().map { index, picture in
+            guard let data = picture.data, let image = UIImage(data: data) else { return nil }
+            let name = "photo-\(held + index + 1)"
             let pixels = max(image.size.width, image.size.height) * image.scale
             if pixels <= AttachmentRules.maxImageSide, data.count <= AttachmentRules.maxAsIsBytes, let type = picture.type, [.png, .jpeg, .gif, .webP].contains(type), let mime = type.preferredMIMEType {
-                files.append((ComposerAttachment(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mimeType: mime, data: data), false))
-            } else {
-                files.append(Self.photo(image, name: name))
+                return (ComposerAttachment(name: "\(name).\(type.preferredFilenameExtension ?? "jpg")", mimeType: mime, data: data), false)
             }
+            return photo(image, name: name)
         }
-        addPictured(files)
-        // After the files: adding them replaces the notices.
-        if failed { note(ComposerNotice(kind: .unreadable, title: unreadable, message: again)) }
     }
 
     fileprivate func addPictured(_ files: [(file: ComposerAttachment, scaled: Bool)]) {
@@ -127,7 +150,7 @@ extension ChatStore {
     }
 
     /// A picture at most 2048 px on its longer side, as JPEG.
-    fileprivate static func photo(_ image: UIImage, name: String) -> (file: ComposerAttachment, scaled: Bool) {
+    fileprivate nonisolated static func photo(_ image: UIImage, name: String) -> (file: ComposerAttachment, scaled: Bool) {
         let width = image.size.width * image.scale
         let height = image.size.height * image.scale
         let size = AttachmentRules.scaled(width: width, height: height)

@@ -636,6 +636,26 @@ public final class ChatStore: Identifiable {
     /// The failed answer got no reply: the computer may have it.
     public var answerUnconfirmed = false
 
+    /// Files being read and made smaller for the next message, which waits for them.
+    public private(set) var readingFiles = 0
+    private var readingTurn = 0
+
+    /// Reads files off the main thread and hands over what came of it, unless the wait was given up meanwhile.
+    public func readFiles<T>(_ count: Int, _ read: () async -> T, take: (T) -> Void) async {
+        let turn = readingTurn
+        readingFiles += count
+        let result = await read()
+        guard turn == readingTurn else { return }
+        readingFiles -= count
+        take(result)
+    }
+
+    /// Gives up on files that take too long, such as a photo that is still in iCloud.
+    func stopReadingFiles() {
+        readingTurn += 1
+        readingFiles = 0
+    }
+
     /// Files waiting to go with the next message.
     public var attachments: [ComposerAttachment] { get { writing.attachments } set { writing.attachments = newValue } }
     /// What could not be added, until the next try.
@@ -725,7 +745,7 @@ public final class ChatStore: Identifiable {
         notices.append(notice)
     }
 
-    var canSend: Bool { !sending && (!attachments.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
+    var canSend: Bool { !sending && readingFiles == 0 && (!attachments.isEmpty || !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty) }
 
     /// Sends the draft. It is cleared only once the computer has it, and only if the user has not typed on. A refused
     /// message is kept as `unsent`; one that would wake a cloud instance asks first.
