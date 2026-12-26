@@ -12,7 +12,9 @@ private final class HeldComputer: ComposerBackend {
 
     var canRequestControl: Bool { false }
     var canAddToFolder: Bool { false }
-    func requestControl() async throws {}
+    func requestControl(again: Bool) async throws {}
+    func withdrawControl() async throws {}
+    func controlIsAsked() async throws -> Bool { false }
     func refresh() async {}
     func open(_ chat: ChatStore) {}
     func close(_ chat: ChatStore) {}

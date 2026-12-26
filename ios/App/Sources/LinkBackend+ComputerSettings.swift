@@ -9,12 +9,12 @@ extension LinkBackend: ComputerSettingsBackend {
     var canUsePasskeyForDevices: Bool { false }
 
     /// The computer on screen, so that an answer or a second step never lands on another one.
-    private func current() throws -> Desktop {
+    func current() throws -> Desktop {
         guard let desktop = model.currentDesktop else { throw BackendError("No computer is open") }
         return desktop
     }
 
-    private func still(_ desktop: Desktop) throws {
+    func still(_ desktop: Desktop) throws {
         guard model.currentDesktop?.id == desktop.id else { throw CancellationError() }
     }
 
@@ -75,11 +75,7 @@ extension LinkBackend: ComputerSettingsBackend {
         _ = try await ask("device.deny", ["deviceId": device.id, "ticket": ticket])
     }
 
-    func lowerToReadOnly() async throws {
-        let desktop = try current()
-        guard let own = model.prefs.deviceId else { throw BackendError("This phone is not paired") }
-        _ = try await account("PUT", "/api/desktops/\(Self.segment(desktop.id))/grants/\(Self.segment(own))", ["requestedPermission": "read"])
-    }
+    func lowerToReadOnly() async throws { try await withdrawControl() }
 
     func usageAccounts(refresh: Bool) async throws -> [UsageAccount] {
         try reached()

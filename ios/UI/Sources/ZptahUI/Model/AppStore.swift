@@ -13,6 +13,12 @@ public final class AppStore {
         // Control or the link is gone: nothing of the vault stays, whatever page is open.
         didSet {
             if oldValue.status == .online, oldValue.canControl, !canAnswerNow { vault.lost(control: computer.status == .online) }
+            if computer.canControl, !oldValue.canControl, controlAsk != .none {
+                controlAsk = .none
+                showsControlRequest = false
+                succeeded = "This phone has Control now"
+                toast = succeeded
+            }
         }
     }
     public var monos: [MonoSummary] = []
@@ -59,8 +65,12 @@ public final class AppStore {
     /// What the first Home offers to do next.
     public var nextSteps: [NextStep] = []
     @ObservationIgnored public var turnOnNotifications: (() -> Void)?
-    /// Set where this phone can ask the computer for Control; it cannot on a real link yet.
+    /// This phone, as the computer names it in a request for Control.
     public var controlRequest: ControlRequest?
+    /// The request for Control. `computer.canControl` alone says whether the phone has it.
+    public internal(set) var controlAsk: ControlAsk = .none
+    public enum ControlAsk: Hashable, Sendable { case none, waiting, refused }
+    @ObservationIgnored public var controlAskEvery: Duration = .seconds(15)
     public var showsControlRequest = false
     /// True once the first load is done: until then an empty list means "not known yet", not "nothing".
     public var loaded = false

@@ -163,7 +163,19 @@ extension SampleBackend: ComposerBackend {
     public var canRequestControl: Bool { true }
     public var canAddToFolder: Bool { true }
 
-    public func requestControl() async throws {}
+    public func requestControl(again: Bool) async throws {
+        try await answered {
+            sampleControlAsked = true
+            guard let outcome = sampleControl else { return }
+            Task {
+                try? await Task.sleep(for: .seconds(outcome.after))
+                sampleControlAsked = false
+                if outcome.granted { store.computer.canControl = true }
+            }
+        }
+    }
+    public func withdrawControl() async throws { try await answered { sampleControlAsked = false } }
+    public func controlIsAsked() async throws -> Bool { sampleControlAsked }
 
     public func send(_ message: OutgoingMessage, to chat: ChatStore) async throws {
         let files = message.attachments.map(\.name).joined(separator: ", ")

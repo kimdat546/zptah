@@ -74,6 +74,7 @@ public struct RootView: View {
         .preferredColorScheme(.dark)
         .tint(Tone.accent)
         .task { await store.backend?.refresh() }
+        .task(id: [store.canAskForControl, store.controlAsk == .waiting]) { await store.followControlAsk() }
         .onChange(of: store.tab, initial: true) { visited.insert(store.tab) }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in keyboardShown = true }
         .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in keyboardShown = false }

@@ -169,9 +169,9 @@ struct ApprovalScreen: View {
 
     @ViewBuilder private func footer(_ request: ApprovalRequest?) -> some View {
         if !store.remoteApprovals {
-            if store.composer?.canRequestControl == true, !store.computer.canControl {
+            if store.canAskForControl {
                 ActionFooter {
-                    Button("Request control") { requestControl() }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
+                    Button(store.controlButton) { store.requestControl() }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
                 }
             }
         } else if let request {
@@ -204,10 +204,6 @@ struct ApprovalScreen: View {
             await store.answer(request, with: answer)
             if store.state(request) == nil { dismiss() }
         }
-    }
-
-    private func requestControl() {
-        store.requestControl()
     }
 }
 

@@ -85,7 +85,7 @@ struct ChatScreen: View {
                         .padding(.top, chat.items.isEmpty ? 0 : 12)
                     }
                     if readOnly {
-                        Banner(icon: .keyhole, title: "This phone can read, not send", subtitle: "Confirm control on \(store.computer.name).", style: .info, iconColor: Tone.text)
+                        Banner(icon: .keyhole, title: "This phone can read, not send", subtitle: store.controlWords ?? "Only \(store.computer.name) can give it Control.", style: .info, iconColor: Tone.text)
                             .padding(.top, 14)
                     }
                     if let chips = chat.chips {
@@ -328,7 +328,8 @@ struct ChatScreen: View {
                     DictationCard(text: heard.text).padding(.bottom, 16)
                     DictationBar(state: heard) { dictation.stop(chat) }
                 } else if readOnly {
-                    ReadOnlyBar(request: store.composer?.canRequestControl == true ? { requestControl() } : nil)
+                    ReadOnlyBar(request: store.canAskForControl ? { store.requestControl() } : nil, button: store.controlButton,
+                                note: store.controlAsk == .waiting ? "Control is requested" : store.controlAsk == .refused ? "Control was not given" : "You can read, not send")
                 } else {
                     composerBox
                 }
@@ -395,10 +396,6 @@ struct ChatScreen: View {
         Task {
             if await CameraAccess.allowed() { source = .camera } else { chat.note(.camera) }
         }
-    }
-
-    private func requestControl() {
-        store.requestControl()
     }
 
     private func usageLimit(_ limit: UsageLimit) -> some View {

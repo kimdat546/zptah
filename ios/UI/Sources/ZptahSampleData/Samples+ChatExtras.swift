@@ -44,6 +44,18 @@ extension SampleBackend {
                     ChatItem(id: "text", .text("The test passes now.")),
                 ]
             }
+        case "controlAsk", "controlGranted", "controlRefused":
+            store.computer.canControl = false
+            store.controlRequest = .init(fingerprint: "9c41e07d52ba")
+            store.controlAskEvery = .seconds(1)
+            sampleControl = screen == "controlAsk" ? nil : (screen == "controlGranted", 5)
+            openChat(pixel) { chat in
+                chat.subtitle = "Online · storefront"
+                chat.items = [
+                    ChatItem(id: "who", .speaker(name: "Pixel", look: Samples.ghost, time: "9:40")),
+                    ChatItem(id: "text", .text("The notes are ready. Shall I publish them?")),
+                ]
+            }
         default: return false
         }
         return true

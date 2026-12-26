@@ -46,13 +46,13 @@ struct HomeScreen: View {
     private var readOnly: Bool { store.loaded && store.computer.status == .online && !store.computer.canControl }
 
     private var readOnlyBanner: some View {
-        let ask = store.controlRequest != nil
+        let ask = store.canAskForControl
         let banner = Banner(icon: .keyhole, title: "This phone can only read",
-                            subtitle: ask ? "Ask \(store.computer.name) for Control to send." : "Choose Control for it on \(store.computer.name) to send.",
-                            style: .info, action: ask ? "Ask" : nil)
+                            subtitle: ask ? store.controlWords ?? "Ask \(store.computer.name) for Control to send." : "Choose Control for it on \(store.computer.name) to send.",
+                            style: .info, action: ask ? store.controlAsk == .waiting ? "Show" : "Ask" : nil)
         return Group {
             if ask {
-                Button { store.showsControlRequest = true } label: { banner }.buttonStyle(PressableStyle())
+                Button { store.requestControl() } label: { banner }.buttonStyle(PressableStyle())
             } else {
                 banner
             }

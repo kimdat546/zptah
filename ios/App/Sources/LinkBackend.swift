@@ -120,6 +120,8 @@ final class LinkBackend: Backend {
         guard model.currentDesktop?.id == desktopId else { return }
         let computer = Computer(name: model.currentDesktop?.name ?? store.computer.name, status: status, canControl: model.confirmed ? model.canControl : store.computer.canControl)
         if store.computer != computer { store.computer = computer }
+        let phone = model.deviceFingerprint.map { AppStore.ControlRequest(fingerprint: String($0.prefix(12))) }
+        if store.controlRequest != phone { store.controlRequest = phone }
         if store.savedAt != model.workspaceAt { store.savedAt = model.workspaceAt }
         if store.loadFailed != model.workspaceFailed { store.loadFailed = model.workspaceFailed }
         let settings = SettingsSummary(computers: model.desktops.count, notificationsOn: model.prefs.alertsOn && !model.prefs.alertsPaused,

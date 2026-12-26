@@ -4,9 +4,34 @@ import ZptahWire
 
 /// Attachments, models, commands and limits over the real link.
 extension LinkBackend: ComposerBackend {
-    /// Asking for control is done on the computer or the web app; the phone only says so.
-    var canRequestControl: Bool { false }
-    func requestControl() async throws { throw BackendError("Give this phone control on the computer") }
+    var canRequestControl: Bool { model.prefs.deviceId != nil && model.currentDesktop != nil }
+
+    /// The server keeps the request and tells the computer, which asks its user. Until the computer itself says
+    /// "control" over the link, `model.canControl` stays false and so does everything here.
+    func requestControl(again: Bool) async throws {
+        // The computer hides a request its user put away, until another one comes.
+        if again { try await ask(permission: "read") }
+        try await ask(permission: "control")
+    }
+
+    func withdrawControl() async throws { try await ask(permission: "read") }
+
+    func controlIsAsked() async throws -> Bool {
+        let desktop = try current()
+        let grants = try await account("GET", "/api/desktops/\(Self.segment(desktop.id))/grants")
+        try still(desktop)
+        guard let own = (grants["grants"] as? [[String: Any]])?.first(where: { $0["deviceId"] as? String == model.prefs.deviceId }) else { return false }
+        // Given on the server and not yet said by the computer: still on its way.
+        return own["requestedPermission"] as? String == "control" || own["state"] as? String == "confirmed" && own["permission"] as? String == "control"
+    }
+
+    private func ask(permission: String) async throws {
+        let desktop = try current()
+        guard let own = model.prefs.deviceId else { throw BackendError("This phone is not paired") }
+        _ = try await account("PUT", "/api/desktops/\(Self.segment(desktop.id))/grants/\(Self.segment(own))", ["requestedPermission": permission])
+        try still(desktop)
+    }
+
     var canAddToFolder: Bool { store.computer.canControl && store.computer.status == .online }
 
     func send(_ message: OutgoingMessage, to chat: ChatStore) async throws {

@@ -70,6 +70,9 @@ public final class SampleBackend: Backend {
     public var sampleStartLost = false
     /// See `SampleAnswer`.
     public var sampleAnswers: [SampleAnswer] = []
+    /// What the computer says to a request for Control, and after how many seconds. Without one it stays open.
+    public var sampleControl: (granted: Bool, after: Double)?
+    var sampleControlAsked = false
     public var sampleAnswerAfter: Duration = .zero
     var sampleSilent = false
     /// How many changes were asked.

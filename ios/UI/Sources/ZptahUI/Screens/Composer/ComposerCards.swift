@@ -187,6 +187,8 @@ struct OtherAccounts: View {
 struct ReadOnlyBar: View {
     /// `nil` when the phone cannot ask for control from here.
     let request: (() -> Void)?
+    var button = "Request control"
+    var note = "You can read, not send"
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -196,12 +198,12 @@ struct ReadOnlyBar: View {
             Icon(.keyhole).foregroundStyle(Tone.muted)
             VStack(alignment: .leading, spacing: 0) {
                 Text("Read only").type(.label)
-                Text("You can read, not send").type(.meta, Tone.muted)
+                Text(note).type(.meta, Tone.muted)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if let request {
                 Button(action: request) {
-                    Text("Request control").type(.metaMedium).lineLimit(1).fixedSize()
+                    Text(button).type(.metaMedium).lineLimit(1).fixedSize()
                         .padding(.horizontal, 14)
                         .frame(minHeight: 36)
                         .background(Tone.raised, in: Capsule())

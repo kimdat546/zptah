@@ -21,6 +21,7 @@ extension SampleBackend: SelectionBackend {
             store.nextSteps = [.notifications, .selection]
             store.turnOnNotifications = { [weak store] in store?.toast = "Sample: ask to notify" }
             store.controlRequest = .init(fingerprint: "9c41e07d52ba")
+            sampleControlAsked = screen == "s137"
             store.showsControlRequest = screen == "s137"
         case "s138":
             store.monos = []

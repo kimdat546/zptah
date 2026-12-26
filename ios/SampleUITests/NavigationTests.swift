@@ -105,6 +105,30 @@ final class NavigationTests: XCTestCase {
         shot("work-open")
     }
 
+    func testControlIsAskedForAndGiven() {
+        launch("-screen", "controlGranted", "-answerSeconds", "2")
+        let ask = app.buttons["Request control"].firstMatch
+        XCTAssertTrue(ask.waitForExistence(timeout: 5))
+        shot("control-readonly")
+        tapAtRest(ask)
+        XCTAssertTrue(title("Confirm on Studio Mac").waitForExistence(timeout: 6))
+        Thread.sleep(forTimeInterval: 1)
+        shot("control-waiting")
+        XCTAssertTrue(app.staticTexts["This phone has Control now"].waitForExistence(timeout: 10))
+        XCTAssertTrue(app.buttons["Keep read only"].waitForNonExistence(timeout: 5), "the sheet is gone")
+        XCTAssertFalse(app.buttons["Request control"].exists)
+        shot("control-given")
+    }
+
+    func testControlThatIsNotGivenIsSaid() {
+        launch("-screen", "controlRefused")
+        tapAtRest(app.buttons["Request control"].firstMatch)
+        XCTAssertTrue(title("Control was not given").waitForExistence(timeout: 12))
+        shot("control-refused")
+        tapAtRest(app.buttons["Keep read only"].firstMatch)
+        XCTAssertTrue(app.buttons["Request control"].firstMatch.waitForExistence(timeout: 5), "it can be asked again")
+    }
+
     // MARK: Tabs
 
     func testTabsOpenTheirScreens() {

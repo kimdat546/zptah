@@ -104,4 +104,73 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertEqual(said, .notOffered)
         XCTAssertTrue(link.requests("chat.mentionedFile").isEmpty)
     }
+
+    // MARK: Control
+
+    private func grant(permission: String, requested: String?) {
+        FakeServer.on("GET /api/desktops/A/grants", 200, ["grants": [
+            ["deviceId": "device-1", "state": "confirmed", "permission": permission, "requestedPermission": requested ?? NSNull()] as [String: Any],
+        ]])
+    }
+
+    private func asked() -> [String?] { FakeServer.calls("PUT /api/desktops/A/grants/device-1").map { $0.body["requestedPermission"] as? String } }
+
+    func testControlIsAskedForAndOnlyTheComputerGivesIt() async throws {
+        FakeServer.on("PUT /api/desktops/A/grants/device-1")
+        grant(permission: "read", requested: nil)
+        let link = await connect(permission: "read")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let store = backend.store
+        XCTAssertTrue(store.canAskForControl)
+        store.requestControl()
+        await until("asked") { store.controlAsk == .waiting }
+        XCTAssertEqual(asked(), ["control"])
+        XCTAssertFalse(store.computer.canControl, "asking gives nothing")
+        // The server has it before the computer says so: still nothing.
+        grant(permission: "control", requested: nil)
+        await store.readControlAsk()
+        XCTAssertEqual(store.controlAsk, .waiting)
+        XCTAssertFalse(store.computer.canControl)
+        XCTAssertFalse(store.canAnswerNow)
+        link.listener.onStatus(status: .confirmed(permission: "control"))
+        await until("given") { store.computer.canControl }
+        XCTAssertEqual(store.controlAsk, .none)
+        XCTAssertFalse(store.showsControlRequest)
+        XCTAssertEqual(store.toast, "This phone has Control now")
+    }
+
+    func testARequestThatIsGoneWasNotGranted() async throws {
+        FakeServer.on("PUT /api/desktops/A/grants/device-1")
+        grant(permission: "read", requested: "control")
+        await connect(permission: "read")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let store = backend.store
+        await store.readControlAsk()
+        XCTAssertEqual(store.controlAsk, .waiting, "one made before is found")
+        grant(permission: "read", requested: nil)
+        await store.readControlAsk()
+        XCTAssertEqual(store.controlAsk, .refused)
+        XCTAssertFalse(store.computer.canControl)
+        // A computer shows a request again only when it is another one.
+        store.askForControl()
+        await until("asked again") { store.controlAsk == .waiting }
+        XCTAssertEqual(asked(), ["read", "control"])
+        store.keepReadOnly()
+        await until("taken back") { store.controlAsk == .none }
+        XCTAssertEqual(asked(), ["read", "control", "read"])
+    }
+
+    func testARequestTheServerRefusesIsSaid() async throws {
+        FakeServer.on("PUT /api/desktops/A/grants/device-1", 409, ["error": ["code": "conflict", "message": "This device was revoked"]])
+        await connect(permission: "read")
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        backend.store.requestControl()
+        await until("refused") { backend.store.changes.problem != nil }
+        XCTAssertEqual(backend.store.changes.problem?.title, "Control was not requested")
+        XCTAssertEqual(backend.store.controlAsk, .none)
+        XCTAssertFalse(backend.store.showsControlRequest)
+    }
 }
