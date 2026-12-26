@@ -3,9 +3,8 @@ import Foundation
 /// What part 3.6 asks of the computer.
 @MainActor
 public protocol MonosBackend: Backend {
-    /// Whether this app can ask for a passkey. It cannot without the paid Apple account, so everything that needs one
-    /// says where to do it instead.
-    var canUsePasskey: Bool { get }
+    /// Why a Mono's browser cannot be turned on or raised from here and where it can; `nil` when it can, after a passkey check.
+    var browserElsewhere: String? { get }
     /// Whether the computer resets a conversation for this phone.
     var offersReset: Bool { get }
     /// The sessions a Mono started, as far as the workspace lists them.
@@ -24,9 +23,22 @@ public protocol MonosBackend: Backend {
     func createMono(name: String, look: MonoLook, projects: [String], setup: MonoSetup) async throws -> MadeMono
     func update(_ change: MonoChange, mono: String) async throws
     func browser(of mono: String) async throws -> MonoBrowser
+    /// Asks for the passkey when `change` raises something.
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser
-    /// Only reachable when `canUsePasskey`.
+    /// Why a conversation cannot be reset from here and where it can; `nil` when it can, after a passkey check.
+    var resetElsewhere: String? { get }
+    /// Only reachable when `resetElsewhere` is `nil`.
     func reset(mono: String, deleteFiles: Bool) async throws
+    /// After a lost answer: whether the chat has lost what it had before `reset`. Throws when that cannot be told.
+    func wasReset(mono: String) async throws -> Bool
+    /// Whether the computer deletes a Mono for this phone.
+    var offersDelete: Bool { get }
+    /// Why a Mono cannot be deleted from here and where it can; `nil` when it can, after a passkey check.
+    var deleteElsewhere: String? { get }
+    /// Only reachable when `deleteElsewhere` is `nil`. An error means that the Mono is still there, except a lost answer.
+    func delete(mono: String) async throws
+    /// After a lost answer: whether the Mono is gone. Throws when that cannot be told.
+    func isGone(mono: String) async throws -> Bool
     /// Why Full access cannot be turned on from here and where it can; `nil` when it can, after a passkey check.
     var fullAccessElsewhere: String? { get }
     /// Only reachable when `fullAccessElsewhere` is `nil`.

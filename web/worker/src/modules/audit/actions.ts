@@ -2,7 +2,7 @@
 // schema of its `meta`; `audit.ts` refuses anything else. `meta` holds ids, counts, booleans and short enums
 // only: never a secret, a code, a token, a challenge, a handle or any user content. The salted IP hash, when
 // kept, is `meta.ipHash`.
-import { AppHandoffClient } from "@monoptah/protocol";
+import { AppHandoffAction, AppHandoffClient } from "@monoptah/protocol";
 import { z } from "zod";
 import type { AUDIT_ACTOR_KINDS } from "../../db/schema.ts";
 
@@ -145,8 +145,9 @@ export const AUDIT_ACTIONS = {
   "peer.revoke": spec(["user", "desktop"], { peerId: Id, executorDesktopId: Id }),
   /** A permission changed or was requested: by the owner on the web (a request) or by the executor (what it applied, or back to pending). */
   "peer.scope": spec(["user", "desktop"], { peerId: Id, executorDesktopId: Id, permission: Permission.optional(), requestedPermission: Permission.optional() }),
+  // `handoff` on a ticket: the iPhone app asked for it, and what the page said when it was confirmed.
   /** A web device got a single-use ticket to widen what it may see on a desktop (fresh passkey re-auth). */
-  "selection.ticket": spec(["user"], { deviceId: Id, desktopId: Id }),
+  "selection.ticket": spec(["user"], { deviceId: Id, desktopId: Id, handoff: AppHandoffAction.optional() }),
   /** The desktop consumed such a ticket: the widening is going ahead. */
   "selection.widen": spec(["desktop"], { deviceId: Id, desktopId: Id }),
   /** A web device got a single-use ticket to open a terminal on a desktop (fresh passkey re-auth, bound to one project). */
@@ -154,15 +155,15 @@ export const AUDIT_ACTIONS = {
   /** The desktop consumed such a ticket: the terminal is about to open. */
   "terminal.ticket.consumed": spec(["desktop"], { deviceId: Id, desktopId: Id }),
   /** A web device got a single-use ticket to reset a Mono's conversation on a desktop (fresh passkey re-auth, bound to one Mono). */
-  "mono.reset.ticket": spec(["user"], { deviceId: Id, desktopId: Id }),
+  "mono.reset.ticket": spec(["user"], { deviceId: Id, desktopId: Id, handoff: AppHandoffAction.optional() }),
   /** The desktop consumed such a ticket: the reset is going ahead. */
   "mono.reset.ticket.consumed": spec(["desktop"], { deviceId: Id, desktopId: Id }),
   /** A web device got a single-use ticket to raise a Mono's browser settings on a desktop (fresh passkey re-auth, bound to one Mono). */
-  "mono.browser.ticket": spec(["user"], { deviceId: Id, desktopId: Id }),
+  "mono.browser.ticket": spec(["user"], { deviceId: Id, desktopId: Id, handoff: AppHandoffAction.optional() }),
   /** The desktop consumed such a ticket: the raise is going ahead. */
   "mono.browser.ticket.consumed": spec(["desktop"], { deviceId: Id, desktopId: Id }),
   /** A confirmed web device got a single-use ticket to confirm (fresh passkey re-auth) or deny a pending device of a desktop. `deviceId` decides, `targetDeviceId` is decided on. */
-  "device.approve.ticket": spec(["user"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]) }),
+  "device.approve.ticket": spec(["user"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]), handoff: AppHandoffAction.optional() }),
   /** The desktop consumed such a ticket: the decision is going ahead on the desktop. */
   "device.approve.ticket.consumed": spec(["desktop"], { deviceId: Id, targetDeviceId: Id, desktopId: Id, decision: z.enum(["confirm", "deny"]) }),
   // Admin

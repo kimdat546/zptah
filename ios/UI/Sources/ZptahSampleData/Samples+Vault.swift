@@ -16,7 +16,8 @@ extension Samples {
 }
 
 extension SampleBackend: VaultBackend {
-    public var canUsePasskeyForVault: Bool { vaultHasPasskey }
+    public var canChangeVault: Bool { vaultHasPasskey }
+    public var canRevealVault: Bool { vaultHasPasskey }
 
     public func vaultEntries() async throws -> [VaultEntry] {
         if screen == "s110" { try await Task.sleep(for: .seconds(3600)) }

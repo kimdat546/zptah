@@ -36,6 +36,10 @@ final class LinkBackend: Backend {
     var returning: Set<String> = []
     /// Sessions asked to move to the cloud, until they are on it.
     var leaving: Set<String> = []
+    /// The turns a Mono's chat had right before it was asked to be reset.
+    var beforeReset: [String: Set<String>] = [:]
+    /// Monos this phone knows are deleted: the computer's list can still have them for a moment.
+    var deletedMonos: Set<String> = []
     /// The computer this one shows; events of another one are not for it.
     let desktopId: String?
     let id = UUID()
@@ -153,7 +157,7 @@ final class LinkBackend: Backend {
         if let text = model.lastWorkspaceJson, text != shownWorkspace {
             shownWorkspace = text
             let workspace = Wire.workspace(JSON.object(text))
-            store.monos = workspace.monos.map { mono in
+            store.monos = workspace.monos.filter { !deletedMonos.contains($0.id) }.map { mono in
                 var mono = mono
                 if mono.activity == .idle, store.marks.isUnread(mono.chat) { mono.activity = .unread(1) }
                 return mono

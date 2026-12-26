@@ -4,19 +4,28 @@ import ZptahWire
 
 /// The Mono pages over the real link.
 extension LinkBackend: MonosBackend {
-    /// Passkeys need the Associated Domains entitlement of the paid Apple account, so nothing that needs a ticket is
-    /// offered: no reset, no raising of the browser. Full access goes over the server's page.
-    var canUsePasskey: Bool { false }
+    // A passkey needs the Associated Domains entitlement of the paid Apple account. What needs one goes over the server's
+    // page, as far as its owner turned that on.
+    var browserElsewhere: String? {
+        elsewhere(.monoBrowser, "Change it")
+            ?? (model.computerTakes("monoBrowserSetup") ? nil : "\(store.computer.name) does not take this from a phone. Change it there.")
+    }
+    var resetElsewhere: String? { elsewhere(.monoReset, "Reset it") }
+
+    /// Why something that needs a passkey cannot be done from here, and where it can.
+    private func elsewhere(_ feature: HandoffFeature, _ doing: String) -> String? {
+        let computer = store.computer.name
+        if !model.canControl { return "This phone is read only. \(doing) on \(computer)." }
+        return model.offers(feature) ? nil : "This needs your passkey, and your server does not take it from this app. \(doing) on \(computer)."
+    }
     var fullAccessElsewhere: String? {
         let computer = store.computer.name
         if model.handoff != true { return "This needs your passkey, which this app cannot use here. Turn it on at \(computer)." }
         if !model.canControl { return "This phone is read only. Turn it on at \(computer), or give this phone Control there under Settings, Devices, Web app." }
-        let known = (model.desktopState["capabilities"] as? [String])?.contains("monoFullAccess") == true
+        let known = model.computerTakes("monoFullAccess")
         return known ? nil : "\(computer) does not take this from a phone. Turn it on there."
     }
-    var offersReset: Bool {
-        (model.desktopState["capabilities"] as? [String])?.contains("monoReset") == true
-    }
+    var offersReset: Bool { model.computerTakes("monoReset") }
 
     func sessions(of mono: String) -> [SessionSummary] {
         guard let text = model.lastWorkspaceJson else { return [] }
@@ -169,30 +178,124 @@ extension LinkBackend: MonosBackend {
     }
 
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser {
-        // Without a passkey only what takes something away is sent; the computer checks this itself too.
-        guard !change.raises(try await browser(of: mono)) else { throw BackendError("This needs your passkey. Change it on the computer.") }
         var params = Wire.browserParams(change)
         params["monoId"] = mono
+        // What takes something away needs no passkey. The computer decides that itself too.
+        let known = try await browser(of: mono)
+        if change.raises(known) {
+            if let browserElsewhere { throw BackendError(browserElsewhere) }
+            guard known.setupAllowed else { throw BackendError("\(store.computer.name) does not take this from a phone. Change it there.") }
+            let (action, detail) = Self.handoff(change, known)
+            params["ticket"] = try await model.ticket(action, on: desktopId, mono: (mono, name(of: mono)), detail: detail)
+            // The page was open for a while: what it named must still be what this change lands on.
+            let now: MonoBrowser
+            do { now = try await browser(of: mono) } catch is CancellationError { throw CancellationError() } catch {
+                throw SendRefused(code: "not_sent", message: "\(store.computer.name) could not be asked again after the passkey. Nothing was changed.")
+            }
+            guard now.enabled == known.enabled, now.profileId == known.profileId, now.trust == known.trust,
+                  now.blocked == known.blocked, now.allowed == known.allowed else {
+                throw SendRefused(code: "changed", message: "The browser settings changed on \(store.computer.name) meanwhile. Nothing was changed from here: look at them and try again.")
+            }
+            // Turned on with the profile that was confirmed, whatever happens until it arrives.
+            if case .enabled = change, !known.profileId.isEmpty { params["profileId"] = known.profileId }
+        }
         _ = try await ask("mono.browserUpdate", params)
         return try await browser(of: mono)
     }
 
+    /// What the server's page confirms for a change that raises something, and the profile or site it is about.
+    private static func handoff(_ change: MonoBrowserChange, _ browser: MonoBrowser) -> (HandoffAction, String?) {
+        func profile(_ id: String) -> String { browser.profiles.first { $0.id == id }?.name ?? id }
+        func level(_ profile: String) -> String { ([browser.trust.label] + (profile.isEmpty ? [] : [profile])).joined(separator: ", ") }
+        return switch change {
+        case .turnOn(let id): (.browserOn, level(profile(id)))
+        case .enabled: (.browserOn, level(browser.profileName))
+        case .profile(let id): (.browserProfile, profile(id))
+        case .trust(let trust): (trust == .fullAuto ? .browserFullAuto : .browserAct, nil)
+        case .unblock(let site), .block(let site): (.browserUnblock, site)
+        case .allow(let site): (.browserAllow, site)
+        case .disallow: (.browserAnySite, nil)
+        }
+    }
+
     func reset(mono: String, deleteFiles: Bool) async throws {
-        throw BackendError("Resetting needs your passkey. Reset it on the computer.")
+        if let resetElsewhere { throw BackendError(resetElsewhere) }
+        // What the chat had before says afterwards whether it was reset, if the answer is lost.
+        beforeReset[mono] = nil
+        beforeReset[mono] = try? await turns(of: mono)
+        let ticket = try await model.ticket(deleteFiles ? .monoResetFiles : .monoReset, on: desktopId, mono: (mono, name(of: mono)))
+        _ = try await ask("mono.reset", ["monoId": mono, "deleteFiles": deleteFiles, "ticket": ticket])
+        await refresh()
+    }
+
+    func wasReset(mono: String) async throws -> Bool {
+        guard let before = beforeReset[mono], !before.isEmpty else { throw BackendError("Look in the chat.") }
+        for attempt in 0..<4 {
+            if attempt > 0 { try await Task.sleep(for: .seconds(1)) }
+            if try await turns(of: mono).isDisjoint(with: before) { return true }
+        }
+        // The computer stops waiting before a slow reset ends, so an old chat does not say that nothing was done.
+        throw BackendError("The chat still looks the same.")
+    }
+
+    private func turns(of mono: String) async throws -> Set<String> {
+        guard let turns = try await ask("conversation.read", ["conversationId": "mono:\(mono)"])["turns"] as? [[String: Any]] else { throw BackendError("The chat could not be read.") }
+        return Set(turns.compactMap { $0["id"] as? String })
+    }
+
+    var offersDelete: Bool { model.computerTakes("monoDelete") }
+    var deleteElsewhere: String? { elsewhere(.monoDelete, "Delete it") }
+
+    func delete(mono: String) async throws {
+        if let deleteElsewhere { throw BackendError(deleteElsewhere) }
+        guard offersDelete else { throw BackendError("\(store.computer.name) does not take this from a phone. Delete it there.") }
+        let ticket = try await model.ticket(.monoDelete, on: desktopId, mono: (mono, name(of: mono)))
+        do {
+            _ = try await ask("mono.delete", ["monoId": mono, "ticket": ticket])
+        } catch let refused as SendRefused where refused.code != "timeout" {
+            // No error proves that the Mono is still there, so the computer is asked first.
+            let gone: Bool
+            do { gone = try await isGone(mono: mono) } catch {
+                throw SendRefused(code: "timeout", message: "The computer did not say whether the Mono is still there.")
+            }
+            guard gone else { throw refused }
+        }
+        deletedMonos.insert(mono)
+        await refresh()
+    }
+
+    func isGone(mono: String) async throws -> Bool {
+        do {
+            _ = try await ask("mono.profile", ["monoId": mono])
+            return false
+        } catch let refused as SendRefused where refused.message == "Mono is no longer available" {
+            // The same words can mean that its Monos are not loaded. The list tells the two apart.
+            let list = Wire.workspace(try await ask("workspace.list", [:]))
+            // Without any Mono it says no more than the words did.
+            guard !list.monos.isEmpty else { throw BackendError("\(store.computer.name) sent no Monos, so it is not known whether this one is gone.") }
+            guard !list.monos.contains(where: { $0.id == mono }) else { return false }
+            deletedMonos.insert(mono)
+            return true
+        }
+    }
+
+    /// For the server's page. A Mono just made may not be in the list on screen yet.
+    private func name(of mono: String) -> String {
+        let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }
+        return listed?.name ?? "Mono"
     }
 
     func turnOnFullAccess(mono: String) async throws {
         if let fullAccessElsewhere { throw BackendError(fullAccessElsewhere) }
-        // A Mono just made may not be in the list on screen yet.
-        let listed = store.monos.first { $0.id == mono } ?? model.lastWorkspaceJson.flatMap { Wire.workspace(JSON.object($0)).monos.first { $0.id == mono } }
-        let name = listed?.name ?? "Mono"
-        let ticket = try await model.ticket(.monoFullAccess, mono: (mono, name))
+        let ticket = try await model.ticket(.monoFullAccess, on: desktopId, mono: (mono, name(of: mono)))
         _ = try await ask("session.configure", ["conversationId": "mono:\(mono)", "runtimeMode": "full-access", "confirmFullAccess": true, "ticket": ticket])
         await refresh()
     }
 
     /// A refusal keeps its code, and reads as the computer's own sentence.
     func ask(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+        // The link of another computer is open now: a question about this one must not reach it.
+        guard model.currentDesktop?.id == desktopId else { throw CancellationError() }
         do {
             return try await model.request(method, params)
         } catch {

@@ -50,6 +50,9 @@ extension SampleBackend {
         case "s52":
             details("mind")
             store.monoSheet = .reset(Samples.pixelDetails)
+        case "delete-mono":
+            details("mind")
+            store.monoSheet = .delete(Samples.pixelDetails)
         case "s165":
             var first = Samples.pixelDetails
             first.line = "The notes are ready"
@@ -191,9 +194,12 @@ extension Samples {
 }
 
 extension SampleBackend: MonosBackend {
-    public var canUsePasskey: Bool { true }
+    public var browserElsewhere: String? { nil }
     public var fullAccessElsewhere: String? { nil }
     public var offersReset: Bool { true }
+    public var resetElsewhere: String? { nil }
+    public var offersDelete: Bool { true }
+    public var deleteElsewhere: String? { nil }
 
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
@@ -288,6 +294,10 @@ extension SampleBackend: MonosBackend {
         var browser = try await browser(of: mono)
         switch change {
         case .enabled(let on): browser.enabled = on
+        case .turnOn(let id):
+            browser.enabled = true
+            browser.profileId = id
+            browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
         case .profile(let id): browser.profileId = id; browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
         case .trust(let trust): browser.trust = trust
         case .block(let site): browser.blocked.append(site)
@@ -301,6 +311,12 @@ extension SampleBackend: MonosBackend {
     public func reset(mono: String, deleteFiles: Bool) async throws {
         openChats.filter { $0.ref.id == mono }.forEach { $0.items = []; $0.isNew = true }
     }
+
+    public func wasReset(mono: String) async throws -> Bool { openChats.first { $0.ref.id == mono }?.items.isEmpty == true }
+
+    public func delete(mono: String) async throws { try await answered { store.monos.removeAll { $0.id == mono } } }
+
+    public func isGone(mono: String) async throws -> Bool { !store.monos.contains { $0.id == mono } }
 
     public func turnOnFullAccess(mono: String) async throws {
         var catalog = monoCatalogs[mono] ?? Samples.catalog(access: "auto")

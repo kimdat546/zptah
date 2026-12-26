@@ -18,7 +18,8 @@ extension AppStore {
     }
 
     var canWriteVault: Bool { computer.status == .online && computer.canControl && vaultBackend != nil }
-    var canUseVaultPasskey: Bool { vaultBackend?.canUsePasskeyForVault == true }
+    var canChangeVault: Bool { vaultBackend?.canChangeVault == true }
+    var canRevealVault: Bool { vaultBackend?.canRevealVault == true }
 
     /// The bottom of a toast: the vault's pages have no bar under it.
     var toastInset: CGFloat {
@@ -49,7 +50,7 @@ extension AppStore {
 
     /// Asks for the value (the backend asks for the passkey first), then shows it on its entry's page or copies it.
     func takeVaultValue(_ entry: VaultEntry, use: VaultSheet.Use) async {
-        guard canWriteVault, canUseVaultPasskey, let backend = vaultBackend else { return }
+        guard canWriteVault, canRevealVault, let backend = vaultBackend else { return }
         vault.problem = nil
         let generation = vault.generation
         do {
@@ -81,7 +82,7 @@ extension AppStore {
             guard vault.draft.differs(from: entry) else { closeVaultForm(); return }
             if vault.draft.needsPasskey(over: entry) {
                 // Without a passkey these two boxes are off; nothing else can have changed them.
-                guard canUseVaultPasskey else { return }
+                guard canChangeVault else { return }
                 vault.sheet = .confirmChange(id: entry.id)
                 return
             }
@@ -101,8 +102,15 @@ extension AppStore {
             say("\(draft.name.trimmed) \(entry == nil ? "added" : "saved")")
         } catch {
             vault.saving = false
+            // Another computer is on screen now.
+            if error is CancellationError { return }
             // The form is kept, so nothing has to be typed again.
             let failure = (error as? VaultError)?.failure ?? .notSaved
+            // The form is gone already; its problem must not show on another entry.
+            guard path.contains(where: \.isVaultForm) else {
+                say(failure == .maybeSaved ? "\(draft.name.trimmed) may have been saved. Look at the list" : "\(draft.name.trimmed) was not saved", mark: .warning)
+                return
+            }
             guard case .field(var errors) = failure else {
                 vault.problem = failure
                 // The list says whether it arrived.
@@ -122,18 +130,27 @@ extension AppStore {
     }
 
     func deleteVaultEntry(_ entry: VaultEntry) async {
-        guard canWriteVault, canUseVaultPasskey, let backend = vaultBackend, !vault.saving else { return }
+        guard canWriteVault, canChangeVault, let backend = vaultBackend, !vault.saving else { return }
         vault.saving = true
         vault.problem = nil
+        // The passkey's page opens over the entry, not over the sheet.
+        vault.sheet = nil
         defer { vault.saving = false }
         do {
             try await backend.removeVaultEntry(entry)
-            vault.sheet = nil
             path.removeAll { $0 == .vault(.entry(id: entry.id)) }
             await loadVault()
             say("\(entry.name) deleted", mark: .trash)
         } catch {
-            vault.problem = (error as? VaultError)?.failure ?? .unreadable
+            if error is CancellationError { return }
+            let failure = (error as? VaultError)?.failure ?? .unreadable
+            vault.problem = failure
+            switch failure {
+            case .gone, .maybeDeleted: await loadVault()
+            case .passkeyCancelled, .lostControl: break
+            // The question again, with what went wrong.
+            default: if path.last == .vault(.entry(id: entry.id)), vault.entry(entry.id) != nil { vault.sheet = .delete(id: entry.id) }
+            }
         }
     }
 }

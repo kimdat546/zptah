@@ -11,7 +11,7 @@ struct DevicesScreen: View {
         let passkey = store.computerSettingsBackend?.canUsePasskeyForDevices == true
         Page(title: "Devices and access", subtitle: store.computer.name) {
             if let list {
-                ForEach(list.devices.filter { $0.access == .waiting }) { pending($0, passkey: passkey) }
+                ForEach(list.devices.filter { $0.access == .waiting }) { pending($0, confirms: store.computerSettingsBackend?.canConfirmDevices == true) }
                 let confirmed = list.devices.filter { $0.access != .waiting }
                 if !confirmed.isEmpty {
                     SectionLabel(title: "Confirmed").padding(.top, list.devices.count > confirmed.count ? 18 : 0)
@@ -66,7 +66,7 @@ struct DevicesScreen: View {
         }
     }
 
-    private func pending(_ device: DeviceAccess, passkey: Bool) -> some View {
+    private func pending(_ device: DeviceAccess, confirms: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack(spacing: 8) {
                 Text(device.name).type(.headline).lineLimit(1)
@@ -79,12 +79,12 @@ struct DevicesScreen: View {
             HStack(spacing: 9) {
                 Button("Deny") { store.computerChange("Denied") { try await $0.deny(device: device) } }
                     .buttonStyle(PillButtonStyle(variant: .secondary))
-                if passkey {
+                if confirms {
                     Button("Confirm") { store.computerSettings.sheet = .confirm(device) }.buttonStyle(PillButtonStyle())
                 }
             }
             .disabled(store.computerSettings.busy)
-            if !passkey { Text("Confirm it on the computer.").type(.meta, Tone.muted) }
+            if !confirms { Text("Confirm it on the computer.").type(.meta, Tone.muted) }
         }
         .padding(16)
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.sheetRadius, style: .continuous))

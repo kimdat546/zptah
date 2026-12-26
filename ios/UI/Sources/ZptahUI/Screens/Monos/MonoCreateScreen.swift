@@ -90,7 +90,7 @@ struct MonoCreateScreen: View {
     private enum Choosing: String, Identifiable { case model, fullAccess; var id: String { rawValue } }
 
     var body: some View {
-        let offersBrowser = store.monosBackend?.canUsePasskey == true
+        let offersBrowser = store.monosBackend.map { $0.browserElsewhere == nil } == true
         Page(title: "New Mono") {
             PixelMono(look, size: 80)
                 .frame(width: 120, height: 120)
@@ -253,12 +253,12 @@ struct MonoCreateBrowserScreen: View {
             }
         } footer: {
             VStack(spacing: 10) {
-                if store.monosBackend?.canUsePasskey == true {
+                if let elsewhere {
+                    FootNote(elsewhere)
+                } else {
                     Button(action: turnOn) { Label { Text("Turn on with passkey") } icon: { Icon(.fingerprint, size: 18) } }
                         .buttonStyle(PillButtonStyle(height: 50))
                         .disabled(browser?.profiles.isEmpty != false || !store.canAnswerNow)
-                } else {
-                    FootNote("Turning the browser on needs your passkey, which this app cannot use yet. Do it on \(store.computer.name).")
                 }
                 Button("Not now") { dismiss() }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
             }
@@ -266,11 +266,15 @@ struct MonoCreateBrowserScreen: View {
         }
     }
 
+    private var elsewhere: String? {
+        guard let backend = store.monosBackend else { return "Turn it on at \(store.computer.name)." }
+        return backend.browserElsewhere ?? (browser?.setupAllowed == false ? "\(store.computer.name) does not take this from a phone. Turn it on there." : nil)
+    }
+
     private func turnOn() {
         guard let chosen = profile ?? browser?.profiles.first?.id else { return }
-        store.monoChange("mono/\(mono)/browser", doing: "Turning on the browser", done: "Browser is on", failed: "The browser was not turned on", check: { try await $0.browser(of: mono).enabled }) { backend in
-            _ = try await backend.change(.profile(chosen), browserOf: mono)
-            _ = try await backend.change(.enabled(true), browserOf: mono)
+        store.monoChange("mono/\(mono)/browser", doing: "Turning on the browser", done: "Browser is on", failed: "The browser was not turned on", check: { try await $0.browser(of: mono).has(.turnOn(profile: chosen)) }) { backend in
+            _ = try await backend.change(.turnOn(profile: chosen), browserOf: mono)
         }
         dismiss()
     }

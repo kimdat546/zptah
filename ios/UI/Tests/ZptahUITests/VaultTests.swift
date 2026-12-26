@@ -51,9 +51,16 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(params["name"] as? String, staging.id)
         draft.value = VaultSecret("fake")
         XCTAssertNil(Wire.vaultUpdateParams(staging, draft))
-        draft.value = VaultSecret("")
+        XCTAssertEqual(Wire.vaultUpdateParams(staging, draft, ticket: "t")?.keys.sorted(), ["name", "newName", "note", "ticket", "value"])
+        draft = VaultDraft(staging)
         draft.origin = "https://other.example"
         XCTAssertNil(Wire.vaultUpdateParams(staging, draft))
+        XCTAssertEqual(Wire.vaultUpdateParams(staging, draft, ticket: "t")?.keys.sorted(), ["name", "origin", "ticket"])
+        draft.origin = " "
+        XCTAssertEqual(Wire.vaultUpdateParams(staging, draft, ticket: "t")?["origin"] as? String, "", "an empty site clears it")
+        draft = VaultDraft(staging)
+        draft.name = "Renamed"
+        XCTAssertNil(Wire.vaultUpdateParams(staging, draft, ticket: "t")?["ticket"], "a ticket goes only with what needs one")
     }
 
     func testRefusalsBecomeTheAppsOwnWords() {
@@ -61,6 +68,7 @@ final class VaultTests: XCTestCase {
         XCTAssertEqual(VaultFailure.from(code: "read_only", message: "", fallback: .notSaved), .lostControl)
         XCTAssertEqual(VaultFailure.from(code: "not_found", message: "", fallback: .notSaved), .gone)
         XCTAssertEqual(VaultFailure.from(code: "unsupported", message: "", fallback: .notSaved), .updateNeeded)
+        XCTAssertEqual(VaultFailure.from(code: "fresh_required", message: "", fallback: .notSaved), .notConfirmed)
         XCTAssertEqual(VaultFailure.from(code: "", message: "The vault holds at most 500 entries.", fallback: .notSaved), .full)
         XCTAssertEqual(
             VaultFailure.from(code: "", message: "The site github.io is a public suffix shared by many sites. Use the site itself, like shop.github.io.", fallback: .notSaved),

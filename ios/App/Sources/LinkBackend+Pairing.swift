@@ -25,7 +25,7 @@ extension LinkBackend: SelectionBackend {
         guard model.confirmed, model.desktopOnline else { throw BackendError("\(store.computer.name) cannot be reached now") }
         if widens {
             guard canWiden else { throw BackendError(addsElsewhere) }
-            params["ticket"] = try await model.ticket(.widenSelection)
+            params["ticket"] = try await model.ticket(.widenSelection, on: desktopId)
         }
         _ = try await model.request("device.selection", params)
         await model.refreshWorkspace()

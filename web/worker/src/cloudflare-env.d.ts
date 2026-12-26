@@ -21,6 +21,8 @@ declare namespace Cloudflare {
     VAPID_PREVIOUS_KEY_ID?: string;
     /** `on` lets the iPhone app sign in and ask for passkey steps on a page of this server (app-handoff.md). Off otherwise. */
     APP_HANDOFF?: string;
+    /** The further actions the app may ask for there, separated by commas (app-handoff.md "Turning actions on"). None when unset. */
+    APP_HANDOFF_ACTIONS?: string;
     /** Decimal string. "0" means unlimited. */
     MAX_USERS: string;
     MAX_DESKTOPS_PER_USER: string;

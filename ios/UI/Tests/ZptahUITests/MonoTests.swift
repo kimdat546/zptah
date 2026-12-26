@@ -1,4 +1,5 @@
 import XCTest
+import ZptahSampleData
 @testable import ZptahUI
 @testable import ZptahWire
 
@@ -47,6 +48,7 @@ final class MonoTests: XCTestCase {
         XCTAssertFalse(MonoBrowserChange.enabled(false).raises(browser))
         XCTAssertTrue(MonoBrowserChange.enabled(true).raises(browser))
         XCTAssertTrue(MonoBrowserChange.trust(.fullAuto).raises(browser))
+        XCTAssertTrue(MonoBrowserChange.turnOn(profile: "p").raises(browser))
         XCTAssertFalse(MonoBrowserChange.trust(.readOnly).raises(browser))
         XCTAssertFalse(MonoBrowserChange.block("https://a.example").raises(browser))
         XCTAssertTrue(MonoBrowserChange.unblock("https://a.example").raises(browser))
@@ -56,8 +58,36 @@ final class MonoTests: XCTestCase {
         XCTAssertTrue(MonoBrowserChange.disallow("https://a.example").raises(browser), "no list means any site")
     }
 
+    func testTurningOnIsOneChangeAndFullAutoSaysItWasConfirmed() {
+        let profiles = [MonoBrowser.Profile(id: "p1", name: "One"), .init(id: "p2", name: "Two")]
+        let after = MonoBrowser(enabled: false, profiles: profiles).applying(.turnOn(profile: "p2"))
+        XCTAssertTrue(after.enabled)
+        XCTAssertEqual(after.profileName, "Two")
+        XCTAssertTrue(after.has(.turnOn(profile: "p2")))
+        XCTAssertFalse(after.has(.turnOn(profile: "p1")))
+        XCTAssertEqual(Wire.browserParams(.turnOn(profile: "p2")).keys.sorted(), ["enabled", "profileId"])
+        XCTAssertEqual(Wire.browserParams(.trust(.fullAuto))["confirmFullAuto"] as? Bool, true)
+        XCTAssertNil(Wire.browserParams(.trust(.act))["confirmFullAuto"])
+    }
+
     func testUpdatesNeverCarryAccess() {
         XCTAssertEqual(Wire.updateParams(.look(MonoLook(.dino, MonoLook.violet))).keys.sorted(), ["color", "mascot"])
         XCTAssertEqual(Wire.updateParams(.addProject("p"))["addProject"] as? String, "p")
+    }
+
+    @MainActor func testADeletedMonoLeavesWithItsPagesOnlyOnceItIsGone() async {
+        let store = SampleBackend(.full, delay: .zero).store
+        let mono = store.monos[0], other = store.monos[1]
+        store.path = [.monos(.list), .chat(mono.chat), .monos(.details(mono: mono.id)), .monos(.tasks(mono: mono.id))]
+        store.monoSheet = .delete(mono)
+        let task = store.delete(mono)
+        XCTAssertNil(store.monoSheet)
+        XCTAssertTrue(store.monos.contains(mono), "not before the computer said so")
+        XCTAssertEqual(store.changes.waiting, "Deleting \(mono.name)…")
+        await task?.value
+        XCTAssertFalse(store.monos.contains { $0.id == mono.id })
+        XCTAssertTrue(store.monos.contains { $0.id == other.id })
+        XCTAssertEqual(store.path, [.monos(.list)])
+        XCTAssertEqual(store.toast, "\(mono.name) was deleted")
     }
 }

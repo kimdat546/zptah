@@ -42,10 +42,11 @@ pub const APP_METHODS: &[&str] = &[
     "session.resumeUsageAtReset",
     "sessions.handoff",
     "cloud.resume",
-    // 3.6: Monos. `mono.delete` and `mono.saveFile` are denied to the web, so the app has neither.
+    // 3.6: Monos. `mono.saveFile` is denied to the web, so the app has not got it. `mono.delete`: see `AHEAD`.
     "mono.create",
     "mono.update",
     "mono.reset",
+    "mono.delete",
     "mono.profile",
     "mono.runAction",
     "mono.board",
@@ -76,11 +77,13 @@ pub const APP_METHODS: &[&str] = &[
     "folder.rename",
     "folder.move",
     "folder.delete",
-    // 4.1 and 4.2: the vault. `vault.reveal` and `vault.remove` need a passkey ticket, which the app cannot get, so
-    // it has no way to send them. They join this list with the passkey step.
+    // 4.1 and 4.2: the vault. `vault.reveal`, `vault.remove` and a new value or site need a passkey ticket, which the app
+    // gets from the server's page (web/docs/app-handoff.md).
     "vault.list",
     "vault.add",
     "vault.update",
+    "vault.remove",
+    "vault.reveal",
     // 4.3 files and 4.4 changes and git.
     "project.files",
     "project.file",
@@ -88,7 +91,7 @@ pub const APP_METHODS: &[&str] = &[
     "project.changes",
     "project.git",
     "project.gitAction",
-    // 4.5 terminal: none. `terminal.*` needs a passkey ticket, like the vault's reveal.
+    // 4.5 terminal: none. `terminal.*` needs a passkey ticket, which the server's page does not give for it.
     // 4.6: cloud.
     "cloud.instances",
     "cloud.stop",
@@ -101,10 +104,11 @@ pub const APP_METHODS: &[&str] = &[
     "cloudSettings.update",
     "cloudSettings.removePlan",
     "cloudSettings.removeAccount",
-    // 4.7: computer settings. `device.confirm` needs a passkey ticket. 4.8 uses only the Worker API.
+    // 4.7: computer settings. `device.confirm` goes with a passkey ticket. 4.8 uses only the Worker API.
     "desktop.updateStatus",
     "desktop.update",
     "device.leave",
+    "device.confirm",
     "device.deny",
 ];
 
@@ -113,6 +117,10 @@ pub const APP_METHODS: &[&str] = &[
 ///
 /// `conversation.attachment`: capability `messageAttachments`, https://github.com/hhoangg/zptah/pull/355.
 pub const AHEAD_OF_REGISTRY: &[(&str, &str)] = &[("conversation.attachment", "read")];
+
+/// Methods that methods.json still denies while a newer desktop already takes them. The app offers `mono.delete` only to a
+/// desktop that advertises `monoDelete`; every other desktop refuses it. Remove an entry once its class is an allowed one.
+pub const AHEAD: &[&str] = &["mono.delete"];
 
 /// Classes a web device may use. `denied`, `unsupportedWeb` and `terminal` (needs a passkey ticket) are not sent.
 pub const ALLOWED_CLASSES: &[&str] = &["read", "control", "param"];
@@ -153,7 +161,8 @@ pub fn method_class(method: &str) -> Option<&'static str> {
 /// True when this client may send `method`.
 pub fn is_allowed(method: &str) -> bool {
     APP_METHODS.contains(&method)
-        && method_class(method).is_some_and(|class| ALLOWED_CLASSES.contains(&class))
+        && method_class(method)
+            .is_some_and(|class| ALLOWED_CLASSES.contains(&class) || AHEAD.contains(&method))
 }
 
 /// True for a call that changes something. Its command id is kept for the user's retry, so that the desktop answers the

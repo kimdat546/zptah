@@ -1,14 +1,18 @@
 import Foundation
 
 /// What the vault pages ask of the computer. Every call needs Control; revealing, removing and changing a value or
-/// site also need a passkey ticket, which only a backend with `canUsePasskeyForVault` can get.
+/// site also need a passkey ticket, a new one each time, and are offered only where one can be had.
 @MainActor public protocol VaultBackend: Backend {
-    var canUsePasskeyForVault: Bool { get }
+    /// A new value, a new site, and deleting.
+    var canChangeVault: Bool { get }
+    /// Showing and copying a value.
+    var canRevealVault: Bool { get }
     func vaultEntries() async throws -> [VaultEntry]
     func addVaultEntry(_ draft: VaultDraft) async throws
     /// Sends only what differs from `entry`; an empty value keeps the current one.
     func updateVaultEntry(_ entry: VaultEntry, to draft: VaultDraft) async throws
     func revealVaultEntry(_ entry: VaultEntry) async throws -> VaultSecret
+    /// Throws `.maybeDeleted` when neither the answer nor the list says whether it is gone.
     func removeVaultEntry(_ entry: VaultEntry) async throws
 }
 

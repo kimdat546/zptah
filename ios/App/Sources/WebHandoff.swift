@@ -22,11 +22,11 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
     var show: ((URL) async throws -> URL)?
     private var session: ASWebAuthenticationSession?
 
-    /// `start` gets the PKCE challenge and gives the request of the server. `name` is only shown on the page.
-    func confirm(on server: String, name: String? = nil, start: (_ challenge: String) async throws -> String) async throws -> Proof {
+    /// `start` gets the PKCE challenge and gives the request of the server. `name` and `detail` are only shown on the page.
+    func confirm(on server: String, name: String? = nil, detail: String? = nil, start: (_ challenge: String) async throws -> String) async throws -> Proof {
         let verifier = Self.random(), state = Self.random()
         let request = try await start(Self.challenge(of: verifier))
-        guard let page = Self.page(server: server, request: request, state: state, name: name) else {
+        guard let page = Self.page(server: server, request: request, state: state, name: name, detail: detail) else {
             throw PasskeySignIn.Failure(errorDescription: "Bad server address")
         }
         let answer = try await (show ?? open)(page)
@@ -43,11 +43,13 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
     }
 
     /// Everything is in the fragment, which no server and no referrer gets.
-    nonisolated static func page(server: String, request: String, state: String, name: String?) -> URL? {
+    nonisolated static func page(server: String, request: String, state: String, name: String?, detail: String? = nil) -> URL? {
         var allowed = CharacterSet.alphanumerics
         allowed.insert(charactersIn: "-_")
         var fragment = "r=\(request)&s=\(state)"
-        if let name = name?.addingPercentEncoding(withAllowedCharacters: allowed) { fragment += "&n=\(name)" }
+        for (key, value) in [("n", name), ("d", detail)] {
+            if let value = value?.addingPercentEncoding(withAllowedCharacters: allowed), !value.isEmpty { fragment += "&\(key)=\(value)" }
+        }
         return URL(string: "\(server)/authorize#\(fragment)")
     }
 
@@ -108,6 +110,25 @@ final class WebHandoff: NSObject, ASWebAuthenticationPresentationContextProvidin
 enum HandoffAction: String {
     case widenSelection = "selection-widen"
     case monoFullAccess = "mono-full-access"
+    case monoReset = "mono-reset"
+    case monoResetFiles = "mono-reset-files"
+    case monoDelete = "mono-delete"
+    case browserOn = "mono-browser-on", browserProfile = "mono-browser-profile"
+    case browserAct = "mono-browser-act", browserFullAuto = "mono-browser-full-auto"
+    case browserUnblock = "mono-browser-unblock", browserAllow = "mono-browser-allow", browserAnySite = "mono-browser-any-site"
+    case deviceConfirm = "device-confirm"
+    case vaultValue = "vault-value", vaultSite = "vault-site", vaultValueSite = "vault-value-site"
+    case vaultRemove = "vault-remove", vaultReveal = "vault-reveal"
+}
+
+/// A group of actions that the server's owner turns on (`APP_HANDOFF_ACTIONS`).
+enum HandoffFeature: String {
+    case monoReset = "mono-reset"
+    case monoDelete = "mono-delete"
+    case monoBrowser = "mono-browser"
+    case deviceConfirm = "device-confirm"
+    case vault
+    case vaultReveal = "vault-reveal"
 }
 
 extension AppModel {
@@ -116,22 +137,34 @@ extension AppModel {
         guard handoff == nil else { return }
         let server = api
         guard let offered = try? await server.handoffOffered(), server.baseURL == prefs.baseURL else { return }
-        handoff = offered
+        handoffFeatures = offered.features
+        handoff = offered.on
     }
 
-    /// A single-use ticket for exactly this action, computer and phone.
-    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil) async throws -> String {
+    func offers(_ feature: HandoffFeature) -> Bool { handoff == true && handoffFeatures.contains(feature.rawValue) }
+
+    /// What the computer says it takes from this phone.
+    func computerTakes(_ capability: String) -> Bool { (desktopState["capabilities"] as? [String])?.contains(capability) == true }
+
+    /// A single-use ticket for exactly this action, computer, phone and target: a Mono, a waiting
+    /// device or an entry of the vault.
+    /// Only while the computer it was asked for (`on`) is open.
+    func ticket(_ action: HandoffAction, on computer: String?, mono: (id: String, name: String)? = nil, detail: String? = nil, device: String? = nil, entry: (id: String, name: String)? = nil) async throws -> String {
+        guard currentDesktop?.id == computer else { throw CancellationError() }
         guard let desktop = currentDesktop, let deviceId = prefs.deviceId else { throw LinkError.NotReady }
         let server = api, turn = accountTurn
-        let proof: WebHandoff.Proof
+        let ticket: String
         do {
-            proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name) {
-                try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, challenge: $0)
+            let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name ?? entry?.name, detail: detail) {
+                try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, targetDeviceId: device, entryId: entry?.id, challenge: $0)
             }
+            ticket = try await server.exchangeAction(proof, for: action.rawValue)
         } catch let failure as PasskeySignIn.Failure where failure.cancelled {
             throw SendRefused(code: "cancelled", message: "The passkey was cancelled. Nothing was changed.")
+        } catch is URLError {
+            // Not an answer the computer owes: it was not asked yet.
+            throw SendRefused(code: "no_ticket", message: "The server could not be reached. Nothing was changed.")
         }
-        let ticket = try await server.exchangeAction(proof)
         // The page can stay open for minutes: the ticket is of no use for another account or computer.
         guard turn == accountTurn, currentDesktop?.id == desktop.id else { throw CancellationError() }
         return ticket

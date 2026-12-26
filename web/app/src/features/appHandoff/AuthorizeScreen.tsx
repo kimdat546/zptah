@@ -16,6 +16,7 @@ import { PageHeader } from "@/ui/PageHeader";
 import { SettingsCard, SettingsRow } from "@/ui/SettingsCard";
 import { callbackUrl, navigation, type HandoffResult } from "./callback";
 import { handoffLink, type HandoffLink } from "./fragment";
+import { wordsOf } from "./words";
 
 function errorMessage(error: unknown): string {
   if (isApiError(error, "network")) return NETWORK_ERROR;
@@ -106,7 +107,7 @@ function Request({ link }: { link: HandoffLink }) {
   const supported = passkeysSupported();
   return (
     <AuthLayout>
-      <Details data={request.data} name={link.name} />
+      <Details data={request.data} link={link} />
       <Notice title="Only if you just asked for this in the app">If someone sent you this link, or you do not know why you see it, choose Cancel.</Notice>
       {!supported ? <Notice variant="error">{UNSUPPORTED_ERROR}</Notice> : null}
       {error ? <Notice variant="error">{error}</Notice> : null}
@@ -124,7 +125,7 @@ function Request({ link }: { link: HandoffLink }) {
   );
 }
 
-function Details({ data, name }: { data: AppHandoffDescription; name: string | null }) {
+function Details({ data, link }: { data: AppHandoffDescription; link: HandoffLink }) {
   if (data.action === "sign-in") {
     return (
       <>
@@ -138,22 +139,27 @@ function Details({ data, name }: { data: AppHandoffDescription; name: string | n
     );
   }
   const computer = safeLabel(data.desktopName ?? "");
-  const mono = data.action === "mono-full-access";
+  // Only the app and the computer know these names; the id is the one the server stored.
+  const named = data.monoId ?? data.entryId;
+  const { title, description, detail, facts = [] } = wordsOf(data.action, computer);
   return (
     <>
-      <PageHeader
-        size="display"
-        title={mono ? "Give a Mono full access?" : "Show a device more?"}
-        description={
-          mono
-            ? `The zptah app asks to let a Mono run commands and change files on ${computer} without asking first. This also allows changes to the Mono's browser settings. ${computer} does not check the name again, so a changed copy of the app could use this for another Mono there.`
-            : `The zptah app asks to see more of ${computer}. It adds what you picked in the app. This can be any project or Mono there, including ones made later.`
-        }
-      />
+      <PageHeader size="display" title={title} description={description} />
       <SettingsCard>
-        {mono ? <SettingsRow icon="info" title={name ? safeLabel(name) : "Mono"} description={`Name given by the app. Its id is ${safeLabel(data.monoId ?? "", 256)}`} /> : null}
+        {named !== null ? <SettingsRow icon="info" title={link.name ? safeLabel(link.name) : data.entryId !== null ? "Vault entry" : "Mono"} description={`Name given by the app. Its id is ${safeLabel(named, 256)}`} /> : null}
+        {data.targetName !== null ? (
+          <SettingsRow
+            icon="userAdd"
+            title={safeLabel(data.targetName)}
+            description={`The new device. Continue only if it shows this key: ${fingerprintLines(data.targetFingerprint ?? "").join(" ")}`}
+          />
+        ) : null}
+        {detail ? <SettingsRow icon={detail.icon} title={link.detail ? safeLabel(link.detail, 256) : "Not named by the app"} description={`${detail.label}. Named by the app`} /> : null}
+        {facts.map((fact) => (
+          <SettingsRow key={fact.title} {...fact} />
+        ))}
         <SettingsRow icon="computer" title={computer} description="Computer" />
-        <SettingsRow icon="smartphone" title={safeLabel(data.deviceName ?? "")} description={`The device that gets this. Its key: ${fingerprintLines(data.deviceFingerprint ?? "").join(" ")}`} />
+        <SettingsRow icon="smartphone" title={safeLabel(data.deviceName ?? "")} description={`${data.action === "selection-widen" || data.action === "mono-full-access" ? "The device that gets this" : "The device that asks"}. Its key: ${fingerprintLines(data.deviceFingerprint ?? "").join(" ")}`} />
       </SettingsCard>
     </>
   );

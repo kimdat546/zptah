@@ -103,9 +103,9 @@ struct VaultScreen: View {
     }
 
     private var footnote: some View {
-        Text(store.canUseVaultPasskey
+        Text(store.canRevealVault
             ? "Values are kept encrypted on the computer. Revealing one asks for your passkey each time."
-            : "Values are kept encrypted on the computer. Revealing one needs your passkey, which this app cannot use yet.")
+            : "Values are kept encrypted on the computer. Revealing one needs your passkey, on the computer or in the web app.")
             .type(.meta, Tone.muted)
     }
 

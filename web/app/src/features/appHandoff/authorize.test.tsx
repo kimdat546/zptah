@@ -21,7 +21,7 @@ import { handoffLink, onHandoffHashChange, parseHandoffFragment, takeHandoffFrag
 const REQUEST = "r".repeat(43);
 const STATE = "s".repeat(43);
 const CODE = "c".repeat(43);
-const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null };
+const SIGN_IN: AppHandoffDescription = { client: "zptah-ios", action: "sign-in", expiresAt: 1, desktopName: null, deviceName: null, deviceFingerprint: null, monoId: null, entryId: null, targetName: null, targetFingerprint: null };
 const MONO: AppHandoffDescription = { ...SIGN_IN, action: "mono-full-access", desktopName: "Work Mac", deviceName: "My iPhone", deviceFingerprint: "ab".repeat(32), monoId: "mono-1" };
 
 let calls: { url: string; body: unknown }[] = [];
@@ -66,7 +66,7 @@ describe("the fragment", () => {
     expect(window.location.href).not.toContain(REQUEST);
     expect(window.location.hash).toBe("");
     expect(window.history.state).toEqual({ key: "k" });
-    expect(handoffLink()).toEqual({ request: REQUEST, state: STATE, name: "Ops" });
+    expect(handoffLink()).toEqual({ request: REQUEST, state: STATE, name: "Ops", detail: null });
   });
 
   it("is left alone on other pages", () => {
@@ -165,6 +165,87 @@ describe("/authorize", () => {
     open();
     expect(await screen.findByRole("heading", { name: "Show a device more?" })).toBeInTheDocument();
     expect(screen.getByText(/any project or Mono there, including ones made later/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["mono-reset", "Session files are kept"],
+    ["mono-reset-files", "Session files are deleted too"],
+  ] as const)("%s says what goes and what stays, and takes no word for it from the link", async (action, files) => {
+    answers.describe = [200, { ...MONO, action }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops&action=sign-in&files=other`);
+    expect(await screen.findByRole("heading", { name: "Reset a Mono's conversation?" })).toBeInTheDocument();
+    expect(screen.getByText(/on Work Mac will be deleted.*can't be undone.*soul, memory and habits will be kept/)).toBeInTheDocument();
+    expect(screen.getByText(files)).toBeInTheDocument();
+    expect(screen.queryAllByText(/could use this to delete the AI provider's session files too/)).toHaveLength(action === "mono-reset" ? 1 : 0);
+    expect(screen.getByText("Ops")).toBeInTheDocument();
+    expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
+    expect(screen.getByText(/The device that asks\. Its key: abab/)).toBeInTheDocument();
+  });
+
+  it("mono-delete says what is removed and what is kept", async () => {
+    answers.describe = [200, { ...MONO, action: "mono-delete" }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops`);
+    expect(await screen.findByRole("heading", { name: "Delete a Mono?" })).toBeInTheDocument();
+    expect(screen.getByText(/removed from Work Mac for good/)).toBeInTheDocument();
+    expect(screen.getByText(/browser data and its action log/)).toBeInTheDocument();
+    expect(screen.getByText(/saved conversation, sessions and notes.*soul, memory and habits/)).toBeInTheDocument();
+    expect(screen.getByText("Ops")).toBeInTheDocument();
+    expect(screen.getByText(/Its id is mono-1/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["mono-browser-on", "Let a Mono use the browser?", /with the accounts signed in to its profile/, "Trust level and browser profile"],
+    ["mono-browser-profile", "Change a Mono's browser profile?", /another browser profile on Work Mac/, "Browser profile"],
+    ["mono-browser-act", "Let a Mono act in the browser?", /asks before risky steps/, null],
+    ["mono-browser-full-auto", "Turn on Full auto in the browser?", /without asking first.*Payments and banking still ask/, null],
+    ["mono-browser-unblock", "Unblock a site for a Mono?", /blocked for it now/, "Site"],
+    ["mono-browser-allow", "Allow a Mono one more site?", /added to that list/, "Site"],
+    ["mono-browser-any-site", "Let a Mono open any site?", /The limit is removed/, null],
+  ] as const)("%s says what it allows, whose words the name is, and the widest effect", async (action, heading, text, label) => {
+    answers.describe = [200, { ...MONO, action }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Ops&d=${encodeURIComponent("https://a.example\u202e")}`);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    if (label) {
+      expect(screen.getByText("https://a.example")).toBeInTheDocument();
+      expect(screen.getByText(`${label}. Named by the app`)).toBeInTheDocument();
+    } else expect(screen.queryByText("https://a.example")).toBeNull();
+    expect(screen.getByText(/another browser setting of the Mono or for full access, also of another Mono on Work Mac/)).toBeInTheDocument();
+  });
+
+  it.each([
+    ["vault-value", "Change a vault value?", /The old value is gone/, false],
+    ["vault-site", "Change a vault entry's site?", /only on its site\. That site changes/, true],
+    ["vault-value-site", "Change a vault value and its site?", /only on the new site/, true],
+    ["vault-remove", "Delete a vault entry?", /deleted from Work Mac.*can't be undone/, false],
+    ["vault-reveal", "Show a vault value?", /gets the value of this entry from Work Mac/, false],
+  ] as const)("%s names the entry, the step and the widest effect", async (action, heading, text, site) => {
+    answers.describe = [200, { ...MONO, action, monoId: null, entryId: "entry-1" }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Shop&d=${encodeURIComponent("https://a.example")}`);
+    expect(await screen.findByRole("heading", { name: heading })).toBeInTheDocument();
+    expect(screen.getByText(text)).toBeInTheDocument();
+    expect(screen.getByText("Shop")).toBeInTheDocument();
+    expect(screen.getByText(/Name given by the app\. Its id is entry-1/)).toBeInTheDocument();
+    expect(screen.queryAllByText("New site. Named by the app")).toHaveLength(site ? 1 : 0);
+    expect(screen.queryAllByText(/new name, username or note typed with it is saved too/)).toHaveLength(["vault-remove", "vault-reveal"].includes(action) ? 0 : 1);
+    expect(screen.getByText(/see, change or delete any one entry of the vault on Work Mac/)).toBeInTheDocument();
+  });
+
+  it("device-confirm shows the new device and its key from the server, whatever the link says", async () => {
+    answers.describe = [200, { ...MONO, action: "device-confirm", monoId: null, targetName: "New\u202e laptop", targetFingerprint: "cd".repeat(32) }];
+    open(`#r=${REQUEST}&s=${STATE}&n=Mine&d=Mine`);
+    expect(await screen.findByRole("heading", { name: "Confirm a new device?" })).toBeInTheDocument();
+    expect(screen.getByText(/read the same projects and Monos on Work Mac as the device that asks.*cannot change anything/)).toBeInTheDocument();
+    expect(screen.getByText("New laptop")).toBeInTheDocument();
+    expect(screen.getByText(/Continue only if it shows this key: cdcd cdcd/)).toBeInTheDocument();
+    expect(screen.getByText("My iPhone")).toBeInTheDocument();
+    expect(screen.queryByText("Mine")).toBeNull();
+  });
+
+  it("says so when the app did not name the site", async () => {
+    answers.describe = [200, { ...MONO, action: "mono-browser-unblock" }];
+    open();
+    expect(await screen.findByText("Not named by the app")).toBeInTheDocument();
   });
 
   it("an ended request offers only the way back", async () => {

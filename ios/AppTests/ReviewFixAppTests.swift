@@ -228,6 +228,7 @@ final class ReviewFixAppTests: XCTestCase {
         XCTAssertEqual(link.requests("vault.update").map(\.commandId), [nil])
     }
 
+    /// The server offers no page here (WebHandoffTests has one that does).
     func testWhatTheVaultSendsAndWhatItNeverSends() async throws {
         let link = await connect()
         let backend = LinkBackend(model: model)

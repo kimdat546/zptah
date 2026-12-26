@@ -343,13 +343,11 @@ export async function pageCases(ctx) {
   });
   await step("app: reveal, remove, a new value and a new site need a passkey ticket", async () => {
     const id = samples.vaultAdded.added.id;
-    samples.vaultTicket = {
-      reveal: await failure(request("vault.reveal", { name: id }).then((r) => r)).catch((e) => ({ code: "not sent", message: e.message })),
-    };
-    // The app has no way to send reveal or remove at all.
-    check(samples.vaultTicket.reveal.code === "MethodNotAllowed", `reveal: ${JSON.stringify(samples.vaultTicket.reveal)}`);
-    samples.vaultTicket.remove = await failure(request("vault.remove", { name: id }));
-    check(samples.vaultTicket.remove.code === "MethodNotAllowed", `remove: ${JSON.stringify(samples.vaultTicket.remove)}`);
+    samples.vaultTicket = {};
+    for (const step of ["reveal", "remove"]) {
+      samples.vaultTicket[step] = await failure(request(`vault.${step}`, { name: id }));
+      check(samples.vaultTicket[step].code === "fresh_required", `${step}: ${JSON.stringify(samples.vaultTicket[step])}`);
+    }
     for (const [name, fields] of [["value", { value: changed }], ["origin", { origin: "https://other.example" }], ["forged", { value: changed, ticketVerified: true }]]) {
       samples.vaultTicket[name] = await failure(request("vault.update", { name: id, ...fields }));
     }

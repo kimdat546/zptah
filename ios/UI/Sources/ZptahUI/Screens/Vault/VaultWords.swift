@@ -13,6 +13,8 @@ struct VaultNotice {
         switch failure {
         case .passkeyCancelled:
             VaultNotice(icon: .fingerprint, title: "Passkey was cancelled", subtitle: saving ? "Not saved. Try again to continue." : "Try again to continue.", style: .warning)
+        case .notConfirmed: VaultNotice(icon: .fingerprint, title: "Not confirmed", subtitle: "The passkey check did not go through. Nothing was changed.", style: .warning)
+        case .cleared: VaultNotice(icon: .lock, title: "The value was cleared", subtitle: "zptah was left or lost the link meanwhile. Not saved: type it again.", style: .warning)
         case .rateLimited: VaultNotice(icon: .hourglass, title: "Too many attempts", subtitle: "Wait a few minutes, then try again.", style: .warning)
         case .gone: VaultNotice(icon: .trash, title: saving ? "This entry is gone" : "That entry is gone", subtitle: "It was deleted on another device.", style: saving ? .danger : .warning)
         case .updateNeeded: VaultNotice(icon: .cloudDownload, title: "Update zptah on the computer", subtitle: "Its version has no vault for phones.", style: .warning)
@@ -22,7 +24,9 @@ struct VaultNotice {
         case .lostControl: VaultNotice(icon: .eye, title: "This phone lost Control", subtitle: "\(computer) has to allow it again.", style: .warning)
         case .full: VaultNotice(icon: .key, title: "The vault is full", subtitle: "It holds at most 500 entries.", style: .danger)
         case .notSaved: VaultNotice(icon: .warning, title: "Could not save the entry", subtitle: "Check \(computer), then try again.", style: .danger)
+        case .notDeleted: VaultNotice(icon: .warning, title: "Not deleted", subtitle: "Check \(computer), then try again.", style: .danger)
         case .maybeSaved: VaultNotice(icon: .warning, title: "It may have been saved", subtitle: "The answer was lost. Check the list before saving again.", style: .warning)
+        case .maybeDeleted: VaultNotice(icon: .warning, title: "It may have been deleted", subtitle: "The answer was lost. Look at the list before you try again.", style: .warning)
         case .field(let errors):
             errors.name?.contains("already exists") == true
                 ? VaultNotice(icon: .warning, title: "This name is already used", subtitle: "Give the entry another name.", style: .danger)

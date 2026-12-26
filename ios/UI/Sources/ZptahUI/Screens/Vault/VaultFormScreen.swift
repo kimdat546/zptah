@@ -18,7 +18,7 @@ struct VaultFormScreen: View {
     }
     private var adding: Bool { id == nil }
     /// A changed value or site needs a passkey; without one those boxes are off.
-    private var locked: Bool { !adding && !store.canUseVaultPasskey }
+    private var locked: Bool { !adding && !store.canChangeVault }
 
     var body: some View {
         let dirty = vault.draft.differs(from: entry)

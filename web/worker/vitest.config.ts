@@ -25,6 +25,7 @@ export default defineConfig(async () => {
             RP_ORIGIN: "http://localhost:8787",
             // Off in wrangler.jsonc; test/handoff.test.ts turns it off again for its own checks.
             APP_HANDOFF: "on",
+            APP_HANDOFF_ACTIONS: "mono-reset,mono-delete,mono-browser,device-confirm,vault,vault-reveal",
             // Secrets are not in wrangler.jsonc; obviously fake values for the tests.
             VAPID_PRIVATE_KEY: "test-vapid-private-key",
             RECOVERY_PEPPER: "test-recovery-pepper",

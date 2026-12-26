@@ -96,8 +96,12 @@ final class WorkerAPI {
     // MARK: The confirmation page (web/docs/app-handoff.md)
 
     /// A server without it, or with it turned off, answers 404.
-    func handoffOffered() async throws -> Bool {
-        do { return try await call("GET", "/api/auth/app")["enabled"] as? Bool == true } catch let error as APIError where error.status == 404 { return false }
+    /// `features` names what it takes from the app besides sign-in, more projects and Full access; an older server names none.
+    func handoffOffered() async throws -> (on: Bool, features: Set<String>) {
+        do {
+            let json = try await call("GET", "/api/auth/app")
+            return json["enabled"] as? Bool == true ? (true, Set(json["features"] as? [String] ?? [])) : (false, [])
+        } catch let error as APIError where error.status == 404 { return (false, []) }
     }
 
     func startSignIn(challenge: String) async throws -> String {
@@ -109,14 +113,18 @@ final class WorkerAPI {
         _ = try await exchange("/api/auth/app/exchange", proof)
     }
 
-    func startAction(_ action: String, desktopId: String, deviceId: String, monoId: String?, challenge: String) async throws -> String {
+    func startAction(_ action: String, desktopId: String, deviceId: String, monoId: String?, targetDeviceId: String?, entryId: String?, challenge: String) async throws -> String {
         var body = ["client": Self.client, "challenge": challenge, "action": action, "desktopId": desktopId, "deviceId": deviceId]
         if let monoId { body["monoId"] = monoId }
+        if let targetDeviceId { body["targetDeviceId"] = targetDeviceId }
+        if let entryId { body["entryId"] = entryId }
         return try Self.request(try await call("POST", "/api/app/actions/start", body: body))
     }
 
-    func exchangeAction(_ proof: WebHandoff.Proof) async throws -> String {
-        guard let ticket = try await exchange("/api/app/actions/exchange", proof)["ticket"] as? String else {
+    /// The answer has to be for the action that was asked for.
+    func exchangeAction(_ proof: WebHandoff.Proof, for action: String) async throws -> String {
+        let answer = try await exchange("/api/app/actions/exchange", proof)
+        guard answer["action"] as? String == action, let ticket = answer["ticket"] as? String else {
             throw APIError(status: 0, code: "invalid", message: "Unexpected confirmation answer")
         }
         return ticket

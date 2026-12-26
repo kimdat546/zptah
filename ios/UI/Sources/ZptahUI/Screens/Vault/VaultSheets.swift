@@ -48,11 +48,11 @@ struct VaultSheetView: View {
                         .padding(.top, 14)
                 }
             } buttons: {
-                Button { store.wait("vault") { await store.deleteVaultEntry(entry) } } label: {
+                Button { store.wait("vault", doing: "Deleting \(HiddenText.name(entry.name))") { await store.deleteVaultEntry(entry) } } label: {
                     Label { Text(vault.problem == nil ? "Delete with passkey" : "Try again") } icon: { Icon(vault.problem == nil ? .fingerprint : .refresh, size: 18) }
                 }
                 .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
-                .disabled(vault.saving || !store.canWriteVault || !store.canUseVaultPasskey)
+                .disabled(vault.saving || !store.canWriteVault || !store.canChangeVault)
                 secondary("Keep it")
             }
         }
