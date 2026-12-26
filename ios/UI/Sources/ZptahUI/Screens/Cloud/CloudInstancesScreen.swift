@@ -31,7 +31,7 @@ struct CloudInstancesScreen: View {
             } else if let failure = state.listFailure {
                 Banner(icon: .cloudOff, title: "Could not load the instances", subtitle: failure, style: .danger)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
             if list?.instances.isEmpty == false || state.listFailure != nil {
                 SettingsCard {
@@ -102,7 +102,7 @@ struct CloudInstancesScreen: View {
         switch button {
         case .stop: store.cloud.sheet = .stop(instance)
         case .resume: store.cloud.sheet = .resume(instance)
-        case .checkAgain: Task { await store.checkCloudAgain(instance.id) }
+        case .checkAgain: store.wait("read/cloud") { await store.checkCloudAgain(instance.id) }
         case .steps:
             if let session = instance.sessions.first { store.open(ChatRef(.session, id: session.id, title: session.title)) }
         }

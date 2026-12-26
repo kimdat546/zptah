@@ -122,7 +122,7 @@ struct WidgetSettingsScreen: View {
             .modifier(Grouped())
             Button {
                 refreshing = true
-                Task {
+                store.wait("widgets") {
                     await backend?.refreshWidgets()
                     load()
                     refreshing = false

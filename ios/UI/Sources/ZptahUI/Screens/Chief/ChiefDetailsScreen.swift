@@ -7,7 +7,6 @@ struct ChiefDetailsScreen: View {
     @State private var machines: [ChiefMachine] = []
     @State private var off = false
     @State private var failure: String?
-    @State private var reload = 0
     @State private var naming = false
     /// Holds the models the Chief can run.
     @State private var box = ChatStore(ChatRef(.mono, id: Chief.id, title: "Chief"))
@@ -15,20 +14,21 @@ struct ChiefDetailsScreen: View {
     var body: some View {
         let name = profile?.name ?? store.chief?.name ?? "Chief"
         Page(title: name, subtitle: off ? store.computer.name : "Beta · \(store.computer.name)",
-             action: off ? nil : (.refresh, "Refresh", { reload += 1 })) {
+             action: off ? nil : (.refresh, "Refresh", { store.wait("read/chief", load) })) {
             if off {
                 unavailable
             } else if let profile {
-                content(profile)
+                content((store.changes.choices(under: "chief/set/", as: ChiefChange.self) + store.changes.choices(under: "chief/set/", as: [ChiefChange].self).flatMap { $0 })
+                    .reduce(profile) { $0.applying($1) })
             } else if let failure {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger)
+                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { store.wait("read/chief", load) }
             } else {
                 HStack(spacing: 8) { Spinner(); Text("Asking \(store.computer.name)…").type(.meta, Tone.muted) }.frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .task(id: reload) { await load() }
+        .task { await load() }
         .bottomSheet(isPresented: $naming, height: 420) {
-            if let profile { ChiefNameSheet(store: store, profile: profile) { naming = false; if let saved = $0 { self.profile = saved } } }
+            if let profile { ChiefNameSheet(profile: profile) { naming = false; rename($0) } }
         }
     }
 
@@ -94,6 +94,7 @@ struct ChiefDetailsScreen: View {
                 Card {
                     Button { naming = true } label: { ListRow(icon: .palette, title: "Name and look", value: profile.name) }
                         .buttonStyle(RowButtonStyle())
+                        .pending("chief/set/name")
                     RowDivider()
                     model(profile)
                     RowDivider()
@@ -119,26 +120,40 @@ struct ChiefDetailsScreen: View {
         } label: {
             ListRow(icon: .sparkle, title: "Model", value: value)
         }
+        .pending("chief/set/model")
+    }
+
+    /// Reads the Chief again, to see whether the changes were made.
+    private func has(_ changed: [ChiefChange], _ backend: any ChiefBackend) async throws -> Bool {
+        guard let now = try await backend.chiefProfile() else { throw BackendError("The Chief is off") }
+        profile = now
+        return changed.allSatisfy { now.applying($0) == now }
+    }
+
+    private func rename(_ changed: [ChiefChange]) {
+        guard store.canAnswerNow, let backend = store.chiefBackend, !changed.isEmpty else { return }
+        store.perform("chief/set/name", choice: changed, failed: "The name and look were not saved", check: { try await has(changed, backend) }) {
+            for change in changed { profile = try await backend.updateChief(change) }
+        }
     }
 
     private func save(_ change: ChiefChange) {
-        guard store.canAnswerNow, let backend = store.chiefBackend else { store.toast = "\(store.computer.name) cannot be changed from here now"; return }
-        Task {
-            do { profile = try await backend.updateChief(change) } catch { store.toast = error.localizedDescription }
+        guard store.canAnswerNow, let backend = store.chiefBackend else { store.toast = store.cannotChange; return }
+        store.perform("chief/set/\(change.field)", choice: change, failed: "The Chief was not changed", check: { try await has([change], backend) }) {
+            profile = try await backend.updateChief(change)
         }
     }
 }
 
 private struct ChiefNameSheet: View {
-    let store: AppStore
-    let close: (ChiefProfile?) -> Void
+    /// With what was changed, nothing on Cancel. The page saves it and shows it waiting.
+    let close: ([ChiefChange]) -> Void
     @State private var name: String
     @State private var look: MonoLook
     private let was: ChiefProfile
     @FocusState private var typing: Bool
 
-    init(store: AppStore, profile: ChiefProfile, close: @escaping (ChiefProfile?) -> Void) {
-        self.store = store
+    init(profile: ChiefProfile, close: @escaping ([ChiefChange]) -> Void) {
         self.close = close
         was = profile
         _name = State(initialValue: profile.name)
@@ -147,24 +162,13 @@ private struct ChiefNameSheet: View {
 
     var body: some View {
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        SheetScaffold(title: "Name and look", done: "Save", canDone: !trimmed.isEmpty, cancel: ("Cancel", { close(nil) }), onDone: save) {
+        SheetScaffold(title: "Name and look", done: "Save", canDone: !trimmed.isEmpty, cancel: ("Cancel", { close([]) }), onDone: save) {
             MonoLookPicker(name: $name, look: $look, focus: $typing)
         }
     }
 
     private func save() {
-        guard let backend = store.chiefBackend else { close(nil); return }
         let trimmed = name.trimmingCharacters(in: .whitespaces)
-        Task {
-            do {
-                var saved: ChiefProfile?
-                if trimmed != was.name { saved = try await backend.updateChief(.name(trimmed)) }
-                if look != was.look { saved = try await backend.updateChief(.look(look)) }
-                close(saved)
-            } catch {
-                store.toast = error.localizedDescription
-                close(nil)
-            }
-        }
+        close((trimmed != was.name ? [.name(trimmed)] : []) + (look != was.look ? [.look(look)] : []))
     }
 }

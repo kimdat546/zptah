@@ -28,7 +28,7 @@ struct VaultSheetView: View {
             } buttons: {
                 primary("Continue with passkey") {
                     vault.sheet = nil
-                    Task { await store.takeVaultValue(entry, use: use) }
+                    store.wait("vault", doing: "Asking for the value") { await store.takeVaultValue(entry, use: use) }
                 }
                 secondary("Cancel")
             }
@@ -48,7 +48,7 @@ struct VaultSheetView: View {
                         .padding(.top, 14)
                 }
             } buttons: {
-                Button { Task { await store.deleteVaultEntry(entry) } } label: {
+                Button { store.wait("vault") { await store.deleteVaultEntry(entry) } } label: {
                     Label { Text(vault.problem == nil ? "Delete with passkey" : "Try again") } icon: { Icon(vault.problem == nil ? .fingerprint : .refresh, size: 18) }
                 }
                 .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
@@ -73,7 +73,7 @@ struct VaultSheetView: View {
             } buttons: {
                 primary("Save with passkey") {
                     vault.sheet = nil
-                    Task { await store.saveVaultForm(editing: entry) }
+                    store.wait("vault", doing: "Saving the entry") { await store.saveVaultForm(editing: entry) }
                 }
                 secondary("Go back")
             }

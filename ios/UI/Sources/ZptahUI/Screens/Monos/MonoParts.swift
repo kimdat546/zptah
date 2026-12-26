@@ -9,13 +9,14 @@ struct Loading<Value: Sendable, Content: View>: View {
     @Binding var value: Value?
     @ViewBuilder let content: (Value) -> Content
     @State private var failure: String?
+    @State private var again = 0
 
     var body: some View {
         Group {
             if let value {
                 content(value)
             } else if let failure {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger)
+                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { again += 1 }
             } else {
                 HStack(spacing: 8) {
                     Spinner()
@@ -24,7 +25,7 @@ struct Loading<Value: Sendable, Content: View>: View {
                 .frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .task(id: key) {
+        .task(id: [key, again]) {
             guard let backend = store.monosBackend else { failure = "Not available on this computer."; return }
             failure = nil
             do {
@@ -89,19 +90,32 @@ struct FootNote: View {
 }
 
 extension AppStore {
-    /// Runs one change to a Mono and says how it went.
-    func monoChange(_ done: String? = nil, _ action: @escaping (any MonosBackend) async throws -> Void) {
-        guard canAnswerNow, let backend = monosBackend else { toast = "\(computer.name) cannot be changed from here now"; return }
-        Task {
-            do {
-                try await action(backend)
-                if let done { succeeded = done; toast = done }
-            } catch {
-                toast = error.localizedDescription
-            }
-            monoChanges += 1
+    /// Runs one change to a Mono. The open pages of the Mono read again when it has ended.
+    @discardableResult
+    func monoChange(_ key: String, choice: AnyHashable? = nil, doing: String? = nil, done: String? = nil, failed: String,
+                    check: ((any MonosBackend) async throws -> Bool)? = nil, applied: (() -> Void)? = nil,
+                    _ action: @escaping (any MonosBackend) async throws -> Void) -> Task<Void, Never>? {
+        guard canAnswerNow, let backend = monosBackend else { toast = cannotChange; return nil }
+        return perform(key, choice: choice, doing: doing, done: done, failed: failed, check: check.map { check in { try await check(backend) } },
+                       applied: applied, finished: { [weak self] _ in self?.monoChanges += 1 }) { try await action(backend) }
+    }
+
+    /// Changes settings of a Mono, in order. They show at once on its page, laid over what the computer has.
+    @discardableResult
+    func updateMono(_ id: String, _ changed: [MonoChange], failed: String, applied: (() -> Void)? = nil) -> Task<Void, Never>? {
+        guard let first = changed.first else { return nil }
+        return monoChange("mono/\(id)/\(first.field)", choice: changed, failed: failed, check: { [weak self] backend in
+            guard let self else { return false }
+            try await self.reread()
+            let now = try await backend.details(of: id)
+            return changed.allSatisfy { change in now.applying(change) == now && self.mono(id).map { $0.applying(change) == $0 } == true }
+        }, applied: applied) { backend in
+            for change in changed { try await backend.update(change, mono: id) }
         }
     }
+
+    /// What was chosen for this Mono and is on its way.
+    func chosen(for mono: String) -> [MonoChange] { changes.choices(under: "mono/\(mono)/", as: [MonoChange].self).flatMap { $0 } }
 }
 
 extension View {

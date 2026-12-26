@@ -26,6 +26,7 @@ struct NoComputers: View {
 /// S13 as a whole screen, for the app before a computer is chosen.
 public struct NoComputersView: View {
     let retry: () async -> Void
+    @State private var waits = false
 
     public init(retry: @escaping () async -> Void) { self.retry = retry }
 
@@ -33,7 +34,7 @@ public struct NoComputersView: View {
         ScrollView {
             VStack(alignment: .leading, spacing: 0) {
                 Text("Home").type(.display).accessibilityAddTraits(.isHeader)
-                NoComputers(retry: { Task { await retry() } }).padding(.top, 96)
+                NoComputers(retry: { waits = true; Task { await retry(); waits = false } }).environment(\.isPending, waits).padding(.top, 96)
             }
             .padding(.horizontal, Metric.margin)
             .padding(.top, 15)

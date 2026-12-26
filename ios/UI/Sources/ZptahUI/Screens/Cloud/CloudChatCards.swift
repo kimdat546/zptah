@@ -101,7 +101,7 @@ struct CloudChatCards: View {
             let stops = action.kind == .stop
             if store.cloudUnknown(action) {
                 Banner(icon: .warning, title: "Not known whether it \(stops ? "stopped" : "started")", subtitle: "Check again.", style: .warning,
-                       action: "Check again", run: { if let id = store.cloudID(of: chat) { Task { await store.checkCloudAgain(id) } } })
+                       action: "Check again", run: { if let id = store.cloudID(of: chat) { store.wait("read/cloud") { await store.checkCloudAgain(id) } } })
             } else if stops {
                 Banner(icon: .stop, title: report?.text ?? "Stop requested", subtitle: "Waiting for \(computer) to report it. It may still bill.", style: .info,
                        action: report == .stillRunning && control ? "Stop" : nil, run: acts ? { stop() } : nil)

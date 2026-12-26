@@ -83,7 +83,7 @@ struct ChiefCard: View {
         guard let backend = store.chiefBackend, !busy else { return }
         busy = true
         failure = nil
-        Task {
+        store.wait("chief/command/\(proposal.id)") {
             defer { busy = false }
             do {
                 let answered = try await backend.chief(action, on: proposal)

@@ -24,6 +24,8 @@ struct IntegrationsScreen: View {
                 FootNote("Payments still ask on trusted sites. Tokens, channels and trusted sites are changed on the computer.").padding(.top, 14)
             } else if read {
                 EmptyState(icon: .computer, title: "Not on the phone yet", message: "See Slack, Dot and trusted sites on \(store.computer.name).").padding(.top, 80)
+            } else {
+                LoadingRows(computer: store.computer.name)
             }
         }
         .task {

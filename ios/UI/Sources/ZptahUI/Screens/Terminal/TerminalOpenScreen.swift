@@ -56,7 +56,7 @@ struct TerminalOpenScreen: View {
         } label: {
             ListRow(icon: .folder, title: title, value: value)
         }
-        .buttonStyle(RowButtonStyle())
+        .buttonStyle(RowButtonStyle.Look())
     }
 
     /// One tap is one passkey check and one terminal.
@@ -65,7 +65,7 @@ struct TerminalOpenScreen: View {
         guard !state.busy, let backend = store.terminalBackend else { return }
         state.busy = true
         state.refusal = nil
-        Task {
+        store.wait("terminal") {
             defer { state.busy = false }
             do {
                 let id = try await backend.openTerminal(project: project, folder: folder)

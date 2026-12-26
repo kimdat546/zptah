@@ -68,6 +68,12 @@ public final class SampleBackend: Backend {
     public var sampleCloudStoppedElsewhere = false
     /// The answers to "New session" are lost, or refused.
     public var sampleStartLost = false
+    /// See `SampleAnswer`.
+    public var sampleAnswers: [SampleAnswer] = []
+    public var sampleAnswerAfter: Duration = .zero
+    var sampleSilent = false
+    /// How many changes were asked.
+    var sampleAsked = 0
     var sampleStartRefused: String?
     var sampleSelection = PhoneSelection.sample
     var sampleCloud = CloudList(instances: [

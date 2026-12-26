@@ -10,7 +10,7 @@ struct SecurityScreen: View {
     var body: some View {
         let now = store.clock()
         Page(title: "Security", subtitle: "Your account") {
-            if let problem = account.problem { AccountProblem(problem: problem) { Task { await load() } } }
+            if let problem = account.problem { AccountProblem(problem: problem) { store.wait("read/account", load) } }
             if let passkeys = account.passkeys {
                 SectionLabel(title: "Passkeys", link: canUsePasskey ? "Add" : nil) { store.accountChange("Passkey added") { try await $0.addPasskey(); account.passkeys = try await $0.passkeys() } }
                 RowGroup(passkeys) { passkey in
@@ -20,6 +20,7 @@ struct SecurityScreen: View {
                     .buttonStyle(RowButtonStyle())
                 }
             }
+            if account.passkeys == nil, account.problem == nil { LoadingRows(computer: "the server") }
             if canUsePasskey {
                 SectionLabel(title: "Recovery codes").padding(.top, 18)
                 Button { account.sheet = .replaceCodes } label: { ListRow(icon: .key, title: "Make new codes", subtitle: "10 one-time codes, old ones stop") }

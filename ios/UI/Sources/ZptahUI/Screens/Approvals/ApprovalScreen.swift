@@ -207,14 +207,7 @@ struct ApprovalScreen: View {
     }
 
     private func requestControl() {
-        Task {
-            do {
-                try await store.composer?.requestControl()
-                store.toast = "Confirm it on \(store.computer.name)"
-            } catch {
-                store.toast = error.localizedDescription
-            }
-        }
+        store.requestControl()
     }
 }
 

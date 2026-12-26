@@ -225,6 +225,13 @@ final class LinkBackend: Backend {
         await model.refreshWorkspace()
     }
 
+    func reread() async throws {
+        let before = model.workspaceAt
+        await refresh()
+        guard let read = model.workspaceAt, read != before, !model.workspaceFailed else { throw BackendError("\(store.computer.name) did not send its list") }
+        sync()
+    }
+
     func switchComputer() { model.switchTo(nil) }
 
     /// The machines the Chief reads, for what is known about linked computers. Empty without a Chief.

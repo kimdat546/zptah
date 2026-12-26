@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// The pill buttons: full width in a card or a sheet, or as wide as their text.
-struct PillButtonStyle: ButtonStyle {
+struct PillButtonStyle: PrimitiveButtonStyle {
     enum Variant { case primary, secondary, destructive, warning, ghost }
 
     var variant: Variant = .primary
@@ -11,16 +11,26 @@ struct PillButtonStyle: ButtonStyle {
     var padding: CGFloat = 18
 
     func makeBody(configuration: Configuration) -> some View {
-        PillButtonBody(style: self, configuration: configuration)
+        WaitingButton(configuration: configuration, style: Look(style: self))
+    }
+
+    /// Only the look, for a control that opens something by itself (a share link).
+    struct Look: ButtonStyle {
+        let style: PillButtonStyle
+        func makeBody(configuration: Configuration) -> some View { PillButtonBody(style: style, configuration: configuration) }
     }
 
     private struct PillButtonBody: View {
         let style: PillButtonStyle
-        let configuration: Configuration
+        let configuration: ButtonStyleConfiguration
         @Environment(\.isEnabled) private var isEnabled
+        @Environment(\.isPending) private var isPending
 
         var body: some View {
-            configuration.label
+            HStack(spacing: 8) {
+                if isPending { Spinner().accessibilityLabel("Waiting") }
+                configuration.label
+            }
                 .type(.button, foreground)
                 .multilineTextAlignment(.center)
                 .padding(.horizontal, style.padding)
@@ -30,7 +40,7 @@ struct PillButtonStyle: ButtonStyle {
                 .contentShape(Capsule())
                 // Dimmed as one picture, so the words do not fade into their own button.
                 .compositingGroup()
-                .opacity(isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .opacity(isPending ? 0.7 : isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
         }
 
         private var foreground: Color {
@@ -56,18 +66,30 @@ struct PillButtonStyle: ButtonStyle {
 }
 
 /// Fades a pressed row or link; nothing else moves.
-struct PressableStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
+struct PressableStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { WaitingButton(configuration: configuration, style: Look()) }
+
+    private struct Look: ButtonStyle {
+        @Environment(\.isPending) private var isPending
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label.opacity(isPending ? 0.25 : configuration.isPressed ? 0.6 : 1)
+                .overlay { if isPending { Spinner().accessibilityLabel("Waiting") } }
+        }
     }
 }
 
 /// A row in a group: the pressed row lights up edge to edge.
-struct RowButtonStyle: ButtonStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .contentShape(Rectangle())
-            .background(configuration.isPressed ? Color.white.opacity(0.05) : .clear)
+struct RowButtonStyle: PrimitiveButtonStyle {
+    func makeBody(configuration: Configuration) -> some View { WaitingButton(configuration: configuration, style: Look()) }
+
+    /// Only the look, for a menu, which opens by itself.
+    struct Look: ButtonStyle {
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .contentShape(Rectangle())
+                .background(configuration.isPressed ? Color.white.opacity(0.05) : .clear)
+        }
     }
 }
 
@@ -92,14 +114,23 @@ struct GlassIconButton: View {
     }
 }
 
-struct GlassButtonStyle<S: InsettableShape>: ButtonStyle {
+struct GlassButtonStyle<S: InsettableShape>: PrimitiveButtonStyle {
     let shape: S
-    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    func makeBody(configuration: Configuration) -> some View {
-        configuration.label
-            .background(configuration.isPressed ? Tone.glassPressed : .clear, in: shape)
-            .glass(shape, elevation: .button)
-            .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+    func makeBody(configuration: Configuration) -> some View { WaitingButton(configuration: configuration, style: Look(shape: shape)) }
+
+    private struct Look: ButtonStyle {
+        let shape: S
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
+        @Environment(\.isPending) private var isPending
+
+        func makeBody(configuration: Configuration) -> some View {
+            configuration.label
+                .opacity(isPending ? 0 : 1)
+                .overlay { if isPending { Spinner(size: 20).foregroundStyle(Tone.text).accessibilityLabel("Waiting") } }
+                .background(configuration.isPressed ? Tone.glassPressed : .clear, in: shape)
+                .glass(shape, elevation: .button)
+                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+        }
     }
 }

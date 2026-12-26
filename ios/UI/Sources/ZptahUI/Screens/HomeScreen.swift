@@ -96,7 +96,7 @@ struct HomeScreen: View {
                 VStack(spacing: 10) {
                     Button { store.path.append(.pairing(.selection)) } label: { Label { Text("Choose projects") } icon: { Icon(.folder, size: 18) } }
                         .buttonStyle(PillButtonStyle(height: 50))
-                    Button("Refresh") { Task { await store.backend?.refresh() } }.buttonStyle(PillButtonStyle(variant: .ghost))
+                    Button("Refresh") { store.wait("read/workspace") { await store.backend?.refresh() } }.buttonStyle(PillButtonStyle(variant: .ghost))
                 }
                 .padding(.top, 24)
             } else {
@@ -115,7 +115,7 @@ struct HomeScreen: View {
         EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not load your workspace", message: "\(store.computer.name) is connected but did not answer. Try again.")
             .padding(.top, 43)
         VStack(spacing: 10) {
-            Button { Task { await store.backend?.refresh() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
+            Button { store.wait("read/workspace") { await store.backend?.refresh() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
                 .buttonStyle(PillButtonStyle(height: 50))
             Button("Switch computer") {
                 if store.computersBackend != nil { store.sessionSheet = .switchComputer } else { store.backend?.switchComputer() }
@@ -128,7 +128,7 @@ struct HomeScreen: View {
     private func skeleton(_ title: String, rows: Int) -> some View {
         VStack(alignment: .leading, spacing: 0) {
             SectionLabel(title: title)
-            RowGroup(Array(0..<rows), id: \.self) { _ in SkeletonRow() }
+            LoadingRows(count: rows, computer: store.computer.name)
         }
         .accessibilityElement(children: .ignore)
         .accessibilityLabel("Loading \(title)")

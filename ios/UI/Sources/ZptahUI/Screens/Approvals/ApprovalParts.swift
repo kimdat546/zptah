@@ -8,7 +8,7 @@ struct AnswerStatusBanner: View {
     var body: some View {
         switch state {
         case .new: Banner(icon: .timer, title: "New request", subtitle: "Buttons unlock in a moment.", style: .info)
-        case .sent: Banner(icon: .spinner, title: "Answer sent", subtitle: "Waiting for \(computer).", style: .info)
+        case .sent: Banner(icon: .spinner, title: "Sending your answer", subtitle: "Waiting for \(computer).", style: .info)
         case .unconfirmed: Banner(icon: .warning, title: "Could not confirm the answer", subtitle: "It may have reached \(computer).", style: .warning)
         case .gone: Banner(icon: .success, title: "No longer waiting", subtitle: "Someone already answered it.", style: .success)
         case .linkLost: Banner(icon: .wifiOff, title: "The link was interrupted", subtitle: "Approvals unlock when it is back.", style: .danger)

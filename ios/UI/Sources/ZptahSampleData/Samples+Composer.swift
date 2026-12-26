@@ -171,6 +171,7 @@ extension SampleBackend: ComposerBackend {
     }
 
     public func loadCatalog(_ chat: ChatStore) async throws {
+        try readable()
         // The settings of a Mono (S49) show another access than the chats do.
         let editing = if case .monos(.edit) = store.path.last { true } else { false }
         if chat.ref.kind == .mono, chat.catalog == nil { chat.catalog = monoCatalogs[chat.ref.id] }
@@ -182,6 +183,13 @@ extension SampleBackend: ComposerBackend {
     }
 
     public func configure(_ change: SessionChange, in chat: ChatStore) async throws {
+        // Lost or not, the computer has it: a page learns it only by asking.
+        var known = chat.catalog
+        try await answered { set(change, in: chat); swap(&known, &chat.catalog) }
+        chat.catalog = known
+    }
+
+    private func set(_ change: SessionChange, in chat: ChatStore) {
         switch change {
         case .model(let id, _): chat.catalog?.model = id
         case .setting(let key, let value): chat.catalog?.settings[key] = value

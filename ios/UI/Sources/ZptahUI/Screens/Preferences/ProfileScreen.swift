@@ -9,7 +9,7 @@ struct ProfileScreen: View {
     var body: some View {
         let profile = account.profile
         Page(title: "Profile") {
-            if let problem = account.problem { AccountProblem(problem: problem) { Task { await load() } } }
+            if let problem = account.problem { AccountProblem(problem: problem) { store.wait("read/account", load) } }
             VStack(spacing: 0) {
                 Button { account.sheet = .displayName } label: { ListRow(icon: .user, title: "Display name", value: profile?.displayName) }
                     .buttonStyle(RowButtonStyle())
@@ -18,6 +18,7 @@ struct ProfileScreen: View {
                 ListRow(icon: .account, title: "Handle", value: profile?.handle, trailing: .none)
             }
             .modifier(Grouped())
+            .environment(\.isPending, profile == nil && account.problem == nil)
             FootNote("Your handle identifies you to the people you invite. It cannot be changed.").padding(.top, 10)
             VStack(spacing: 0) {
                 Button { store.path.append(.preferences(.invites)) } label: {

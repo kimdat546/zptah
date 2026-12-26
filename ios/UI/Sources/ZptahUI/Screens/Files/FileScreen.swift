@@ -22,7 +22,7 @@ struct FileScreen: View {
                 case .loading:
                     Spinner(size: 28).foregroundStyle(Tone.muted).frame(maxWidth: .infinity).padding(.top, 80).accessibilityLabel("Loading the file")
                 case .failed(let failure):
-                    FileProblem(store: store, ref: ref, path: path, failure: failure) { Task { await load() } }
+                    FileProblem(store: store, ref: ref, path: path, failure: failure) { store.wait("read/file", load) }
                 case .value(let file):
                     viewer(file)
                 }

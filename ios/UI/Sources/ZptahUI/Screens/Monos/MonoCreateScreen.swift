@@ -190,7 +190,7 @@ struct MonoCreateScreen: View {
         let name = trimmed
         creating = true
         failure = nil
-        Task {
+        store.wait("mono/create") {
             defer { creating = false }
             do {
                 let made = try await backend.createMono(name: name, look: look, projects: projects, setup: setup)
@@ -268,7 +268,7 @@ struct MonoCreateBrowserScreen: View {
 
     private func turnOn() {
         guard let chosen = profile ?? browser?.profiles.first?.id else { return }
-        store.monoChange("Browser is on") { backend in
+        store.monoChange("mono/\(mono)/browser", doing: "Turning on the browser", done: "Browser is on", failed: "The browser was not turned on", check: { try await $0.browser(of: mono).enabled }) { backend in
             _ = try await backend.change(.profile(chosen), browserOf: mono)
             _ = try await backend.change(.enabled(true), browserOf: mono)
         }

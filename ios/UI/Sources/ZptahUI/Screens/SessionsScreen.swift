@@ -17,7 +17,7 @@ struct SessionsScreen: View {
         TabScreen(store: store, title: "Sessions", topRequest: topRequest) {
             ConnectionBanner(store: store)
             if !store.loaded {
-                RowGroup(Array(0..<7), id: \.self) { _ in SkeletonRow() }.padding(.top, 14).accessibilityElement(children: .ignore).accessibilityLabel("Loading sessions")
+                LoadingRows(count: 7, computer: store.computer.name).padding(.top, 14).accessibilityElement(children: .ignore).accessibilityLabel("Loading sessions")
             } else {
                 chips.padding(.top, 14)
                 if store.sessions.isEmpty {
@@ -129,7 +129,7 @@ struct SessionsScreen: View {
 
     @ViewBuilder private func more(_ project: ProjectSummary, _ older: OlderSessions?) -> some View {
         if older?.failed == true {
-            failedMore { Task { await store.sessionsBackend?.loadOlder(project) } }
+            failedMore { store.wait("read/older/\(project.id)") { await store.sessionsBackend?.loadOlder(project) } }
         } else if store.sessionsBackend != nil, older?.hasMore != false, !store.sessionFilter.workingOnly {
             loadingMore.task(id: "\(project.id)/\(older?.offset ?? 0)") { await store.sessionsBackend?.loadOlder(project) }
         }

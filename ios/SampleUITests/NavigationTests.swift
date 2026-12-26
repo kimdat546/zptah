@@ -74,6 +74,49 @@ final class NavigationTests: XCTestCase {
         }
     }
 
+    /// The model of a Mono: chosen, refused, tried again, confirmed.
+    func testAModelChangeShowsThatItWaitsAndWhyItFailed() {
+        launch("-screen", "s49", "-answers", "refuse,ok", "-answerSeconds", "6")
+        let row = { (text: String) in self.app.buttons.matching(NSPredicate(format: "label BEGINSWITH %@", text)).firstMatch }
+        tapAtRest(row("Model, "))
+        let other = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus' AND isSelected == NO")).firstMatch
+        tapAtRest(other)
+        let waits = app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Opus' AND label ENDSWITH 'waiting'")).firstMatch
+        XCTAssertTrue(waits.waitForExistence(timeout: 2), "the touched row waits")
+        XCTAssertTrue(waits.isSelected, "and shows the choice")
+        shot("model-pending")
+        XCTAssertTrue(app.staticTexts["Waiting for Studio Mac…"].waitForExistence(timeout: 5) || app.otherElements["change-waiting"].exists)
+        shot("model-slow")
+        let again = app.buttons["Try again"].firstMatch
+        XCTAssertTrue(again.waitForExistence(timeout: 8))
+        XCTAssertFalse(other.isSelected, "the old model is back")
+        shot("model-refused")
+        again.tap()
+        XCTAssertTrue(waits.waitForExistence(timeout: 2))
+        app.buttons["Done"].firstMatch.tap()
+        XCTAssertTrue(app.buttons.matching(NSPredicate(format: "label BEGINSWITH 'Model, ' AND label ENDSWITH 'waiting'")).firstMatch.waitForExistence(timeout: 3), "the row under the sheet waits too")
+        shot("model-row-pending")
+        let done = XCTNSPredicateExpectation(predicate: NSPredicate { _, _ in row("Model, ").label.hasPrefix("Model, Opus") && !row("Model, ").label.hasSuffix("waiting") }, object: nil)
+        XCTAssertEqual(XCTWaiter.wait(for: [done], timeout: 10), .completed)
+        shot("model-saved")
+    }
+
+    /// A switch, and a sheet that closes at the tap.
+    func testASwitchAndAClosedSheetShowThatTheyWait() {
+        launch("-screen", "s49", "-answers", "refuse", "-answerSeconds", "4")
+        let peers = app.switches.matching(NSPredicate(format: "label BEGINSWITH 'Messages from other Monos'")).firstMatch
+        XCTAssertTrue(peers.waitForExistence(timeout: 5))
+        let was = peers.value as? String
+        tapAtRest(peers)
+        XCTAssertNotEqual(peers.value as? String, was, "it stands where it was put")
+        shot("switch-pending")
+        XCTAssertTrue(app.buttons["Try again"].firstMatch.waitForExistence(timeout: 8))
+        XCTAssertEqual(peers.value as? String, was, "and goes back")
+        shot("switch-refused")
+        app.buttons["Close"].firstMatch.tap()
+        XCTAssertTrue(app.buttons["Try again"].firstMatch.waitForNonExistence(timeout: 3))
+    }
+
     func testTheServerIsWhatWasTyped() {
         launch("-screen", "s21-server")
         app.buttons["Server, zptah.app"].tap()

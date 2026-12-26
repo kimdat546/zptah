@@ -30,14 +30,21 @@ struct MonoTasksScreen: View {
                         .padding(.top, -4)
                 }
             } else if let failure {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger)
+                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { store.wait("read/board", load) }
             } else {
                 HStack(spacing: 8) { Spinner(); Text("Asking \(store.computer.name)…").type(.meta, Tone.muted) }.frame(maxWidth: .infinity, minHeight: 44)
             }
         }
-        .task {
-            guard let backend = store.monosBackend else { return }
-            do { store.monoBoards[mono] = try await backend.board(of: mono) } catch { failure = error.localizedDescription }
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let backend = store.monosBackend else { return }
+        do {
+            store.monoBoards[mono] = try await backend.board(of: mono)
+            failure = nil
+        } catch {
+            failure = error.localizedDescription
         }
     }
 
@@ -46,6 +53,7 @@ struct MonoTasksScreen: View {
             ListRow(icon: icon(task.lane), title: task.title, subtitle: task.line, iconColor: task.lane == .needsYou ? Tone.warning : task.lane == .doing ? Tone.accent : Tone.text)
         }
         .buttonStyle(RowButtonStyle())
+        .pending("mono/\(mono)/task/\(task.id)")
     }
 
     private func icon(_ lane: MonoTask.Lane) -> IconName {
@@ -105,7 +113,8 @@ struct MonoTaskSheet: View {
                     Text(task.about ?? task.line).type(.labelRegular, Tone.soft).padding(.top, 6)
                     if control, task.lane != .closed {
                         Text("Priority").type(.metaMedium, Tone.muted).padding(.horizontal, 4).padding(.top, 16)
-                        Segmented(options: MonoTask.Priority.allCases.map { ($0.rawValue, $0.label) }, selected: task.priority.rawValue) { value in
+                        let chosen: MonoTask.Priority? = if case .priority(let wanted) = store.changes.choice(key, as: MonoTaskChange.self) { wanted } else { nil }
+                        Segmented(options: MonoTask.Priority.allCases.map { ($0.rawValue, $0.label) }, selected: (chosen ?? task.priority).rawValue) { value in
                             if let priority = MonoTask.Priority(rawValue: value), priority != task.priority { change(.priority(priority)) }
                         }
                         .padding(.top, 8)
@@ -131,7 +140,7 @@ struct MonoTaskSheet: View {
                                     .padding(.horizontal, 16).padding(.vertical, 14)
                                     .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))
                                 if let problem = note.problem { Text(problem).type(.meta, Tone.danger).frame(maxWidth: .infinity, alignment: .leading) }
-                                Button(note.adding ? "Adding…" : "Add note") { Task { await note.add(to: id, of: mono, in: store) } }
+                                Button(note.adding ? "Adding…" : "Add note") { store.wait("\(key)/note") { await note.add(to: id, of: mono, in: store) } }
                                     .buttonStyle(PillButtonStyle(height: 40, fillsWidth: false))
                                     .disabled(note.adding || note.trimmed.isEmpty)
                             }
@@ -144,7 +153,7 @@ struct MonoTaskSheet: View {
                             .padding(.top, 8)
                         }
                         Card {
-                            Button { change(task.lane == .closed ? .reopen : .done); store.monoSheet = nil } label: {
+                            Button { change(task.lane == .closed ? .reopen : .done, doing: "Saving the task"); store.monoSheet = nil } label: {
                                 ListRow(icon: task.lane == .closed ? .undo : .success, title: task.lane == .closed ? "Reopen" : "Mark done", trailing: .none)
                             }
                             .buttonStyle(RowButtonStyle())
@@ -160,14 +169,22 @@ struct MonoTaskSheet: View {
             }
         }
         .confirmationDialog("Delete this task?", isPresented: $confirming, titleVisibility: .visible) {
-            Button("Delete", role: .destructive) { change(.delete); store.monoSheet = nil }
+            Button("Delete", role: .destructive) { change(.delete, doing: "Deleting the task"); store.monoSheet = nil }
         } message: {
             Text("It is removed from the board. The Mono can no longer see it.")
         }
     }
 
-    private func change(_ change: MonoTaskChange) {
+    private var key: String { "mono/\(mono)/task/\(id)" }
+
+    /// `doing` when the sheet closes with it.
+    private func change(_ change: MonoTaskChange, doing: String? = nil) {
         let mono = mono, id = id
-        store.monoChange { [store] backend in store.monoBoards[mono] = try await backend.change(change, task: id, of: mono) }
+        store.monoChange(key, choice: change, doing: doing, failed: change == .delete ? "The task was not deleted" : "The task was not changed", check: { [store] backend in
+            let board = try await backend.board(of: mono)
+            store.monoBoards[mono] = board
+            guard let made = board.has(change, task: id) else { throw BackendError("The board does not say") }
+            return made
+        }) { [store] backend in store.monoBoards[mono] = try await backend.change(change, task: id, of: mono) }
     }
 }

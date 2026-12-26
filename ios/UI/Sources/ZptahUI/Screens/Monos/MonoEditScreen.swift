@@ -6,9 +6,8 @@ struct MonoEditScreen: View {
     let mono: String
     @State private var details: MonoDetails?
     @State private var reload = 0
-    /// Counts the reads and the changes made here, so that an answer that comes late does not undo a newer one.
+    /// Counts the reads and the changes confirmed here, so that an answer that comes late does not undo a newer one.
     @State private var reads = 0
-    @State private var saving = 0
     @State private var sheet: Picker?
     /// Holds the model, account and access of the Mono's chat.
     @State private var box: ChatStore
@@ -22,11 +21,11 @@ struct MonoEditScreen: View {
     }
 
     var body: some View {
-        let summary = store.mono(mono)
+        let summary = store.mono(mono).map { store.chosen(for: mono).reduce($0) { $0.applying($1) } }
         Page(title: "Edit Mono", subtitle: "Saves as you change it") {
             if let summary {
                 Loading(store: store, key: reload, load: { try await $0.details(of: mono) }, value: $details) { details in
-                    content(summary, details)
+                    content(summary, store.chosen(for: mono).reduce(details) { $0.applying($1) })
                 }
             } else {
                 MonoBanner(kind: .unavailable)
@@ -48,17 +47,20 @@ struct MonoEditScreen: View {
     }
 
     private func content(_ summary: MonoSummary, _ details: MonoDetails) -> some View {
-        let catalog = box.catalog
+        let catalog = store.catalog(of: box)
         return VStack(alignment: .leading, spacing: 0) {
             Card {
-                button("Name", .edit, summary.name) { sheet = .name }
+                button("Name", .edit, summary.name) { sheet = .name }.pending(key("name"))
                 if let catalog {
                     RowDivider()
-                    MonoModelRows(catalog: catalog, model: catalog.modelLabel, account: catalog.accountLabel, access: catalog.access,
+                    MonoModelRows(chat: box, catalog: catalog, model: catalog.modelLabel, account: catalog.accountLabel, access: catalog.access,
                                   openModel: { sheet = .model }, chooseAccess: { configure(.access($0)) },
                                   chooseFullAccess: { store.monoSheet = .fullAccess(summary) })
                     RowDivider()
                     subsessions(summary, details, catalog)
+                } else {
+                    RowDivider()
+                    ListRow(icon: .sparkle, title: "Model").environment(\.isPending, true)
                 }
             }
             if details.heartbeatMinutes != nil || details.acceptsPeerMessages != nil {
@@ -67,16 +69,17 @@ struct MonoEditScreen: View {
                     if let minutes = details.heartbeatMinutes {
                         Menu {
                             ForEach([0] + details.heartbeatIntervals, id: \.self) { value in
-                                Button(Self.interval(value)) { save(.heartbeat(value)) { $0.heartbeatMinutes = value } }
+                                Button(Self.interval(value)) { if value != minutes { save(.heartbeat(value)) } }
                             }
                         } label: {
                             ListRow(icon: .heart, title: "Heartbeat", subtitle: "Looks for work when nobody writes", value: Self.interval(minutes))
                         }
+                        .pending(key("heartbeat"))
                     }
                     if details.heartbeatMinutes != nil, details.acceptsPeerMessages != nil { RowDivider() }
                     if let accepts = details.acceptsPeerMessages {
                         SwitchRow(icon: .people, title: "Messages from other Monos", subtitle: "Your instructions come first",
-                                  isOn: Binding(get: { accepts }, set: { on in save(.acceptsPeerMessages(on)) { $0.acceptsPeerMessages = on } }))
+                                  isOn: Binding(get: { accepts }, set: { save(.acceptsPeerMessages($0)) }))
                     }
                 }
             }
@@ -103,24 +106,21 @@ struct MonoEditScreen: View {
         let same = "Same as \(summary.name)"
         let value = details.subsessionsModel.map { id in catalog.models.first { $0.id == id }?.name ?? id }
         return Menu {
-            Button(same) { save(.subsessionsInherit) { $0.subsessionsModel = nil } }
+            Button(same) { save(.subsessionsInherit) }
             ForEach(catalog.models) { model in
-                Button(model.name) { save(.subsessions(harness: model.harness, model: model.id)) { $0.subsessionsModel = model.id } }
+                Button(model.name) { save(.subsessions(harness: model.harness, model: model.id)) }
             }
         } label: {
             ListRow(icon: .terminal, title: "Sessions it starts", value: value ?? same)
         }
+        .pending(key("subsessions"))
     }
 
     private var projectsSheet: some View {
         SheetScaffold(title: "Projects", onDone: { sheet = nil }) {
             RowGroup(store.projectList) { project in
-                let on = details?.projectIds.contains(project.id) == true
-                Button {
-                    save(on ? .removeProject(project.id) : .addProject(project.id)) { details in
-                        if on { details.projectIds.removeAll { $0 == project.id } } else { details.projectIds.append(project.id) }
-                    }
-                } label: {
+                let on = details.map { store.chosen(for: mono).reduce($0) { $0.applying($1) } }?.projectIds.contains(project.id) == true
+                Button { save(on ? .removeProject(project.id) : .addProject(project.id)) } label: {
                     ListRow(icon: .folder, title: project.name, trailing: .check(on))
                 }
                 .buttonStyle(RowButtonStyle())
@@ -132,7 +132,7 @@ struct MonoEditScreen: View {
 
     /// Reads the settings again. What could not be read stays as it was.
     private func reread() async {
-        guard saving == 0, let backend = store.monosBackend else { return }
+        guard let backend = store.monosBackend else { return }
         reads += 1
         let mine = reads, shown = box.catalog
         if let composer = store.composer {
@@ -140,33 +140,22 @@ struct MonoEditScreen: View {
             // Not over a choice made in the model sheet while this was on its way.
             if (try? await composer.loadCatalog(fresh)) != nil, mine == reads, box.catalog == shown { box.catalog = fresh.catalog }
         }
-        if details != nil, let next = try? await backend.details(of: mono), mine == reads, saving == 0 { details = next }
+        if details != nil, let next = try? await backend.details(of: mono), mine == reads { details = next }
     }
 
-    /// Shows the new value at once, then what the computer has.
-    private func save(_ change: MonoChange, _ apply: (inout MonoDetails) -> Void) {
-        guard store.canAnswerNow, let backend = store.monosBackend else { return }
-        if var next = details { apply(&next); details = next }
-        reads += 1
-        saving += 1
-        Task {
-            do { try await backend.update(change, mono: mono) } catch {
-                store.toast = error.localizedDescription
-                details = nil
-                reload += 1
-            }
-            saving -= 1
-            store.monoChanges += 1
-        }
+    private func key(_ field: String) -> String { "mono/\(mono)/\(field)" }
+
+    private func save(_ change: MonoChange) {
+        store.updateMono(mono, [change], failed: "The Mono was not changed", applied: {
+            // A read that began before this has the old value.
+            reads += 1
+            details = details?.applying(change)
+        })
     }
 
     private func configure(_ change: SessionChange) {
-        guard let composer = store.composer else { return }
         reads += 1
-        Task {
-            do { try await composer.configure(change, in: box) } catch { store.toast = error.localizedDescription }
-            store.monoChanges += 1
-        }
+        store.configure(change, in: box) { store.monoChanges += 1 }
     }
 }
 
@@ -195,11 +184,8 @@ struct MonoNameSheet: View {
 
     private func save() {
         let name = name.trimmingCharacters(in: .whitespaces)
-        let id = mono.id, old = mono, look = look
-        store.monoChange("Saved") { backend in
-            if name != old.name { try await backend.update(.name(name), mono: id) }
-            if look != old.look { try await backend.update(.look(look), mono: id) }
-        }
+        // The row this was opened from shows it, waiting.
+        store.updateMono(mono.id, (name != mono.name ? [.name(name)] : []) + (look != mono.look ? [.look(look)] : []), failed: "The name and look were not saved")
         close()
     }
 }

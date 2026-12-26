@@ -10,6 +10,8 @@ import Foundation
 public protocol Backend: AnyObject {
     /// Loads or reloads the workspace into the store it was given.
     func refresh() async
+    /// Reads the workspace into the store, and throws when that did not work: to look whether a change was made.
+    func reread() async throws
 
     /// The chat came on screen: keep `chat` up to date until `close`.
     func open(_ chat: ChatStore)
@@ -23,6 +25,10 @@ public protocol Backend: AnyObject {
 
     /// The user wants another computer.
     func switchComputer()
+}
+
+extension Backend {
+    public func reread() async throws { await refresh() }
 }
 
 /// An error with a sentence the user can read.

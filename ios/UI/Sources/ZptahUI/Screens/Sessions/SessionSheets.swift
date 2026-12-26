@@ -295,7 +295,12 @@ private struct SessionEditSheet: View {
         let moves = made == nil && folder != was
         close()
         guard title != session.title || moves || made?.isEmpty == false else { return }
-        store.change("Saved") { backend in
+        store.change("session/\(session.id)", doing: "Saving the session", done: "Saved", failed: "The session was not changed", check: { [store] _ in
+            try await store.reread()
+            let folder = store.folders.first { $0.sessionIds.contains(session.id) }
+            let placed = if let made, !made.isEmpty { folder?.name == made } else { !moves || folder?.id == target?.id }
+            return placed && store.sessions.first { $0.id == session.id }?.title == title
+        }) { backend in
             if title != session.title { try await backend.rename(session, to: title) }
             if let made, !made.isEmpty { try await backend.createFolder(made, with: session) } else if moves { try await backend.move(session, to: target) }
         }
@@ -337,9 +342,9 @@ private struct ArchiveSheet: View {
                 if session.isCloud {
                     store.archiveCloud(session, stop: stops)
                 } else {
-                    store.change("Archived") { [weak store] backend in
+                    store.change("session/\(session.id)", doing: "Archiving the session", done: "Archived", failed: "The session was not archived",
+                                 check: { try await $0.isGone(session) }, applied: { [weak store] in store?.leave(session) }) { backend in
                         try await backend.archive(session, stopInstance: nil)
-                        store?.leave(session)
                     }
                 }
             }
@@ -361,9 +366,9 @@ private struct DeleteSheet: View {
         ) {} buttons: {
             Button("Delete") {
                 close()
-                store.change("Deleted") { [weak store] backend in
+                store.change("session/\(session.id)", doing: "Deleting the session", done: "Deleted", failed: "The session was not deleted",
+                             check: { try await $0.isGone(session) }, applied: { [weak store] in store?.leave(session) }) { backend in
                     try await backend.delete(session)
-                    store?.leave(session)
                 }
             }
             .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
@@ -390,7 +395,10 @@ private struct FolderSheet: View {
         } buttons: {
             Button("Ungroup") {
                 close()
-                store.change("Ungrouped") { try await $0.ungroup(folder) }
+                store.change("folder/\(folder.id)", doing: "Removing the folder", done: "Ungrouped", failed: "The folder was not removed", check: { [store] _ in
+                    try await store.reread()
+                    return !store.folders.contains { $0.id == folder.id }
+                }) { try await $0.ungroup(folder) }
             }
             .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
             Button("Keep the folder", action: close).buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
@@ -415,7 +423,12 @@ private struct FolderNameSheet: View {
         let trimmed = name.trimmingCharacters(in: .whitespacesAndNewlines)
         SheetScaffold(title: "Rename the folder", done: "Save", canDone: !trimmed.isEmpty, cancel: ("Cancel", close), onDone: {
             close()
-            if trimmed != folder.name { store.change("Saved") { try await $0.rename(folder, to: trimmed) } }
+            if trimmed != folder.name {
+                store.change("folder/\(folder.id)", doing: "Renaming the folder", done: "Saved", failed: "The folder was not renamed", check: { [store] _ in
+                    try await store.reread()
+                    return store.folders.first { $0.id == folder.id }?.name == trimmed
+                }) { try await $0.rename(folder, to: trimmed) }
+            }
         }) {
             SheetField(label: "Name", text: $name, limit: 100)
         }

@@ -213,7 +213,7 @@ struct NewSessionScreen: View {
         guard !starting, store.canAnswerNow else { return }
         starting = true
         failure = nil
-        Task {
+        store.wait("session/start") {
             defer { starting = false }
             do {
                 let chat = try await store.startSession(draft)

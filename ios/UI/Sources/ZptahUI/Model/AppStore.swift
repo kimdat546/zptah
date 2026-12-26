@@ -170,6 +170,8 @@ public final class AppStore {
     public func page(of ref: ChatRef) -> ChatStore { ChatStore(ref, writing: shelf.writing(ref)) }
     public let computerSettings = ComputerSettingsState()
     public let terminal = TerminalState()
+    /// What the computer was asked and has not answered.
+    @ObservationIgnored let changes = PendingChanges()
     public let cloud = CloudPageState()
     /// Approvals on their way to the computer, so a second tap does nothing.
     private(set) var answering: Set<String> = []
@@ -177,6 +179,7 @@ public final class AppStore {
     public init(computer: Computer) {
         self.computer = computer
         hiddenMonos = marks.hiddenMonos
+        changes.computer = { [weak self] in self?.computer.name ?? "the computer" }
         // Here and not in a view, so it holds whatever is on screen.
         lifecycle = [
             NotificationCenter.default.publisher(for: UIApplication.willResignActiveNotification)
@@ -252,16 +255,41 @@ public final class AppStore {
     var sessionsBackend: (any SessionsBackend)? { backend as? any SessionsBackend }
 
     /// Runs one change to the session list and says how it went.
-    func change(_ done: String, _ action: @escaping (any SessionsBackend) async throws -> Void) {
-        guard canAnswerNow, let backend = sessionsBackend else { toast = "\(computer.name) cannot be changed from here now"; return }
-        Task {
-            do {
-                try await action(backend)
-                succeeded = done
-                toast = done
-            } catch {
-                toast = error.localizedDescription
-            }
+    func change(_ key: String, doing: String, done: String, failed: String, check: ((any SessionsBackend) async throws -> Bool)? = nil,
+                applied: (() -> Void)? = nil, _ action: @escaping (any SessionsBackend) async throws -> Void) {
+        guard canAnswerNow, let backend = sessionsBackend else { toast = cannotChange; return }
+        perform(key, doing: doing, done: done, failed: failed, check: check.map { check in { try await check(backend) } }, applied: applied) { try await action(backend) }
+    }
+
+    /// What `chat` runs with, with the choice that is on its way to the computer laid over it.
+    func catalog(of chat: ChatStore) -> ModelCatalog? {
+        chat.catalog.map { changes.choices(under: chat.key(""), as: SessionChange.self).reduce($0) { $0.applying($1) } }
+    }
+
+    /// Changes what a chat runs with. The choice shows at once, and stays only when the computer has it.
+    @discardableResult
+    func configure(_ change: SessionChange, in chat: ChatStore, finished: (() -> Void)? = nil) -> Task<Void, Never>? {
+        guard canAnswerNow, let composer else { toast = cannotChange; return nil }
+        // Another account of a session is another session: what this one runs with does not tell whether it was made.
+        let opensNew = if case .account = change { chat.ref.kind == .session } else { false }
+        let shows = if case .compactWindow = change { false } else { !opensNew }
+        return perform(chat.key(change.field), choice: change, failed: change.failed, check: shows ? {
+            let fresh = ChatStore(chat.ref)
+            try await composer.loadCatalog(fresh)
+            guard let catalog = fresh.catalog else { throw BackendError("\(self.computer.name) sent no models") }
+            chat.catalogReads += 1
+            chat.catalog = catalog
+            return catalog.has(change)
+        } : nil, applied: { self.share(chat) }, finished: { _ in finished?() }) {
+            try await composer.configure(change, in: chat)
+        }
+    }
+
+    /// The other open pages of the same chat show the same model.
+    private func share(_ chat: ChatStore) {
+        for opened in openChats where opened.chat !== chat && opened.chat.ref.kind == chat.ref.kind && opened.chat.ref.id == chat.ref.id {
+            opened.chat.catalogReads += 1
+            opened.chat.catalog = chat.catalog
         }
     }
 
@@ -413,11 +441,11 @@ public final class AppStore {
                 toast = refused.message
             default:
                 answerStates[id] = nil
-                toast = refused.message
+                changes.report("The answer was not sent", refused.message)
             }
         } catch let error as BackendError {
             answerStates[id] = nil
-            toast = error.localizedDescription
+            changes.report("The answer was not sent", error.localizedDescription)
         } catch {
             // The answer may have arrived: say so instead of offering to send it again as if it had not.
             answerStates[id] = .unconfirmed
@@ -518,6 +546,8 @@ public final class ChatStore: Identifiable {
     public var usageLimit: UsageLimit?
     /// The models, accounts and access modes of this chat; `nil` until the computer told.
     public var catalog: ModelCatalog?
+    /// Goes up with each read of `catalog` and each change to it: an answer to an older read is dropped.
+    @ObservationIgnored public var catalogReads = 0
     /// Usage of the accounts, by account id.
     public var usage: [String: AccountUsage] = [:]
     public var context: ContextUse?

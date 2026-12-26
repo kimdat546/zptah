@@ -12,13 +12,13 @@ struct CloudSettingsScreen: View {
         Page(title: "Cloud settings", subtitle: store.computer.name) {
             if let settings {
                 content(settings)
-                if let problem = state.problem ?? (store.showsStateGallery ? "The connection was lost. Try again." : nil) {
+                if let problem = store.showsStateGallery ? "The connection was lost. Try again." : nil {
                     Banner(icon: .warning, title: "Could not change the settings", subtitle: problem, style: .danger).padding(.top, 14)
                 }
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read them", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
         }
         .task(id: state.revision) { await read() }
@@ -118,7 +118,7 @@ struct CloudDefaultsScreen: View {
                     } label: {
                         ListRow(icon: .account, title: "Docker account", value: settings.accounts.first { $0.id == project.account }?.name ?? "None")
                     }
-                    .buttonStyle(RowButtonStyle())
+                    .buttonStyle(RowButtonStyle.Look())
                     .modifier(Grouped())
                     .disabled(!project.sandboxConfigured)
                     .opacity(project.sandboxConfigured ? 1 : 0.4)
@@ -127,11 +127,10 @@ struct CloudDefaultsScreen: View {
                     }
                 }
                 FootNote("Applies from the next start. Running sessions keep theirs.").padding(.top, 10)
-                if let problem = store.cloud.problem { Banner(icon: .warning, title: "Not saved", subtitle: problem, style: .danger).padding(.top, 14) }
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read them", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
         } footer: {
             if let settings, var project {

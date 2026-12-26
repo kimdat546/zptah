@@ -26,4 +26,9 @@ public protocol ComposerBackend: Backend {
 
 extension AppStore {
     var composer: (any ComposerBackend)? { backend as? any ComposerBackend }
+
+    func requestControl() {
+        guard let composer else { return }
+        perform("control", done: "Confirm it on \(computer.name)", failed: "Control was not requested") { try await composer.requestControl() }
+    }
 }

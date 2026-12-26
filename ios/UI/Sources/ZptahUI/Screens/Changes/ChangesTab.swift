@@ -15,7 +15,7 @@ struct ChangesTab: View {
                 RowGroup([0, 1, 2], id: \.self) { _ in SkeletonRow(dot: 22) }.padding(.top, 14)
                     .accessibilityElement().accessibilityLabel("Loading the changes")
             case .failed(let failure):
-                ReadFailed(failure: failure, computer: store.computer.name) { Task { await store.loadChanges(ref) } }.padding(.top, 14)
+                ReadFailed(failure: failure, computer: store.computer.name) { store.wait("read/project") { await store.loadChanges(ref) } }.padding(.top, 14)
             case .value(let changes):
                 if changes.files.isEmpty { clean(changes) } else { list(changes) }
             }
@@ -28,7 +28,7 @@ struct ChangesTab: View {
             Spacer()
             if store.canWriteGit {
                 let all = changes.unstaged.isEmpty
-                Button { Task { await store.runGit(ref, all ? .unstageAll : .stageAll) } } label: {
+                Button { store.wait("git") { await store.runGit(ref, all ? .unstageAll : .stageAll) } } label: {
                     Text(all ? "Unstage all" : "Stage all").type(.metaMedium, Tone.accent).touchTarget(height: 18)
                 }
                 .buttonStyle(PressableStyle())
@@ -54,7 +54,7 @@ struct ChangesTab: View {
 
     private func row(_ file: ChangedFile) -> some View {
         HStack(spacing: 0) {
-            Button { Task { await store.runGit(ref, file.isStaged ? .unstage([file.path]) : .stage([file.path])) } } label: {
+            Button { store.wait("git") { await store.runGit(ref, file.isStaged ? .unstage([file.path]) : .stage([file.path])) } } label: {
                 Icon(file.isStaged ? .check : .circle, size: 22)
                     .foregroundStyle(file.isStaged ? Tone.success : file.isPartlyStaged ? Tone.warning : Tone.text)
                     .frame(width: 52)
@@ -118,7 +118,7 @@ struct ChangesTab: View {
             }
             .padding(.top, 28)
             if store.canPushGit, let step = git.syncStep {
-                Button { Task { await store.askPush(ref, step) } } label: {
+                Button { store.wait("git") { await store.askPush(ref, step) } } label: {
                     Label { Text(step == .publish ? "Publish branch" : "Sync") } icon: { Icon(.refresh, size: 18) }
                 }
                 .buttonStyle(PillButtonStyle(variant: .secondary, height: 50))

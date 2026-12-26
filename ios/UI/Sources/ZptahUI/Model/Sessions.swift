@@ -214,3 +214,11 @@ public protocol SessionsBackend: AnyObject {
 
     func loadOlder(_ project: ProjectSummary) async
 }
+
+extension SessionsBackend {
+    /// `true` when the computer lists it no more. Throws when that could not be told.
+    func isGone(_ session: SessionSummary) async throws -> Bool {
+        guard let listed = try await isListed(session) else { throw BackendError("The session was not found either way") }
+        return !listed
+    }
+}

@@ -597,7 +597,7 @@ public struct ShareSheetView: View {
     private var divider: some View { Rectangle().fill(Tone.border).frame(height: 1).padding(.leading, Metric.rowInset) }
 
     private func menuRow<Items: View>(_ icon: IconName, _ title: String, _ value: String, @ViewBuilder items: () -> Items) -> some View {
-        Menu { items() } label: { ListRow(icon: icon, title: title, value: value) }.buttonStyle(RowButtonStyle())
+        Menu { items() } label: { ListRow(icon: icon, title: title, value: value) }.buttonStyle(RowButtonStyle.Look())
     }
 }
 

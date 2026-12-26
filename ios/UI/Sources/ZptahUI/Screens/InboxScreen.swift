@@ -36,6 +36,7 @@ struct InboxScreen: View {
                         let request = store.resolved(request)
                         ApprovalCard(
                             request: request, now: now, answers: store.answers(for: request), canControl: store.computer.canControl,
+                            state: store.state(request), computer: store.computer.name,
                             onDetails: { store.path.append(.approvals(.request(request.chat, id: request.id))) },
                             onAlways: { alwaysChat = ChatStore(request.chat); alwaysChat?.sheet = .alwaysAllow(request) }
                         ) { answer in

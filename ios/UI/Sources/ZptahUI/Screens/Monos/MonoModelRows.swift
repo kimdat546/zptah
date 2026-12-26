@@ -2,6 +2,8 @@ import SwiftUI
 
 /// The model, account and access rows of a Mono, in Edit Mono and in New Mono.
 struct MonoModelRows: View {
+    /// Whose changes the rows wait for; `nil` for a Mono that does not exist yet.
+    var chat: ChatStore?
     let catalog: ModelCatalog
     let model: String
     /// No row without one.
@@ -12,7 +14,7 @@ struct MonoModelRows: View {
     let chooseFullAccess: () -> Void
 
     var body: some View {
-        button("Model", .sparkle, model, openModel)
+        button("Model", .sparkle, model, openModel).pending(chat?.key("runs") ?? "")
         if let account {
             RowDivider()
             button("Account", .account, account, openModel)
@@ -30,6 +32,7 @@ struct MonoModelRows: View {
         } label: {
             ListRow(icon: .shield, title: "Access", value: access == "auto-accept-edits" ? "Auto-accept edits" : ModelCatalog.accessLabel(access))
         }
+        .pending(chat?.key("access") ?? "")
     }
 
     private func button(_ title: String, _ icon: IconName, _ value: String, _ action: @escaping () -> Void) -> some View {

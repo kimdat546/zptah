@@ -185,7 +185,7 @@ struct MonoDetailsScreen: View {
     private func run(_ action: MonoDetails.Action) {
         guard let backend = store.monosBackend else { return }
         ran = nil
-        Task {
+        store.wait("mono/\(mono)/action") {
             do {
                 try await backend.run(action: action.id, of: mono)
                 ran = .sent(action.name)

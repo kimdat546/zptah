@@ -49,7 +49,7 @@ struct DefaultModelScreen: View {
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
         }
         .task { await load() }

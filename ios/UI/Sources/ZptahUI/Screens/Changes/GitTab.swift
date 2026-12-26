@@ -16,7 +16,7 @@ struct GitTab: View {
                 RowGroup([0, 1, 2, 3], id: \.self) { _ in SkeletonRow(dot: 22) }.padding(.top, 16)
                     .accessibilityElement().accessibilityLabel("Loading the branch")
             case .failed(let failure):
-                ReadFailed(failure: failure, computer: store.computer.name) { Task { await store.loadChanges(ref) } }.padding(.top, 14)
+                ReadFailed(failure: failure, computer: store.computer.name) { store.wait("read/project") { await store.loadChanges(ref) } }.padding(.top, 14)
             case .value(let git):
                 if let pr = git.pullRequest { card(pr, git).padding(.top, 16) }
                 SectionLabel(title: "Branch").padding(.top, 16)
@@ -68,12 +68,12 @@ struct GitFooter: View {
             if let url = git.pullRequest?.url {
                 Button("Open pull request on the web") { store.project.sheet = .link(url) }.buttonStyle(PillButtonStyle(height: 50))
             } else if store.canPushGit, git.canCreatePullRequest {
-                Button("Create pull request") { Task { await store.askPush(ref, .pullRequest) } }
+                Button("Create pull request") { store.wait("git") { await store.askPush(ref, .pullRequest) } }
                     .buttonStyle(PillButtonStyle(height: 50))
                     .disabled(store.project.working)
             }
             if store.canPushGit, let step = git.syncStep {
-                Button { Task { await store.askPush(ref, step) } } label: {
+                Button { store.wait("git") { await store.askPush(ref, step) } } label: {
                     Label { Text(store.project.working ? "Working…" : step == .publish ? "Publish branch" : "Sync") } icon: { Icon(.refresh, size: 18) }
                 }
                 .buttonStyle(PillButtonStyle(variant: .secondary, height: 50))

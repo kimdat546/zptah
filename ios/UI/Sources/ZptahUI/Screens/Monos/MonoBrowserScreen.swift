@@ -30,8 +30,12 @@ struct MonoBrowserScreen: View {
         store.canAnswerNow && (passkey || !change.raises(browser))
     }
 
-    private func content(_ browser: MonoBrowser) -> some View {
-        VStack(alignment: .leading, spacing: 0) {
+    private var key: String { "mono/\(mono)/browser" }
+
+    private func content(_ known: MonoBrowser) -> some View {
+        // The sites stay as they are until the change is made; the rest shows what was chosen.
+        let browser = store.changes.choice(key, as: MonoBrowserChange.self).map { known.applying($0) } ?? known
+        return VStack(alignment: .leading, spacing: 0) {
             Card {
                 if allowed(.enabled(!browser.enabled), browser) {
                     SwitchRow(icon: .globe, title: "Use the browser", isOn: Binding(get: { browser.enabled }, set: { on in
@@ -47,6 +51,7 @@ struct MonoBrowserScreen: View {
                     } label: {
                         ListRow(icon: .account, title: "Browser profile", value: browser.profileName)
                     }
+                    .environment(\.isPending, browser.profileId != known.profileId)
                 } else {
                     ListRow(icon: .account, title: "Browser profile", value: browser.profileName.isEmpty ? "None" : browser.profileName, trailing: .none)
                 }
@@ -57,7 +62,8 @@ struct MonoBrowserScreen: View {
                 if trust != browser.trust, allowed(.trust(trust), browser) {
                     Button { apply(.trust(trust)) } label: { row }.buttonStyle(RowButtonStyle())
                 } else {
-                    row.opacity(trust == browser.trust || passkey || trust < browser.trust ? 1 : 0.5)
+                    row.environment(\.isPending, trust == browser.trust && trust != known.trust)
+                        .opacity(trust == browser.trust || passkey || trust < browser.trust ? 1 : 0.5)
                 }
             }
             FootNote(passkey ? "Raising the level asks for your passkey. Each change is shown on the computer."
@@ -65,10 +71,10 @@ struct MonoBrowserScreen: View {
                 .padding(.top, 18)
             SectionLabel(title: "Sites").padding(.top, 16)
             Card {
-                Button { sites = .blocked } label: { ListRow(icon: .cancelCircle, title: "Blocked sites", value: "\(browser.blocked.count)") }
+                Button { sites = .blocked } label: { ListRow(icon: .cancelCircle, title: "Blocked sites", value: "\(known.blocked.count)") }
                     .buttonStyle(RowButtonStyle())
                 RowDivider()
-                Button { sites = .allowed } label: { ListRow(icon: .check, title: "Only these sites", value: browser.allowed.isEmpty ? "Any site" : "\(browser.allowed.count)") }
+                Button { sites = .allowed } label: { ListRow(icon: .check, title: "Only these sites", value: known.allowed.isEmpty ? "Any site" : "\(known.allowed.count)") }
                     .buttonStyle(RowButtonStyle())
             }
             if !browser.activity.isEmpty {
@@ -95,14 +101,12 @@ struct MonoBrowserScreen: View {
     }
 
     private func apply(_ change: MonoBrowserChange) {
-        guard let current = browser, allowed(change, current), let backend = store.monosBackend else { return }
-        Task {
-            do { browser = try await backend.change(change, browserOf: mono) } catch {
-                store.toast = error.localizedDescription
-                browser = nil
-                reload += 1
-            }
-        }
+        guard let current = browser, allowed(change, current) else { return }
+        store.monoChange(key, choice: change, failed: "The browser settings were not changed", check: { backend in
+            let now = try await backend.browser(of: mono)
+            browser = now
+            return now.has(change)
+        }) { backend in browser = try await backend.change(change, browserOf: mono) }
     }
 }
 

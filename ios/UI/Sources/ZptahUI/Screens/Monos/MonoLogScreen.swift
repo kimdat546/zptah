@@ -10,6 +10,8 @@ struct MonoLogScreen: View {
     @State private var failure: String?
     @State private var loadingOlder = false
 
+    @State private var again = 0
+
     var body: some View {
         let name = store.mono(mono)?.name ?? "Mono"
         Page(title: "Action log", subtitle: "\(name) · last 180 days") {
@@ -18,7 +20,7 @@ struct MonoLogScreen: View {
                 chip("All outcomes", page?.outcomes ?? [], $outcome)
             }
             if let failure {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger).padding(.top, 14)
+                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { again += 1 }.padding(.top, 14)
             } else if let page {
                 if page.entries.isEmpty { FootNote("Nothing in the log.").padding(.top, 16) }
                 ForEach(Array(page.entries.enumerated()), id: \.element.id) { index, entry in
@@ -34,7 +36,7 @@ struct MonoLogScreen: View {
                 HStack(spacing: 8) { Spinner(); Text("Asking \(store.computer.name)…").type(.meta, Tone.muted) }.frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .task(id: [kind, outcome]) {
+        .task(id: [kind, outcome, "\(again)"]) {
             guard let backend = store.monosBackend else { return }
             failure = nil
             do {
@@ -81,7 +83,7 @@ struct MonoLogScreen: View {
         guard let backend = store.monosBackend, let last = page?.entries.last?.id, !loadingOlder else { return }
         loadingOlder = true
         let asked = (kind, outcome)
-        Task {
+        store.wait("read/log") {
             defer { loadingOlder = false }
             do {
                 let next = try await backend.log(of: mono, kind: asked.0, outcome: asked.1, before: last)
@@ -89,7 +91,7 @@ struct MonoLogScreen: View {
                 page?.entries += next.entries
                 page?.more = next.more
             } catch {
-                store.toast = error.localizedDescription
+                store.report(error, failed: "Could not load older actions", retry: older)
             }
         }
     }

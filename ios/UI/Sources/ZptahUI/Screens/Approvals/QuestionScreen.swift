@@ -170,7 +170,7 @@ struct QuestionScreen: View {
         typing = false
         chat.answerFailed = false
         chat.answerUnconfirmed = false
-        Task {
+        store.wait(chat.key("question")) {
             do {
                 try await backend.answer(request, in: chat, with: answer)
             } catch {

@@ -63,14 +63,14 @@ extension View {
         let state = store.terminal
         guard !state.busy, let id = state.closing, let backend = store.terminalBackend else { return }
         state.busy = true
-        Task {
+        store.wait("terminal") {
             defer { state.busy = false; state.closing = nil }
             do {
                 try await backend.closeTerminal(id)
                 state.remove(id)
                 if store.path.last == .terminal(.screen(id: id)) { store.path.removeLast() }
             } catch {
-                store.toast = error.localizedDescription
+                store.report(error, failed: "The terminal was not closed", key: "terminal")
             }
         }
     }

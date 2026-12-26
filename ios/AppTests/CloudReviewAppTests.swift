@@ -63,6 +63,55 @@ final class CloudReviewAppTests: XCTestCase {
         XCTAssertEqual(said, warning)
     }
 
+    // MARK: A change to a chat's model
+
+    /// A Mono's page with model "a", and the change to "b".
+    private func monoBox() -> ChatStore {
+        let box = ChatStore(ChatRef(.mono, id: "m1", title: "Mono"))
+        box.catalog = ModelCatalog(models: [.init(id: "a", harness: "claude", name: "A"), .init(id: "b", harness: "claude", name: "B")], harness: "claude", model: "a", access: "auto")
+        return box
+    }
+
+    func testAModelThatWasTakenStaysWhenTheReadAfterItFails() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let box = monoBox()
+        link.answer("models.list", .failure(LinkError.SessionEnded))
+        try await backend.configure(.model(id: "b", harness: "claude"), in: box)
+        XCTAssertEqual(box.catalog?.model, "b")
+        XCTAssertEqual(link.requests("session.configure").count, 1)
+    }
+
+    func testAModelWhoseAnswerWasLostIsNotSentAgain() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let box = monoBox()
+        link.answer("session.configure", .failure(LinkError.SessionEnded))
+        link.answer("models.list", .failure(LinkError.SessionEnded))
+        do {
+            try await backend.configure(.model(id: "b", harness: "claude"), in: box)
+            XCTFail("said to be done")
+        } catch { XCTAssertEqual((error as? SendRefused)?.code, "timeout") }
+        XCTAssertEqual(box.catalog?.model, "a")
+        XCTAssertEqual(link.requests("session.configure").count, 1)
+    }
+
+    func testLookingAgainFailsWhenTheListDoesNotCome() async throws {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        link.answer("workspace.list", .success(#"{"sessions":[{"id":"s1","title":"New","busy":false}],"monos":[]}"#))
+        try await backend.reread()
+        XCTAssertEqual(backend.store.sessions.first?.title, "New", "in the store at once")
+        link.answer("workspace.list", .failure(LinkError.SessionEnded))
+        do {
+            try await backend.reread()
+            XCTFail("said to be read")
+        } catch {}
+    }
+
     // MARK: Command ids (I1)
 
     func testEveryStopIsNewAndAStartKeepsItsId() async throws {

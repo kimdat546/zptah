@@ -22,7 +22,11 @@ extension LinkBackend: ComposerBackend {
     }
 
     func loadCatalog(_ chat: ChatStore) async throws {
+        chat.catalogReads += 1
+        let mine = chat.catalogReads
         guard let catalog = Wire.catalog(try await request("models.list", chat)) else { throw BackendError("\(store.computer.name) sent no models") }
+        // Something newer is shown already.
+        guard mine == chat.catalogReads else { return }
         chat.catalog = catalog
         show(chat)
     }
@@ -53,7 +57,10 @@ extension LinkBackend: ComposerBackend {
             return
         }
         if case .compactWindow(let window) = change { chat.context?.compactWindow = window }
-        try await loadCatalog(chat)
+        // The computer has it from here on. A read that fails now does not make the change a failed one.
+        chat.catalogReads += 1
+        chat.catalog = chat.catalog?.applying(change)
+        do { try await loadCatalog(chat) } catch { show(chat) }
     }
 
     func commands(for chat: ChatStore) async throws -> [SlashItem] {

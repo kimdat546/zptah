@@ -143,7 +143,7 @@ struct ChatSheetView: View {
         switch request.action {
         case .send(let text, let attachments):
             guard let backend = store.backend else { return }
-            Task {
+            store.wait(chat.key("send"), doing: "Waking the instance") {
                 let sent = await chat.deliver(text, attachments, wake: true, command: chat.armed, with: backend, computer: store.computer.name) {
                     if ChatStore.message(chat.draft, replyingTo: chat.replyTo) == text { chat.draft = "" }
                     chat.replyTo = nil
@@ -157,7 +157,7 @@ struct ChatSheetView: View {
             }
         case .resume(let atReset):
             guard let composer = store.composer else { return }
-            Task {
+            store.wait(chat.key("resume"), doing: "Waking the instance") {
                 await chat.run {
                     try await composer.resumeUsage(chat, atReset: atReset, enabled: true, wake: true)
                     store.cloudRequested(.resume, in: chat)

@@ -37,11 +37,12 @@ extension AppStore {
         let state = cloud
         guard !state.busy, let backend = cloudBackend else { return }
         guard canAnswerNow else { toast = "\(computer.name) cannot be changed from here now"; return }
+        guard changes.begin("cloud") else { return }
         state.busy = true
         state.problem = nil
         let asked = state.sheet?.id
         Task {
-            defer { state.busy = false }
+            defer { state.busy = false; changes.end("cloud") }
             do {
                 try await action(backend)
                 state.revision += 1
@@ -49,7 +50,8 @@ extension AppStore {
                 // Only the sheet that asked; another one opened meanwhile stays.
                 if state.sheet?.id == asked { state.sheet = nil }
                 state.problem = error.localizedDescription
-                toast = error.localizedDescription
+                // Without "Try again": what is asked here can bill, so it is asked in its own sheet each time.
+                report(error, failed: "\(computer.name) did not do it", key: "cloud")
                 // It may have been done all the same: the page reads again.
                 state.revision += 1
             }

@@ -9,7 +9,7 @@ struct UsageScreen: View {
 
     var body: some View {
         Page(title: "Accounts and usage", subtitle: UsageAccount.updated(accounts ?? [], now: store.clock()) ?? store.computer.name,
-             action: (.refresh, "Read again", { Task { await read(refresh: true) } })) {
+             action: (.refresh, "Read again", { store.wait("read/usage") { await read(refresh: true) } })) {
             if let accounts {
                 if accounts.isEmpty {
                     EmptyState(icon: .account, title: "No accounts", message: "Add or sign in to accounts on the computer.").padding(.top, 80)
@@ -26,7 +26,7 @@ struct UsageScreen: View {
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
         }
         .task { await read(refresh: false) }
@@ -87,7 +87,7 @@ struct UsageScreen: View {
         } catch {
             // What is on screen stays through a failed read.
             failure = error.localizedDescription
-            if accounts != nil { store.toast = error.localizedDescription }
+            if accounts != nil { store.report(error, failed: "Could not read it again") }
         }
     }
 }

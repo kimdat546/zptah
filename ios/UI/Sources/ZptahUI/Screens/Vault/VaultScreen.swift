@@ -130,19 +130,19 @@ struct VaultScreen: View {
     }
 
     private var retry: some View {
-        Button { Task { vault.list = .loading; await store.loadVault() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
+        Button { store.wait("read/vault") { vault.list = .loading; await store.loadVault() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
             .buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
     }
 
     /// S111: nothing of the vault is stored on the phone.
     @ViewBuilder private var offline: some View {
-        Button { Task { await store.backend?.refresh(); await store.loadVault() } } label: {
+        Button { store.wait("read/vault") { await store.backend?.refresh(); await store.loadVault() } } label: {
             Banner(icon: .computerOff, title: "\(store.computer.name) is offline", subtitle: "The vault opens when it is back.", style: .danger, action: "Retry")
         }
         .buttonStyle(PressableStyle())
         EmptyState(icon: .computerOff, iconColor: Tone.muted, title: "The vault stays on the computer", message: "Nothing from it is saved on this phone, so there is no offline copy to show.", spacing: 10, width: 300)
             .padding(.top, 61)
-        Button { Task { await store.backend?.refresh(); await store.loadVault() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
+        Button { store.wait("read/vault") { await store.backend?.refresh(); await store.loadVault() } } label: { Label { Text("Try again") } icon: { Icon(.refresh, size: 18) } }
             .buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
             .padding(.top, 24)
     }

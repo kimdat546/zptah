@@ -110,7 +110,7 @@ struct AccountSheetView: View {
         guard let backend = store.preferencesBackend, !account.busy else { return }
         account.busy = true
         close()
-        Task {
+        store.wait("account", doing: "Signing out") {
             await action(backend)
             account.busy = false
         }
@@ -143,7 +143,7 @@ struct AccountSheetView: View {
                 .padding(.top, 20)
         } buttons: {
             ShareLink(item: invite.link) { HStack(spacing: 8) { Icon(.share, size: 18); Text("Share link") } }
-                .buttonStyle(PillButtonStyle(height: 50))
+                .buttonStyle(PillButtonStyle.Look(style: PillButtonStyle(height: 50)))
             WideButton(label: "Copy link", icon: .copy, variant: .secondary) {
                 // This phone only, and the pasteboard forgets it after ten minutes: the code works for whoever has it.
                 UIPasteboard.general.setItems([[UTType.plainText.identifier: invite.link]], options: [.localOnly: true, .expirationDate: Date().addingTimeInterval(600)])

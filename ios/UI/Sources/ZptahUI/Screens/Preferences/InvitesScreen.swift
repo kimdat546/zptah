@@ -16,7 +16,7 @@ struct InvitesScreen: View {
             subtitle: list.map { "\($0.remaining) of \($0.granted) left" },
             action: list != nil && !none ? (icon: .add, label: "Create invite", run: create) : nil
         ) {
-            if let problem = account.problem { AccountProblem(problem: problem) { Task { await load() } } }
+            if let problem = account.problem { AccountProblem(problem: problem) { store.wait("read/account", load) } }
             if let list {
                 if list.invites.isEmpty {
                     EmptyState(icon: .userAdd, title: "No invites yet", message: "Create a link and send it to someone.").padding(.top, 40)
@@ -35,6 +35,8 @@ struct InvitesScreen: View {
                     Banner(icon: .mail, title: "You have no invites left", subtitle: "Ask who runs the server for more.", style: .warning)
                         .padding(.top, 12)
                 }
+            } else if account.problem == nil {
+                LoadingRows(computer: "the server")
             }
         } footer: {
             if list != nil, !none {
@@ -78,10 +80,11 @@ extension AppStore {
     /// One invite per tap: a second tap while the server answers does nothing.
     func accountCreateInvite() {
         guard !account.busy, let backend = preferencesBackend else { return }
+        guard changes.begin("account") else { return }
         account.busy = true
         account.problem = nil
         Task {
-            defer { account.busy = false }
+            defer { account.busy = false; changes.end("account") }
             do {
                 let invite = try await backend.createInvite()
                 account.invitesPaused = false

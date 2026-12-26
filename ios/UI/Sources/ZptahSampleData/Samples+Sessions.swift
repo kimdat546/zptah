@@ -138,7 +138,7 @@ extension SampleBackend: SessionsBackend {
         return session.chat
     }
 
-    public func rename(_ session: SessionSummary, to title: String) async throws { edit(session) { $0.title = title } }
+    public func rename(_ session: SessionSummary, to title: String) async throws { try await answered { edit(session) { $0.title = title } } }
 
     public func move(_ session: SessionSummary, to folder: SessionFolder?) async throws {
         for index in store.folders.indices {
@@ -158,6 +158,7 @@ extension SampleBackend: SessionsBackend {
 
     public func ungroup(_ folder: SessionFolder) async throws { store.folders.removeAll { $0.id == folder.id } }
     public func archive(_ session: SessionSummary, stopInstance: Bool?) async throws {
+        try await answered {}
         if !sampleArchiveRefused { store.sessions.removeAll { $0.id == session.id } }
     }
     public func delete(_ session: SessionSummary) async throws { store.sessions.removeAll { $0.id == session.id } }

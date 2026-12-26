@@ -198,6 +198,7 @@ extension SampleBackend: MonosBackend {
     public func sessions(of mono: String) -> [SessionSummary] { Array(Samples.sessions.prefix(4)) }
 
     public func details(of mono: String) async throws -> MonoDetails {
+        try readable()
         var details = monoDetails[mono] ?? Samples.monoDetails
         // S52 shows the Mono idle.
         if store.monoAnchor == "mind" { details.working = false }
@@ -219,6 +220,7 @@ extension SampleBackend: MonosBackend {
     public func change(_ change: MonoTaskChange, task: String, of mono: String) async throws -> MonoBoard {
         if sampleUnreachable { throw BackendError("The server could not be reached.") }
         var board = try await board(of: mono)
+        try await answered {}
         guard let at = board.tasks.firstIndex(where: { $0.id == task }) else { return board }
         switch change {
         case .done: board.tasks[at].lane = .closed; board.open -= 1; board.closed += 1
@@ -252,7 +254,9 @@ extension SampleBackend: MonosBackend {
         return MadeMono(chat: mono.chat)
     }
 
-    public func update(_ change: MonoChange, mono: String) async throws {
+    public func update(_ change: MonoChange, mono: String) async throws { try await answered { set(change, mono: mono) } }
+
+    private func set(_ change: MonoChange, mono: String) {
         var details = monoDetails[mono] ?? Samples.monoDetails
         switch change {
         case .heartbeat(let minutes): details.heartbeatMinutes = minutes

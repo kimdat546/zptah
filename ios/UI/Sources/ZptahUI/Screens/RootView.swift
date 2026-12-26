@@ -66,6 +66,9 @@ public struct RootView: View {
         .bottomSheet(item: Binding(get: { store.vault.sheet }, set: { store.vault.sheet = $0 }), height: { store.vaultSheetHeight($0) }) { sheet in VaultSheetView(store: store, sheet: sheet) }
         .bottomSheet(item: Binding(get: { store.account.sheet }, set: { store.account.sheet = $0 }), height: AccountSheetView.height) { sheet in AccountSheetView(store: store, sheet: sheet) }
         .toast($store.toast, bottom: store.toastInset, succeeded: store.succeeded, mark: store.toastMark)
+        .overlay(alignment: .bottom) { ChangeNotice(changes: store.changes).padding(.bottom, store.toastInset + (store.toast == nil ? 0 : 56)) }
+        // After the sheets, which take it from here.
+        .environment(store.changes)
         .coversWhenInactive { store.showsVault }
         .environment(\.linkCopied) { store.toast = "Link copied" }
         .preferredColorScheme(.dark)
@@ -161,7 +164,7 @@ struct ConnectionBanner: View {
     }
 
     private func retry(_ icon: IconName, _ title: String, _ subtitle: String) -> some View {
-        Button { Task { await store.backend?.refresh() } } label: {
+        Button { store.wait("read/workspace") { await store.backend?.refresh() } } label: {
             Banner(icon: icon, title: title, subtitle: subtitle, style: .danger, action: "Retry")
         }
         .buttonStyle(PressableStyle())

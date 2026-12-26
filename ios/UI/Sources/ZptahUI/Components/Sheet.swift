@@ -67,6 +67,7 @@ private struct BottomSheetHost<Content: View>: View {
     @ViewBuilder let content: Content
     @State private var shown = false
     @State private var drag: CGFloat = 0
+    @Environment(PendingChanges.self) private var changes: PendingChanges?
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.dynamicTypeSize) private var typeSize
 
@@ -91,7 +92,10 @@ private struct BottomSheetHost<Content: View>: View {
                             .accessibilityLabel("Close the sheet")
                             .accessibilityAddTraits(.isButton)
                             .accessibilityAction(.default, close)
-                        content
+                        // A sheet covers the notice of the page, so it has its own.
+                        content.safeAreaInset(edge: .bottom, spacing: 0) {
+                            if let changes { ChangeNotice(changes: changes).padding(.bottom, changes.problem == nil && changes.waiting == nil ? 0 : 10) }
+                        }
                     }
                     // The height counts from the screen edge, so the home indicator area is part of it.
                     .frame(height: max(160, min(typeSize.isAccessibilitySize ? space.size.height : height - space.safeAreaInsets.bottom, space.size.height - 8)))
@@ -150,22 +154,45 @@ struct ConfirmSheet<Extra: View, Buttons: View>: View {
     }
 }
 
-/// The switch of the design.
+/// The switch of the design. While its change waits it stands where it was put, with a spinner in the knob.
 struct PillToggleStyle: ToggleStyle {
-    func makeBody(configuration: Configuration) -> some View {
-        Button { configuration.isOn.toggle() } label: {
-            HStack(spacing: 12) {
-                configuration.label.frame(maxWidth: .infinity, alignment: .leading)
-                Capsule()
-                    .fill(configuration.isOn ? Tone.accent : Tone.rail)
-                    .frame(width: 51, height: 31)
-                    .overlay(alignment: configuration.isOn ? .trailing : .leading) {
-                        Circle().fill(.white).frame(width: 27, height: 27).padding(2)
-                    }
+    func makeBody(configuration: Configuration) -> some View { PillToggle(configuration: configuration) }
+
+    private struct PillToggle: View {
+        let configuration: ToggleStyleConfiguration
+        @State private var id = UUID()
+        @State private var wanted = false
+        @Environment(PendingChanges.self) private var changes: PendingChanges?
+
+        var body: some View {
+            let waits = changes?.isRunning(from: id) == true
+            let on = waits ? wanted : configuration.isOn
+            let flip = {
+                guard !waits else { return }
+                wanted = !configuration.isOn
+                Touched.$control.withValue(id) { configuration.isOn.toggle() }
             }
-            .contentShape(Rectangle())
+            Button(action: flip) {
+                HStack(spacing: 12) {
+                    configuration.label.frame(maxWidth: .infinity, alignment: .leading)
+                    Capsule()
+                        .fill(on ? Tone.accent : Tone.rail)
+                        .frame(width: 51, height: 31)
+                        .overlay(alignment: on ? .trailing : .leading) {
+                            Circle().fill(.white).frame(width: 27, height: 27)
+                                .overlay { if waits { Spinner(size: 16).foregroundStyle(.black) } }
+                                .padding(2)
+                        }
+                }
+                .contentShape(Rectangle())
+            }
+            .buttonStyle(.plain)
+            .accessibilityRepresentation {
+                Toggle(isOn: Binding(get: { on }, set: { _ in flip() })) {
+                    configuration.label
+                    if waits { Text("Waiting") }
+                }
+            }
         }
-        .buttonStyle(.plain)
-        .accessibilityRepresentation { Toggle(isOn: configuration.$isOn) { configuration.label } }
     }
 }

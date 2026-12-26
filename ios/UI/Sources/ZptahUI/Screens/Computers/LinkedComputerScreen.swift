@@ -81,14 +81,9 @@ struct RevokeLinkSheet: View {
         } buttons: {
             Button {
                 close()
-                Task {
-                    do {
-                        try await store.computersBackend?.revoke(peer)
-                        store.path.removeAll { $0 == .computers(.linked(peer: peer.id)) }
-                    } catch {
-                        store.toast = error.localizedDescription
-                    }
-                }
+                store.perform("link/\(peer.id)", doing: "Revoking the link", done: "Link revoked", failed: "The link was not revoked", applied: { [store] in
+                    store.path.removeAll { $0 == .computers(.linked(peer: peer.id)) }
+                }) { [store] in try await store.computersBackend?.revoke(peer) }
             } label: {
                 Label { Text("Revoke with passkey") } icon: { Icon(.fingerprint, size: 18) }
             }
@@ -124,9 +119,7 @@ struct LinkComputerSheet: View {
                 Button {
                     guard let id = chosen ?? others.first(where: { card in !store.peers.contains { $0.desktopId == card.id } })?.id else { return }
                     close()
-                    Task {
-                        do { try await store.computersBackend?.link(id) } catch { store.toast = error.localizedDescription }
-                    }
+                    store.perform("link/\(id)", doing: "Making the link", failed: "The computers were not linked") { [store] in try await store.computersBackend?.link(id) }
                 } label: {
                     Label { Text("Allow with passkey") } icon: { Icon(.fingerprint, size: 18) }
                 }

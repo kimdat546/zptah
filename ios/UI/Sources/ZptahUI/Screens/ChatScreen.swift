@@ -58,7 +58,7 @@ struct ChatScreen: View {
                         .padding(.top, isHidden(item) ? 0 : Self.space(before: item.content, after: index > 0 ? chat.items[index - 1].content : nil))
                     }
                     if waitsForTheComputer {
-                        RemoteOffCard(computer: store.computer.name) { if let backend = store.backend { Task { await chat.run { try await backend.stop(chat) } } } }
+                        RemoteOffCard(computer: store.computer.name) { if let backend = store.backend { store.run("stop", in: chat) { try await backend.stop(chat) } } }
                             .disabled(!store.canAnswerNow)
                             .padding(.top, chat.items.isEmpty ? 0 : 14)
                     }
@@ -352,10 +352,10 @@ struct ChatScreen: View {
             blocked: blocked ?? cloudWait,
             blockedByCloud: blocked == nil && cloudWait != nil,
             attachments: chat.attachments,
-            model: chat.catalog?.modelLabel,
-            access: chat.catalog?.accessLabel,
+            model: store.catalog(of: chat)?.modelLabel,
+            access: store.catalog(of: chat)?.accessLabel,
             onSend: { send() },
-            onStop: { if let backend = store.backend { Task { await chat.run { try await backend.stop(chat) } } } },
+            onStop: { if let backend = store.backend { store.run("stop", in: chat) { try await backend.stop(chat) } } },
             onAttach: { if composer { adding = true } },
             onDictate: composer ? { Task { typing = false; await dictation.start(chat) } } : nil,
             onModel: { chat.sheet = .model },
@@ -369,7 +369,7 @@ struct ChatScreen: View {
         QueueList(chat: chat) {
             guard let first = chat.queued.first, let backend = store.backend else { return }
             chat.queued.removeFirst()
-            Task { await chat.run { try await backend.send(first.text, to: chat) } }
+            store.run("send", in: chat) { try await backend.send(first.text, to: chat) }
         } edit: { message in
             chat.put(message.text)
             chat.queued.removeAll { $0.id == message.id }
@@ -382,12 +382,12 @@ struct ChatScreen: View {
 
     private func send() {
         guard let backend = store.backend else { return }
-        Task { await chat.send(with: backend, computer: store.computer.name) }
+        store.wait(chat.key("send")) { await chat.send(with: backend, computer: store.computer.name) }
     }
 
     private func retry(_ message: UnsentMessage) {
         guard let backend = store.backend, store.computer.status == .online, store.computer.canControl else { return }
-        Task {
+        store.wait(chat.key("send")) {
             let sent = await chat.retry(with: backend, computer: store.computer.name)
             if message.lost, message.wake, sent != false { store.cloudRequested(.resume, in: chat) }
         }
@@ -400,14 +400,7 @@ struct ChatScreen: View {
     }
 
     private func requestControl() {
-        Task {
-            do {
-                try await store.composer?.requestControl()
-                store.toast = "Confirm it on \(store.computer.name)"
-            } catch {
-                store.toast = error.localizedDescription
-            }
-        }
+        store.requestControl()
     }
 
     private func usageLimit(_ limit: UsageLimit) -> some View {
@@ -418,20 +411,18 @@ struct ChatScreen: View {
                 switchAccount: others.isEmpty || !canSend ? nil : { chat.sheet = .model }
             ) { atReset, enabled in
                 guard let composer = store.composer else { return }
-                Task {
+                store.perform(chat.key("resume"), failed: enabled ? "The chat was not resumed" : "The resume was not cancelled") {
                     do {
                         try await composer.resumeUsage(chat, atReset: atReset, enabled: enabled, wake: false)
                     } catch let refused as SendRefused where refused.code == "wake_required" {
                         chat.sheet = .wake(WakeRequest(action: .resume(atReset: atReset), instance: chat.cloudInstance ?? "Cloud instance", price: chat.cloudPrice))
-                    } catch {
-                        store.toast = error.localizedDescription
                     }
                 }
             }
             if !others.isEmpty, canSend {
                 OtherAccounts(accounts: others, usage: chat.usage) { account in
                     guard let composer = store.composer else { return }
-                    Task { await chat.run { try await composer.configure(.account(account.id), in: chat) } }
+                    store.configure(.account(account.id), in: chat)
                 }
             }
         }
@@ -591,7 +582,7 @@ private struct ChatItemView: View {
                 request: request, canAnswer: store.computer.canControl && store.computer.status == .online,
                 draft: Binding(get: { chat.questionDraft.flatMap { $0.requestId == request.id ? $0 : nil } ?? QuestionDraft(requestId: request.id) }, set: { chat.questionDraft = $0 })
             ) { answer in
-                if let backend = store.backend { Task { await chat.run { try await backend.answer(request, in: chat, with: answer) } } }
+                if let backend = store.backend { store.run("question", in: chat) { try await backend.answer(request, in: chat, with: answer) } }
             }
             .simultaneousGesture(TapGesture().onEnded {
                 if store.canAnswerNow, request.deadline != nil, let backend = store.backend as? any ApprovalsBackend { Task { try? await backend.keepOpen(request, in: chat) } }
@@ -616,7 +607,7 @@ private struct ChatItemView: View {
         case .visual(let card):
             VisualView(node: card.tree, onEvent: canSend ? { handler, value in
                 guard let backend = store.transcript else { return }
-                Task { await chat.run { try await backend.dispatch(handler, value, on: card, in: chat) } }
+                store.run("visual", in: chat) { try await backend.dispatch(handler, value, on: card, in: chat) }
             } : nil)
         case .fromMono(let note):
             MonoNoteCard(note: note)
@@ -678,7 +669,7 @@ private struct ChatItemView: View {
 
     private func send(_ text: String) {
         guard canSend, let backend = store.backend else { return }
-        Task { await chat.reply(text, to: item.id, with: backend) }
+        store.wait(chat.key("send")) { await chat.reply(text, to: item.id, with: backend) }
     }
 
     /// Its button was used, or a message is on its way.

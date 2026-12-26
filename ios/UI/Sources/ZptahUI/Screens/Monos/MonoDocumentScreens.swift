@@ -8,6 +8,8 @@ struct MonoFileScreen: View {
     @State private var texts: [MonoFile: String] = [:]
     @State private var failures: [MonoFile: String] = [:]
 
+    @State private var again = 0
+
     var body: some View {
         let name = store.mono(mono)?.name ?? "Mono"
         Page(title: file.title, subtitle: "\(name) · viewing only") {
@@ -16,12 +18,12 @@ struct MonoFileScreen: View {
                 body(of: text)
                 FootNote("Viewing only. \(file == .memory ? "Confirm or edit memory" : "Edit the \(file.title.lowercased())") on your computer.").padding(.top, 10)
             } else if let failure = failures[file] {
-                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger).padding(.top, 16)
+                Banner(icon: .warning, title: "Could not load", subtitle: failure, style: .danger, action: "Try again") { failures[file] = nil; again += 1 }.padding(.top, 16)
             } else {
                 HStack(spacing: 8) { Spinner(); Text("Asking \(store.computer.name)…").type(.meta, Tone.muted) }.frame(maxWidth: .infinity, minHeight: 60)
             }
         }
-        .task(id: file) {
+        .task(id: [file.rawValue, "\(again)"]) {
             let wanted = file
             guard texts[wanted] == nil, let backend = store.monosBackend else { return }
             do { texts[wanted] = try await backend.file(wanted, of: mono); failures[wanted] = nil } catch { failures[wanted] = error.localizedDescription }

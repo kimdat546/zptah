@@ -110,7 +110,7 @@ private struct ResetMonoSheet: View {
             if passkey {
                 Button("Reset conversation") {
                     let id = mono.id, files = files
-                    store.monoChange("Conversation reset") { backend in try await backend.reset(mono: id, deleteFiles: files) }
+                    store.monoChange("mono/\(id)/reset", doing: "Resetting the conversation", done: "Conversation reset", failed: "The conversation was not reset") { backend in try await backend.reset(mono: id, deleteFiles: files) }
                     store.monoSheet = nil
                 }
                 .buttonStyle(PillButtonStyle(variant: .destructive, height: 50))
@@ -129,7 +129,12 @@ private struct FullAccessSheet: View {
     var body: some View {
         FullAccessConfirm(store: store, name: mono.name) {
             let id = mono.id
-            store.monoChange("Full access is on") { backend in try await backend.turnOnFullAccess(mono: id) }
+            let chat = ChatStore(mono.chat)
+            store.monoChange(chat.key("access"), doing: "Turning on Full access", done: "Full access is on", failed: "Full access was not turned on", check: { [store] _ in
+                guard let composer = store.composer else { throw BackendError(store.cannotChange) }
+                try await composer.loadCatalog(chat)
+                return chat.catalog?.access == "full-access"
+            }) { backend in try await backend.turnOnFullAccess(mono: id) }
             store.monoSheet = nil
         } close: {
             store.monoSheet = nil

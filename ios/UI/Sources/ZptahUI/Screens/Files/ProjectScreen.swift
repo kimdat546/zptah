@@ -45,7 +45,7 @@ struct ProjectScreen: View {
     @ViewBuilder private var footer: some View {
         if !ref.cloud {
             if store.showsStateGallery, tab == .git {
-                Button { Task { await store.loadChanges(ref) } } label: { Label { Text("Refresh") } icon: { Icon(.refresh, size: 18) } }
+                Button { store.wait("read/project") { await store.loadChanges(ref) } } label: { Label { Text("Refresh") } icon: { Icon(.refresh, size: 18) } }
                     .buttonStyle(PillButtonStyle(variant: .secondary, height: 50))
                     .padding(.horizontal, Metric.margin)
             } else if tab == .changes, store.canWriteGit, let staged = project.changes.value?.committed.count, staged > 0 {
@@ -71,6 +71,6 @@ struct ProjectScreen: View {
     }
 
     private var refresh: (icon: IconName, label: String, run: () -> Void)? {
-        ref.cloud ? nil : (.refresh, "Refresh", { Task { await store.refreshFiles(ref); await store.loadChanges(ref) } })
+        ref.cloud ? nil : (.refresh, "Refresh", { store.wait("read/project") { await store.refreshFiles(ref); await store.loadChanges(ref) } })
     }
 }

@@ -108,8 +108,11 @@ extension AppStore {
     /// Archiving a cloud session. The computer answers before it did anything and says only on its own screen when it
     /// refuses, so the session and the instance are read again and nothing is called done before they show it.
     func archiveCloud(_ session: SessionSummary, stop: Bool) {
-        guard canAnswerNow, let backend = sessionsBackend else { toast = "\(computer.name) cannot be changed from here now"; return }
+        guard canAnswerNow, let backend = sessionsBackend else { toast = cannotChange; return }
+        let key = "session/\(session.id)"
+        guard changes.begin(key, doing: "Archiving the session") else { return }
         Task {
+            defer { changes.end(key) }
             // Which instance it is, read before the session can go from the list. The computer can answer before it
             // has read them all.
             let find = { self.cloud.list?.instances.first { $0.sessions.contains { $0.id == session.id } }?.id }
@@ -128,7 +131,7 @@ extension AppStore {
             } catch let lost as SendRefused where lost.code == "timeout" {
                 // It may have arrived: looked at below.
             } catch {
-                toast = error.localizedDescription
+                report(error, failed: "The session was not archived", key: key)
                 return
             }
             toast = "Archive requested"

@@ -27,7 +27,7 @@ struct UpdateScreen: View {
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<2), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 2, computer: store.computer.name)
             }
         } footer: {
             if let status, status.available, store.computer.canControl, !state.updating {

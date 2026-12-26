@@ -222,6 +222,7 @@ struct ListRow: View {
     var titleColor: Color = Tone.text
     var pill: (text: String, style: StatusPill.Style)?
     var trailing: Trailing = .chevron
+    @Environment(\.isPending) private var isPending
     @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
@@ -241,10 +242,12 @@ struct ListRow: View {
                         .fixedSize(horizontal: !typeSize.isAccessibilitySize && value.count <= 28, vertical: false)
                 }
                 if let pill { StatusPill(text: pill.text, style: pill.style).fixedSize() }
-                switch trailing {
-                case .none: EmptyView()
-                case .chevron: Icon(.chevronRight, size: 18).foregroundStyle(Tone.faint)
-                case .check(let on): Icon(.check, size: 20).foregroundStyle(Tone.accent).opacity(on ? 1 : 0)
+                RowMark {
+                    switch trailing {
+                    case .none: EmptyView()
+                    case .chevron: Icon(.chevronRight, size: 18).foregroundStyle(Tone.faint)
+                    case .check(let on): Icon(.check, size: 20).foregroundStyle(Tone.accent).opacity(on ? 1 : 0)
+                    }
                 }
             }
         }
@@ -252,7 +255,7 @@ struct ListRow: View {
         .padding(.vertical, 10)
         .frame(minHeight: subtitle == nil ? 54 : 66)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel([title, subtitle, value, pill?.text].compactMap { $0 }.joined(separator: ", "))
+        .accessibilityLabel([title, subtitle, value, pill?.text, isPending ? "waiting" : nil].compactMap { $0 }.joined(separator: ", "))
         .accessibilityAddTraits(isChecked ? .isSelected : [])
     }
 
@@ -293,7 +296,7 @@ struct MachineRow: View {
                 Text(note).type(.meta, Tone.muted)
             }
         } trailing: {
-            if checked == true { Icon(.check, size: 20).foregroundStyle(Tone.accent) } else { Icon(.chevronRight, size: 18).foregroundStyle(Tone.faint) }
+            RowMark { if checked == true { Icon(.check, size: 20).foregroundStyle(Tone.accent) } else { Icon(.chevronRight, size: 18).foregroundStyle(Tone.faint) } }
         }
         .padding(.leading, 14)
         .padding(.vertical, 10)

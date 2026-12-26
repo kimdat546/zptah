@@ -11,7 +11,7 @@ struct ComputersScreen: View {
         let pairs = backend?.canPair == true && several
         Page(title: "Computers", action: pairs ? (.add, "Pair a computer", { pair() }) : nil) {
             if store.computers.isEmpty {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: "the server")
             } else {
                 // Alone on the page, the computer shown needs no words about switching (S153).
                 if several { Text("Switch the computer this phone shows.").type(.body, Tone.muted).padding(.bottom, 14) }
@@ -78,7 +78,7 @@ struct SwitchComputerSheet: View {
         SheetScaffold(title: "Switch computer", onDone: close) {
             VStack(alignment: .leading, spacing: 16) {
                 if store.computers.isEmpty {
-                    RowGroup(Array(0..<3), id: \.self, fill: Tone.raised) { _ in SkeletonRow() }
+                    LoadingRows(count: 3, computer: "the server", fill: Tone.raised)
                 } else {
                     RowGroup(store.computers, id: \.id, fill: Tone.raised) { card in
                         Button {

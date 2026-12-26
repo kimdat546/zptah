@@ -10,13 +10,13 @@ struct HealthScreen: View {
     var body: some View {
         let name = store.computer.name
         let updated = readAt.map { " · updated \(Format.ago($0, now: store.clock()).replacingOccurrences(of: "just now", with: "now"))" } ?? ""
-        Page(title: "Computer health", subtitle: name + updated, action: (.refresh, "Read again", { Task { await read() } })) {
+        Page(title: "Computer health", subtitle: name + updated, action: (.refresh, "Read again", { store.wait("read/health", read) })) {
             if let health {
                 figures(health, name: name)
             } else if let failure {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failure).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<4), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 4, computer: store.computer.name)
             }
         }
         .task { await read() }

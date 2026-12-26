@@ -44,10 +44,11 @@ extension AppStore {
     /// One change at a time; a second tap while it runs does nothing. Says why it did not work.
     func accountChange(_ done: String? = nil, _ action: @escaping (any PreferencesBackend) async throws -> Void) {
         guard !account.busy, let backend = preferencesBackend else { return }
+        guard changes.begin("account") else { return }
         account.busy = true
         account.problem = nil
         Task {
-            defer { account.busy = false }
+            defer { account.busy = false; changes.end("account") }
             do {
                 try await action(backend)
                 account.sheet = nil
@@ -61,6 +62,7 @@ extension AppStore {
                 case .displayName, .passkeyName: break
                 default: account.sheet = nil
                 }
+                if error is CancellationError { return }
                 account.problem = error.localizedDescription
                 toast = error.localizedDescription
             }

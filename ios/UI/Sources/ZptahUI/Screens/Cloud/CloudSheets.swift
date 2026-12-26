@@ -88,7 +88,7 @@ struct CloudSheetView: View {
                     } label: {
                         ListRow(icon: .cloud, title: "Runs on", value: chosen.map { CloudTarget.name($0.id) } ?? "\(name) decides")
                     }
-                    .buttonStyle(RowButtonStyle())
+                    .buttonStyle(RowButtonStyle.Look())
                     RowDivider()
                     ListRow(icon: .card, title: "Cost", value: chosen?.price?.replacingOccurrences(of: "/hour", with: " per hour") ?? "Billed by the provider", trailing: .none)
                     RowDivider()

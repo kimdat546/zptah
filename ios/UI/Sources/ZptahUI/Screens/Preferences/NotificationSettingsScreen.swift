@@ -19,8 +19,11 @@ struct NotificationSettingsScreen: View {
                 } else if gallery, account.testResult != nil {
                     testGallery
                 } else {
-                    content(settings)
+                    // One change at a time: each sends all of them.
+                    content(settings).allowsHitTesting(!store.changes.isRunning("alerts"))
                 }
+            } else {
+                LoadingRows(computer: store.computer.name)
             }
         } footer: {
             if paused {
@@ -38,12 +41,11 @@ struct NotificationSettingsScreen: View {
 
     private func load() async { account.alerts = await store.preferencesBackend?.alertSettings() }
 
-    /// Shows the choice at once and keeps what the phone says it kept.
+    /// The switch shows the choice while it waits, then what was kept.
     private func change(_ edit: (inout AlertSettings) -> Void) {
         guard var settings = account.alerts, let backend = store.preferencesBackend else { return }
         edit(&settings)
-        account.alerts = settings
-        Task { account.alerts = await backend.setAlerts(settings) }
+        store.wait("alerts") { account.alerts = await backend.setAlerts(settings) }
     }
 
     @ViewBuilder private func content(_ settings: AlertSettings) -> some View {
@@ -122,7 +124,7 @@ struct NotificationSettingsScreen: View {
     private func testRow(subtitle: String?) -> some View {
         Button {
             guard let backend = store.preferencesBackend else { return }
-            Task { account.testResult = await backend.sendTestAlert() }
+            store.wait("alerts/test") { account.testResult = await backend.sendTestAlert() }
         } label: {
             ListRow(icon: .play, title: "Send a test notification", subtitle: subtitle, trailing: .none)
         }

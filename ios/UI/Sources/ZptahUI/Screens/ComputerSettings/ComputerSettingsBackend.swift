@@ -35,9 +35,10 @@ extension AppStore {
     func computerChange(_ done: String? = nil, _ action: @escaping (any ComputerSettingsBackend) async throws -> Void) {
         let state = computerSettings
         guard !state.busy, let backend = computerSettingsBackend else { return }
+        guard changes.begin("computer") else { return }
         state.busy = true
         Task {
-            defer { state.busy = false }
+            defer { state.busy = false; changes.end("computer") }
             do {
                 try await action(backend)
                 state.sheet = nil
@@ -45,7 +46,7 @@ extension AppStore {
                 if let done { succeeded = done; toast = done }
             } catch {
                 state.sheet = nil
-                toast = error.localizedDescription
+                report(error, failed: "\(computer.name) did not do it", key: "computer") { self.computerChange(done, action) }
             }
         }
     }

@@ -15,7 +15,7 @@ struct ComputerEditScreen: View {
     var body: some View {
         let name = store.allComputers.first { $0.id == id }?.name ?? store.computer.name
         Page(title: name, subtitle: "Name and look") {
-            if let look { form(look) }
+            if let look { form(look) } else { LoadingRows(computer: "the server") }
         } footer: {
             Button("Save", action: save)
                 .buttonStyle(PillButtonStyle(height: 50))
@@ -129,7 +129,7 @@ struct ComputerEditScreen: View {
     private func save() {
         guard let look, let backend = store.computersBackend else { return }
         saving = true
-        Task {
+        store.wait("computer/look") {
             defer { saving = false }
             do {
                 try await backend.save(look, of: id)
@@ -137,7 +137,7 @@ struct ComputerEditScreen: View {
                 store.toast = "Saved"
                 dismiss()
             } catch {
-                store.toast = error.localizedDescription
+                store.report(error, failed: "The name and look were not saved", retry: save)
             }
         }
     }

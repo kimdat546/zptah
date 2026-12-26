@@ -58,7 +58,7 @@ struct SelectionSettingsScreen: View {
     private var canWiden: Bool { store.selectionBackend?.canWiden == true }
 
     var body: some View {
-        Page(title: "On this phone", subtitle: store.computer.name, action: (.refresh, "Refresh", { Task { await load() } })) {
+        Page(title: "On this phone", subtitle: store.computer.name, action: (.refresh, "Refresh", { store.wait("read/selection", load) })) {
             if let selection {
                 Text(canWiden ? "Adding something you do not share yet asks for your passkey, and \(store.computer.name) tells its owner."
                      : store.selectionBackend?.addsElsewhere ?? "")
@@ -99,7 +99,7 @@ struct SelectionSettingsScreen: View {
             } else if let failed {
                 EmptyState(icon: .warning, iconColor: Tone.warning, title: "Could not read it", message: failed).padding(.top, 80)
             } else {
-                RowGroup(Array(0..<3), id: \.self) { _ in SkeletonRow() }
+                LoadingRows(count: 3, computer: store.computer.name)
             }
         } footer: {
             if selection != nil {
@@ -151,7 +151,7 @@ struct SelectionSettingsScreen: View {
     private func save() {
         guard !saving, let edited = selection, let backend = store.selectionBackend else { return }
         saving = true
-        Task {
+        store.wait("selection") {
             defer { saving = false }
             do {
                 try await backend.save(edited)

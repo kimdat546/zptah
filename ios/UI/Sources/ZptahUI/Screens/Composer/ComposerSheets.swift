@@ -116,13 +116,13 @@ struct CommandsSheet: View {
     private func set(_ item: SlashItem, _ on: Bool) {
         if item.id == "draft" { chat.armed = on ? "draft" : nil; return }
         guard let composer = store.composer, let at = items?.firstIndex(where: { $0.id == item.id }) else { return }
-        items?[at].active = on
-        Task {
-            do { _ = try await composer.run(item.id, enabled: on, text: nil, in: chat) } catch {
-                items?[at].active = !on
-                failed = error.localizedDescription
-            }
-        }
+        let id = items?[at].id
+        store.perform(chat.key("mode/\(item.id)"), choice: on, failed: "\(item.label) was not changed", check: {
+            let now = try await composer.commands(for: chat)
+            return now.first { $0.id == id }?.active == on
+        }, applied: {
+            if let at = items?.firstIndex(where: { $0.id == id }) { items?[at].active = on }
+        }) { _ = try await composer.run(item.id, enabled: on, text: nil, in: chat) }
     }
 
     private func run(_ item: SlashItem) {
@@ -148,8 +148,8 @@ struct CommandsSheet: View {
         }
         guard let composer = store.composer else { return }
         close()
-        Task {
-            do { store.toast = try await composer.run(item.id, enabled: nil, text: nil, in: chat) ?? "Sent to \(store.computer.name)" } catch { store.toast = error.localizedDescription }
+        store.perform(chat.key("command/\(item.id)"), doing: "Running \(item.label)", failed: "\(item.label) did not run") {
+            store.toast = try await composer.run(item.id, enabled: nil, text: nil, in: chat) ?? "Sent to \(store.computer.name)"
         }
     }
 }
@@ -196,7 +196,7 @@ struct ContextSheet: View {
                         Text("Auto-compact this session at").type(.metaMedium, Tone.muted).padding(.horizontal, 4).padding(.top, 18).padding(.bottom, 8)
                         Segmented(
                             options: [("standard", ContextUse.tokens(window == "standard" ? context.threshold : 400_000)), ("full", ContextUse.tokens(context.window))],
-                            selected: window
+                            selected: chosenWindow ?? window
                         ) { change($0) }
                         .disabled(!canSend)
                     }
@@ -207,33 +207,31 @@ struct ContextSheet: View {
 
     private var canSend: Bool { store.computer.status == .online && store.computer.canControl }
 
+    private var chosenWindow: String? {
+        if case .compactWindow(let window) = store.changes.choice(chat.key("window"), as: SessionChange.self) { window } else { nil }
+    }
+
     private func compact() {
         guard let composer = store.composer else { return }
         close()
-        Task {
-            do { store.toast = try await composer.run("compact", enabled: nil, text: nil, in: chat) ?? "Compacting on \(store.computer.name)" } catch { store.toast = error.localizedDescription }
+        store.perform(chat.key("command/compact"), doing: "Asking to compact", failed: "The chat was not compacted") {
+            store.toast = try await composer.run("compact", enabled: nil, text: nil, in: chat) ?? "Compacting on \(store.computer.name)"
         }
     }
 
     private func handoff() {
         guard let composer = store.composer else { return }
         working = true
-        Task {
-            defer { working = false }
-            do {
-                let next = try await composer.handoff(chat)
-                close()
-                store.open(next)
-            } catch {
-                close()
-                store.toast = error.localizedDescription
-            }
+        store.perform(chat.key("handoff"), failed: "No session was started", finished: { _ in working = false }) {
+            let next = try await composer.handoff(chat)
+            close()
+            store.open(next)
         }
     }
 
     private func change(_ window: String) {
-        guard let composer = store.composer, chat.context?.compactWindow != window else { return }
-        Task { await chat.run { try await composer.configure(.compactWindow(window), in: chat) } }
+        guard chat.context?.compactWindow != window else { return }
+        store.configure(.compactWindow(window), in: chat)
     }
 }
 
@@ -244,18 +242,24 @@ struct ModelSheet: View {
     /// Set for a chat that does not exist yet: a choice is kept here instead of sent, and every provider is offered.
     var draft: ((SessionChange) -> Void)?
     let close: () -> Void
+    @State private var failure: String?
 
     var body: some View {
         SheetScaffold(title: "Model", onDone: close) {
-            if let catalog = chat.catalog {
+            if let catalog = store.catalog(of: chat) {
                 VStack(alignment: .leading, spacing: 18) {
-                    accounts(catalog)
-                    models(catalog)
-                    efforts(catalog)
+                    Group {
+                        accounts(catalog)
+                        models(catalog)
+                        efforts(catalog)
+                    }
+                    .allowsHitTesting(!changing)
                     options(catalog)
                     if catalog.usableAccounts.count > 1, draft == nil { Text("Switching accounts opens a new chat.").type(.meta, Tone.muted).padding(.horizontal, 4) }
                 }
                 .disabled(!canSend)
+            } else if let failure {
+                Banner(icon: .warning, title: "Could not read the models", subtitle: failure, style: .danger, action: "Try again") { store.wait("read/models", load) }
             } else {
                 HStack(spacing: 8) {
                     Spinner()
@@ -263,11 +267,18 @@ struct ModelSheet: View {
                 }
             }
         }
-        .task {
-            guard let composer = store.composer else { return }
-            if chat.catalog == nil { try? await composer.loadCatalog(chat) }
-            try? await composer.loadUsage(chat)
+        .task { await load() }
+    }
+
+    private func load() async {
+        guard let composer = store.composer else { return }
+        do {
+            if chat.catalog == nil { try await composer.loadCatalog(chat) }
+            failure = nil
+        } catch {
+            if !Task.isCancelled { failure = error.localizedDescription }
         }
+        try? await composer.loadUsage(chat)
     }
 
     private var canSend: Bool { store.computer.status == .online && store.computer.canControl }
@@ -323,6 +334,7 @@ struct ModelSheet: View {
                 .toggleStyle(PillToggleStyle())
                 .padding(.horizontal, 16)
                 .frame(minHeight: 66)
+                .allowsHitTesting(!changing)
                 Rectangle().fill(Tone.border).frame(height: 1).padding(.leading, Metric.rowInset)
             }
             let hint = catalog.accessModes.first { $0.id == catalog.access }?.hint
@@ -336,16 +348,17 @@ struct ModelSheet: View {
                 ListRow(icon: .shield, title: "Access", subtitle: hint, value: catalog.accessLabel)
             }
             .disabled(catalog.accessModes.isEmpty)
+            .pending(chat.key("access"))
         }
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
     }
 
+    /// Model, account and settings go to the computer as one set, so one at a time.
+    private var changing: Bool { store.changes.isRunning(chat.key("runs")) }
+
     private func change(_ change: SessionChange) {
         if let draft { draft(change); return }
-        guard let composer = store.composer else { return }
-        Task {
-            do { try await composer.configure(change, in: chat) } catch { store.toast = error.localizedDescription }
-        }
+        store.configure(change, in: chat) { if chat.ref.kind == .mono { store.monoChanges += 1 } }
     }
 }
 

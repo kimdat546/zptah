@@ -71,6 +71,9 @@ struct SampleApp: App {
         )
         let loading = arguments.double(forKey: "cloudLoadingSeconds")
         if loading > 0 { backend.sampleCloudLoadingUntil = Date().addingTimeInterval(loading) }
+        // `-answers refuse,ok -answerSeconds 5`: how the next changes go.
+        backend.sampleAnswers = (arguments.string(forKey: "answers") ?? "").split(separator: ",").compactMap { SampleAnswer(rawValue: String($0)) }
+        backend.sampleAnswerAfter = .milliseconds(Int(arguments.double(forKey: "answerSeconds") * 1000))
         backend.sampleStartLost = arguments.bool(forKey: "startLost")
         if arguments.bool(forKey: "cloudStopsElsewhere") { backend.sampleCloudHoldsStill() }
         if arguments.bool(forKey: "longChat") {

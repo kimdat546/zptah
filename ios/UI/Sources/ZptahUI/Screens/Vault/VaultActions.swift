@@ -86,7 +86,7 @@ extension AppStore {
                 return
             }
         }
-        Task { await saveVaultForm(editing: entry) }
+        wait("vault") { await self.saveVaultForm(editing: entry) }
     }
 
     func saveVaultForm(editing entry: VaultEntry?) async {

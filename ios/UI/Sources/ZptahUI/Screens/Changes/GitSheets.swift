@@ -56,7 +56,7 @@ struct WorkSheetView: View {
                 if let problem = project.problem { GitNotice(problem: problem, computer: store.computer.name).padding(.top, 10) }
                 if git?.canGenerate == true {
                     Button(project.working ? "Working…" : "Write a message for me") {
-                        Task { if let message = await store.runGit(ref, .generate)?.message { project.message = message } }
+                        store.wait("git") { if let message = await store.runGit(ref, .generate)?.message { project.message = message } }
                     }
                     .buttonStyle(PillButtonStyle(variant: .ghost))
                     .disabled(project.working)
@@ -64,7 +64,7 @@ struct WorkSheetView: View {
                 }
                 HStack(spacing: 41) {
                     Button("Commit") {
-                        Task {
+                        store.wait("git") {
                             if let reply = await store.runGit(ref, .commit(message: project.message, push: false), expected: project.commitSeen?.expectation), !reply.pending {
                                 project.message = ""
                                 project.sheet = nil
@@ -80,7 +80,7 @@ struct WorkSheetView: View {
                                 project.problem = .emptyMessage
                             } else {
                                 typing = false
-                                Task { await store.askPush(ref, .commitAndPush) }
+                                store.wait("git") { await store.askPush(ref, .commitAndPush) }
                             }
                         }
                         .buttonStyle(PillButtonStyle(padding: 6))
@@ -122,7 +122,7 @@ struct WorkSheetView: View {
                     .padding(.top, 20)
                 }
             } buttons: {
-                Button(question.button) { Task { await store.push(ref, step) } }
+                Button(question.button) { store.wait("git", doing: "Sending to the remote") { await store.push(ref, step) } }
                     .buttonStyle(PillButtonStyle(variant: question.toDefault ? .destructive : .primary, height: 50))
                     .disabled(!store.canPushGit || project.working)
                 Button("Cancel") { project.sheet = nil }.buttonStyle(PillButtonStyle(variant: .secondary, height: 50))

@@ -16,7 +16,7 @@ struct Banner: View {
 
     var body: some View {
         HStack(spacing: 12) {
-            Icon(icon).foregroundStyle(iconColor ?? color)
+            Group { if icon == .spinner { Spinner(size: 22) } else { Icon(icon) } }.foregroundStyle(iconColor ?? color)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title).type(.label)
                 Text(subtitle).type(.meta, Tone.soft)
@@ -25,7 +25,7 @@ struct Banner: View {
             if let action {
                 if let run {
                     Button(action: run) { Text(action).type(.label, color).frame(minWidth: 44, minHeight: 44, alignment: .trailing).contentShape(Rectangle()) }
-                        .buttonStyle(.plain)
+                        .buttonStyle(PressableStyle())
                 } else {
                     Text(action).type(.label, color)
                 }

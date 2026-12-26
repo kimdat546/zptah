@@ -56,7 +56,7 @@ struct FilesTab: View {
     @ViewBuilder private func folderState(_ row: TreeRow) -> some View {
         switch project.folders[row.path] ?? .loading {
         case .loading: note("Loading…", row)
-        case .failed: Button { Task { await store.loadFolder(ref, row.path) } } label: { note("Could not load this folder. Tap to retry.", row) }.buttonStyle(RowButtonStyle())
+        case .failed: Button { store.wait("read/folder/\(row.path)") { await store.loadFolder(ref, row.path) } } label: { note("Could not load this folder. Tap to retry.", row) }.buttonStyle(RowButtonStyle())
         case .value(let entries): if entries.isEmpty { note("This folder is empty", row) }
         }
     }
@@ -68,7 +68,7 @@ struct FilesTab: View {
     }
 
     private func folderFailed(_ path: String) -> some View {
-        Button { Task { await store.refreshFiles(ref) } } label: {
+        Button { store.wait("read/project") { await store.refreshFiles(ref) } } label: {
             Banner(icon: .folder, title: "Could not load this folder", subtitle: "Check the connection.", style: .danger, action: "Retry")
         }
         .buttonStyle(PressableStyle())
