@@ -213,9 +213,12 @@ extension SampleBackend: MonosBackend {
         }
     }
 
-    public func run(action: String, of mono: String) async throws {}
+    public func run(action: String, of mono: String) async throws { try await answered {} }
 
-    public func board(of mono: String) async throws -> MonoBoard { store.monoBoards[mono] ?? Samples.board }
+    public func board(of mono: String) async throws -> MonoBoard {
+        try await reading("board")
+        return store.monoBoards[mono] ?? Samples.board
+    }
 
     public func change(_ change: MonoTaskChange, task: String, of mono: String) async throws -> MonoBoard {
         if sampleUnreachable { throw BackendError("The server could not be reached.") }

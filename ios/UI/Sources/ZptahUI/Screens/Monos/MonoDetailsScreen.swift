@@ -11,7 +11,10 @@ struct MonoDetailsScreen: View {
     /// The action just run, or why it did not run.
     @State private var ran: Ran?
 
-    private enum Ran: Equatable { case sent(String), busy, failed(String) }
+    private enum Ran: Equatable { case sent(String), busy, failed(String)
+        /// No answer: it may be running.
+        case unknown
+    }
 
     var body: some View {
         let summary = store.mono(mono)
@@ -177,6 +180,10 @@ struct MonoDetailsScreen: View {
                 Button { if let summary = store.mono(mono) { store.open(summary.chat) } } label: { MonoBanner(kind: .sent(name)) }
                     .buttonStyle(PressableStyle())
             case .busy: MonoBanner(kind: .busy)
+            case .unknown:
+                Banner(icon: .hourglass, title: "Not known whether it ran", subtitle: "\(store.computer.name) did not answer. Look in the chat before you run it again.", style: .warning, action: "Open") {
+                    if let summary = store.mono(mono) { store.open(summary.chat) }
+                }
             case .failed(let reason): Banner(icon: .warning, title: "Could not run it", subtitle: reason, style: .danger)
             }
         }
@@ -189,6 +196,8 @@ struct MonoDetailsScreen: View {
             do {
                 try await backend.run(action: action.id, of: mono)
                 ran = .sent(action.name)
+            } catch where PendingChanges.isLost(error) {
+                ran = .unknown
             } catch {
                 let text = error.localizedDescription
                 ran = text.localizedCaseInsensitiveContains("busy") ? .busy : .failed(text)
