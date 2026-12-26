@@ -39,6 +39,7 @@ struct QueueList: View {
 /// The message that stayed on the phone, and why.
 struct UnsentView: View {
     let message: UnsentMessage
+    var computer = "the computer"
     let retry: () -> Void
     /// Offered for a message that would otherwise stay until the chat shows it.
     var discard: (() -> Void)?
@@ -46,7 +47,9 @@ struct UnsentView: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             VStack(alignment: .trailing, spacing: 4) {
-                if !message.text.isEmpty { UserBubble(text: message.text) }
+                if !message.text.isEmpty || !message.attachments.isEmpty {
+                    UserBubble(text: message.text, files: message.attachments.isEmpty ? nil : MessageFiles(message.attachments, computer: computer))
+                }
                 Button(action: retry) {
                     let files = message.attachments.count
                     let kept = files == 0 ? "" : files == 1 ? " · 1 file" : " · \(files) files"

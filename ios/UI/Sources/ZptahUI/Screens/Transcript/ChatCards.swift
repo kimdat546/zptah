@@ -256,6 +256,8 @@ struct UserBubble: View {
     var mono = "The Mono"
     /// Opens the actions of the message. Without them the words can be selected instead.
     var onActions: (() -> Void)?
+    /// What was sent with the words, above them.
+    var files: MessageFiles?
     @State private var expanded = false
 
     static func isLong(_ text: String) -> Bool { text.count > 140 || text.split(separator: "\n").count > 4 }
@@ -264,7 +266,8 @@ struct UserBubble: View {
     var body: some View {
         VStack(alignment: .trailing, spacing: 6) {
             if let via = own?.via { Text("From you, via \(via)").type(.caption, Tone.muted).accessibilityHidden(true) }
-            words
+            files
+            if !text.isEmpty { words } else { reaction }
             if long {
                 Button(expanded ? "Show less" : "Show more") { expanded.toggle() }
                     .buttonStyle(PressableStyle())
@@ -286,14 +289,7 @@ struct UserBubble: View {
             .padding(.vertical, 9.5)
             .background(Tone.bubble, in: RoundedRectangle(cornerRadius: 21, style: .continuous))
             .overlay(alignment: .topLeading) {
-                if let reaction = own?.reaction {
-                    Text(MessageActions.glyph(reaction)).font(.system(size: 14))
-                        .padding(.horizontal, 7).padding(.vertical, 3)
-                        .background(Tone.raised, in: Capsule())
-                        .overlay(Capsule().strokeBorder(Tone.background, lineWidth: 2))
-                        .offset(x: -14, y: -10)
-                        .accessibilityHidden(true)
-                }
+                reaction.offset(x: -14, y: -10).accessibilityHidden(true)
             }
             .padding(.top, own?.reaction == nil ? 0 : 6)
         if let onActions {
@@ -303,6 +299,16 @@ struct UserBubble: View {
                 .accessibilityAction(named: "Message actions", onActions)
         } else {
             bubble.textSelection(.enabled)
+        }
+    }
+
+    @ViewBuilder private var reaction: some View {
+        if let reaction = own?.reaction {
+            Text(MessageActions.glyph(reaction)).font(.system(size: 14))
+                .padding(.horizontal, 7).padding(.vertical, 3)
+                .background(Tone.raised, in: Capsule())
+                .overlay(Capsule().strokeBorder(Tone.background, lineWidth: 2))
+                .accessibilityLabel("\(mono) reacted \(reaction)")
         }
     }
 

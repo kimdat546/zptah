@@ -56,16 +56,17 @@ final class WireTests: XCTestCase {
          {"id":"t2","items":[{"type":"header","id":"h","live":true,"entries":[]}]}]}
         """)["turns"] as? [Wire.Object]
         let session = Wire.chat(turns: try XCTUnwrap(turns), speaker: nil, now: now)
-        guard case .work(_, _, let detail) = session[3].content else { return XCTFail("no work line") }
+        guard case .work(_, _, let detail) = session[2].content else { return XCTFail("no work line") }
         XCTAssertEqual(detail?.headline, "Worked for 2m 4s")
         XCTAssertEqual(session.map(\.content), [
-            .day("Today"), .user("Run it"), .notice("2 attachments", isError: false), .work("Worked for 2m 4s · 3 steps", running: false, detail: detail),
+            .day("Today"), .user("Run it"), .work("Worked for 2m 4s · 3 steps", running: false, detail: detail),
             .text("Done"), .notice("Boom", isError: true), .work("Working…", running: true),
         ])
+        XCTAssertEqual(session[1].own?.files, 2)
         XCTAssertEqual(Set(session.map(\.id)).count, session.count, "ids are unique across turns")
 
         let mono = MonoSummary(id: "m", name: "Pixel", look: MonoLook(.cat, MonoLook.green), line: "", activity: .idle, at: nil)
         let chat = Wire.chat(turns: try XCTUnwrap(turns), speaker: mono, now: now)
-        XCTAssertEqual(chat[3].content, .speaker(name: "Pixel", look: mono.look, time: ""))
+        XCTAssertEqual(chat[2].content, .speaker(name: "Pixel", look: mono.look, time: ""))
     }
 }

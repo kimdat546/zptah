@@ -20,13 +20,9 @@ public struct WakingMessage: Hashable, Sendable {
 }
 
 extension ChatStore {
-    /// The user's messages of the chat, by item. A message of files only shows as their count.
-    var userItems: [(id: String, text: String?)] {
-        items.compactMap { item in
-            if case .user(let text) = item.content { return (item.id, text) }
-            if case .notice = item.content, item.id.hasSuffix("/files") { return (item.id, nil) }
-            return nil
-        }
+    /// The user's messages of the chat, by item. A message of files only has no words.
+    var userItems: [(id: String, text: String)] {
+        items.compactMap { item in if case .user(let text) = item.content { (item.id, text) } else { nil } }
     }
 
     /// What `userItems` holds now, to tell a later message from these.
@@ -39,9 +35,7 @@ extension ChatStore {
         let start = all.lastIndex { before.contains($0.id) }.map { $0 + 1 } ?? 0
         let wanted = text.trimmingCharacters(in: .whitespacesAndNewlines)
         return all[start...].contains { item in
-            guard !before.contains(item.id) else { return false }
-            guard let shown = item.text else { return wanted.isEmpty }
-            return shown.trimmingCharacters(in: .whitespacesAndNewlines) == wanted
+            !before.contains(item.id) && item.text.trimmingCharacters(in: .whitespacesAndNewlines) == wanted
         }
     }
 
@@ -93,6 +87,7 @@ extension ChatStore {
     /// Only one message can wait to be tried again, and another goes back into the box. The one that may have arrived
     /// keeps the place: from the box it would be sent as a new message.
     func keep(_ message: UnsentMessage) {
+        if outgoing?.text == message.text, outgoing?.attachments == message.attachments { outgoing = nil }
         var shown = message
         var boxed: UnsentMessage?
         if let older = unsent, older.text != message.text {

@@ -163,6 +163,11 @@ keychain group `app.zptah.ios.shared`. They run in the simulator. **On a real ph
 signing with the paid Apple Developer Program; that has not been tried, so nothing here says they work there.**
 `build-ipa.sh` leaves them out of the IPA unless it is given `--extensions`.
 
+**Files of a sent message** (`ZptahUI/Model/SentFiles.swift`). The computer sends only how many files a message has, so
+the chat shows "2 attachments" on it. Pictures sent from this phone are kept small in the caches folder (40 MB, readable
+after the first unlock, no words in the list) and shown on their message when exactly one message can be it. Signing
+out and forgetting the computer remove them.
+
 **Share** (`Share/`, views in `ZptahUI/Screens/Share`). The app leaves a ticket in the shared keychain (server,
 session cookie, device key, the computers whose key is pinned), readable only while the phone is unlocked. The
 extension opens its own link beside the app's, on another channel.

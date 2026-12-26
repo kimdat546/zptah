@@ -314,6 +314,23 @@ final class ChatExtrasAppTests: XCTestCase {
         XCTAssertEqual(WritingShelf(disk: WritingDisk.app!, computer: "B").writing(session).draft, "")
     }
 
+    func testSentPicturesGoWithTheComputerAndTheAccount() async throws {
+        await connect("A")
+        let picture = UIGraphicsImageRenderer(size: CGSize(width: 40, height: 20)).pngData { $0.fill(CGRect(x: 0, y: 0, width: 40, height: 20)) }
+        for (computer, name) in [("A", "a"), ("B", "b")] {
+            SentFilesOfComputer(.app, computer: computer).remember("Look", [ComposerAttachment(name: name, mimeType: "image/png", data: picture)], in: session)
+        }
+        XCTAssertEqual(SentFiles.app.sends.map(\.computer), ["A", "B"])
+        model.forgetLocal("A")
+        XCTAssertEqual(SentFiles.app.sends.map(\.computer), ["B"])
+        let folder = try XCTUnwrap(SentFiles.app.folder)
+        XCTAssertTrue(FileManager.default.fileExists(atPath: folder.path))
+        model.signedIn = true
+        await model.signOut()
+        XCTAssertTrue(SentFiles.app.sends.isEmpty)
+        XCTAssertFalse(FileManager.default.fileExists(atPath: folder.path))
+    }
+
     // MARK: Cloud
 
     func testWhetherThereIsACloudIsOnlyWhatTheComputerSays() async throws {

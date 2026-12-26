@@ -103,7 +103,10 @@ public final class SampleBackend: Backend {
     ], webTerminal: true)
     /// Every chat is this long one.
     public var sampleLongChat: SampleLongChat?
-    public private(set) var sent: [String] = []
+    /// The next message with files is refused, or takes this long.
+    public var sampleRefusesFiles = false
+    public var sampleFilesTake = Duration.zero
+    public internal(set) var sent: [String] = []
     /// What was taken back from the list of allowed actions.
     var revoked: Set<String> = []
     public var confirmOnOpen: String?
@@ -118,6 +121,7 @@ public final class SampleBackend: Backend {
         store.cloudOffer = scenario == .offline ? .unknown : .offered
         store.marks = LocalMarks(defaults: nil)
         store.supportsAlwaysAllow = true
+        store.sentFiles = SentFilesOfComputer(SentFiles(folder: nil), computer: "sample")
         // Photos of the samples are never written.
         ChatBackgrounds.shared.folder = nil
         Look.shared.theme = .classic

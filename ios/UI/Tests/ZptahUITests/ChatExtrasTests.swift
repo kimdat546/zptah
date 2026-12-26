@@ -108,7 +108,8 @@ final class ChatExtrasTests: XCTestCase {
     // MARK: The user's own messages
 
     func testTheTimeReactionAndChiefOfAnOwnMessage() throws {
-        let at = Date(timeIntervalSince1970: 1_800_000_000).formatted(date: .omitted, time: .shortened)
+        let sent = Date(timeIntervalSince1970: 1_800_000_000)
+        let at = sent.formatted(date: .omitted, time: .shortened)
         let rows = try rows("""
         {"type":"user","id":"a","text":"One","at":1800000000000,"compact":true},
         {"type":"user","id":"b","text":"Two","at":1800000000000,"reaction":"🙌"},
@@ -116,7 +117,7 @@ final class ChatExtrasTests: XCTestCase {
         {"type":"user","id":"d","text":"Four","chiefRelay":{"chiefName":"Chief"}}
         """)
         XCTAssertEqual(rows.map(\.content), [.user("One"), .user("Two"), .user("Three"), .user("Four")])
-        XCTAssertEqual(rows.map(\.own), [nil, .init(time: at, reaction: "🙌"), .init(via: "Chief"), nil])
+        XCTAssertEqual(rows.map(\.own), [.init(at: sent), .init(time: at, reaction: "🙌", at: sent), .init(via: "Chief"), nil])
     }
 
     func testAReactionThatComesLaterChangesTheRow() throws {
