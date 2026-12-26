@@ -55,7 +55,7 @@ public extension Wire {
             let asOf = machine.flatMap { number($0["snapshotAgeMs"]) }.map { moment(now.addingTimeInterval(-$0 / 1000), now: now) }
             let monos: [MonoSummary] = objects(machine?["monos"]).compactMap { json in
                 guard let id = string(json["monoId"]), let name = string(json["name"]) else { return nil }
-                return MonoSummary(id: id, name: name, look: look([:]), line: string(json["status"]).map(oneLine) ?? "", activity: .idle, at: nil)
+                return MonoSummary(id: id, name: name, look: look([:]), line: string(json["status"]).map { PlainPreview.line($0) } ?? "", activity: .idle, at: nil)
             }
             return LinkedPeer(id: id, desktopId: desktopId, name: name, state: state, canCommand: string(peer["permission"]) == "control", asOf: asOf, monos: monos)
         }

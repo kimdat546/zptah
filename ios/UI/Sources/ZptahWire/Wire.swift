@@ -31,7 +31,7 @@ public enum Wire {
             let status = string(json["status"])
             let unread = number(json["unread"]).map { Int($0) } ?? 0
             let activity: MonoSummary.Activity = status == "needs-you" ? .needsYou : status == "working" ? .working : unread > 0 ? .unread(unread) : .idle
-            let last = string(json["lastMessage"]).map(oneLine).flatMap { $0.isEmpty ? nil : $0 }
+            let last = string(json["lastMessage"]).map { PlainPreview.line($0) }.flatMap { $0.isEmpty ? nil : $0 }
             let mono = MonoSummary(id: id, name: name, look: look(json), line: status == "working" ? "Working…" : last ?? "No messages yet", activity: activity, at: date(json["lastActiveAt"]))
             result.monos.append(mono)
             if activity == .needsYou {
@@ -61,7 +61,7 @@ public enum Wire {
         let target = (json["target"] as? Object).flatMap { string($0["kind"]) }
         let cloud = target == "codespace" || target == "sandbox" ? target : nil
         var session = SessionSummary(
-            id: id, title: string(json["title"]) ?? "Session",
+            id: id, title: title(json["title"]) ?? "Session",
             project: string(json["projectId"]).flatMap { projects[$0] } ?? "",
             place: cloud != nil ? "cloud" : string(json["branch"]) ?? "",
             // The computer does not say whether a quiet session finished or failed.
@@ -88,9 +88,12 @@ public enum Wire {
         return date.formatted(.dateTime.weekday(.abbreviated).day().month(.abbreviated))
     }
 
-    /// A message as one line: no line breaks and no `:emo[name]` picture tokens (web/app/src/features/monos/emoji.ts).
-    static func oneLine(_ text: String) -> String {
-        text.replacing(#/:emo\[[^\]\n]*\]/#, with: "").split(whereSeparator: \.isWhitespace).joined(separator: " ")
+    /// A title as words: until the computer has named a session it can be the start of its first message.
+    public static func title(_ value: Any?) -> String? {
+        string(value).map { raw in
+            let words = PlainPreview.line(raw)
+            return words.isEmpty ? raw : words
+        }
     }
 
     static func objects(_ value: Any?) -> [Object] { value as? [Object] ?? [] }

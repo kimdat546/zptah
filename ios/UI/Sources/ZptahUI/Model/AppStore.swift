@@ -910,7 +910,8 @@ public final class ChatStore: Identifiable {
     static func message(_ text: String, replyingTo quoted: String?) -> String {
         let text = text.trimmingCharacters(in: .whitespacesAndNewlines)
         guard let quoted else { return text }
-        let short = quoted.count > 280 ? String(quoted.prefix(280)) + "…" : quoted
+        let short = PlainPreview.lines(quoted, max: 280)
+        guard !short.isEmpty else { return text }
         return short.split(separator: "\n", omittingEmptySubsequences: false).map { "> \($0)" }.joined(separator: "\n") + "\n\n" + text
     }
 

@@ -88,7 +88,7 @@ extension Wire {
                 guard let number = number(row["sessionId"]) else { return nil }
                 let place = [string(row["project"]), string(row["branch"])].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · ")
                 return .init(
-                    id: "\(Int(number))", title: string(row["title"]) ?? "Untitled", place: place, busy: row["busy"] as? Bool == true,
+                    id: "\(Int(number))", title: title(row["title"]) ?? "Untitled", place: place, busy: row["busy"] as? Bool == true,
                     age: date(row["updatedAt"]).map { Format.age($0, now: now) } ?? ""
                 )
             }

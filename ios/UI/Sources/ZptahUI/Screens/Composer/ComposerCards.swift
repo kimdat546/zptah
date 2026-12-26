@@ -13,7 +13,7 @@ struct QueueList: View {
             ForEach(chat.queued) { message in
                 HStack(spacing: 12) {
                     Icon(.queue, size: 18).foregroundStyle(Tone.muted)
-                    Text(message.text).type(.labelRegular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
+                    Text(PlainPreview.line(message.text)).type(.labelRegular).lineLimit(2).frame(maxWidth: .infinity, alignment: .leading)
                     button(.edit, "Edit") { edit(message) }
                     button(.close, "Remove") { chat.queued.removeAll { $0.id == message.id } }
                 }

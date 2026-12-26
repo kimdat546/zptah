@@ -8,7 +8,7 @@ public extension Wire {
         let instances = objects(json["instances"]).compactMap { item -> CloudInstance? in
             guard let kind = string(item["kind"]), let instance = string(item["instance"]) else { return nil }
             let sessions = objects(item["sessions"]).compactMap { session in
-                string(session["sessionId"]).map { CloudInstance.Session(id: $0, title: string(session["title"]) ?? "A session", busy: session["busy"] as? Bool == true) }
+                string(session["sessionId"]).map { CloudInstance.Session(id: $0, title: title(session["title"]) ?? "A session", busy: session["busy"] as? Bool == true) }
             }
             return CloudInstance(
                 kind: kind, instance: instance, name: string(item["displayName"]) ?? instance, state: state(item["state"]),

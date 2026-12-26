@@ -72,6 +72,7 @@ public struct HeldNotification: View {
         let asker = HiddenText.line(payload.asker ?? payload.chat.title)
         let join = { (parts: [String?]) in parts.compactMap { $0 }.joined(separator: " · ") }
         let marked = { (text: String?) in text.map { HiddenText.segments($0, max: 600) } ?? [] }
+        let message = { (text: String?) in marked(text.map { PlainPreview.lines($0, max: 600) }) }
         let plain = { (text: String) in [HiddenText.Segment(text: text, isMark: false)] }
 
         if let result = payload.result {
@@ -107,14 +108,14 @@ public struct HeldNotification: View {
             else { "High risk. To allow it, read it in zptah first." }
             return words
         case .question:
-            var words = Words(icon: .chat, tint: blue, title: "\(asker) has a question", subtitle: join([chat, age]), text: marked(payload.question?.prompt))
+            var words = Words(icon: .chat, tint: blue, title: "\(asker) has a question", subtitle: join([chat, age]), text: message(payload.question?.prompt))
             if canControl, payload.question?.answerable == true, payload.question?.options.isEmpty == false { words.note = "Tap an answer to send it." }
             else if canControl, payload.question?.answerable != true { words.note = "Open zptah to answer this one." }
             return words
         case .finished:
-            return Words(icon: .success, tint: green, title: chat, subtitle: join(["Finished", age]), text: marked(payload.text), note: place)
+            return Words(icon: .success, tint: green, title: chat, subtitle: join(["Finished", age]), text: message(payload.text), note: place)
         case .failed:
-            return Words(icon: .warning, tint: red, title: chat, subtitle: join(["Failed", age]), text: marked(payload.text), note: place)
+            return Words(icon: .warning, tint: red, title: chat, subtitle: join(["Failed", age]), text: message(payload.text), note: place)
         case .resolved:
             return Words(icon: .success, tint: green, title: "Already answered", subtitle: join([chat, age]),
                          text: plain("It was answered on \(HiddenText.line(payload.desktopName))."))

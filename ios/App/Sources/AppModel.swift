@@ -5,6 +5,7 @@ import UIKit
 import UserNotifications
 import ZptahShared
 import ZptahUI
+import ZptahWire
 
 /// JSON helpers: the Rust core passes JSON text across the boundary.
 enum JSON {
@@ -28,7 +29,7 @@ struct SessionCard: Identifiable, Hashable {
     init?(_ json: [String: Any]) {
         guard let id = json["id"] as? String else { return nil }
         self.id = id
-        title = json["title"] as? String ?? "Session"
+        title = Wire.title(json["title"]) ?? "Session"
         monoId = json["monoId"] as? String
         busy = json["busy"] as? Bool ?? false
         waiting = json["waiting"] as? String

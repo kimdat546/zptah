@@ -147,7 +147,7 @@ public struct TurnActivityParts {
 
     var line: String {
         if stale { return "Not updated. Open zptah to see where it is." }
-        if !namesOff, let line = state.line { return HiddenText.plain(HiddenText.segments(line, max: 200)) }
+        if !namesOff, let line = state.line { return HiddenText.plain(HiddenText.segments(PlainPreview.line(line, max: 200), max: 200)) }
         return switch state.phase {
         case .running: "Working"
         case .waiting: "Waits for you"

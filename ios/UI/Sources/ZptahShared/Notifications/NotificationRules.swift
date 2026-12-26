@@ -108,6 +108,8 @@ public enum NotificationText {
             return (HiddenText.line(payload.desktopName), "\(place): \(what)")
         }
         let line = { (text: String?) in text.map { HiddenText.plain(HiddenText.segments($0, max: 300)) } }
+        // What a message says, without its marks. What an approval asks for is shown exactly as it is.
+        let message = { (text: String?) in line(text.map { PlainPreview.line($0) }).flatMap { $0.isEmpty ? nil : $0 } }
         switch payload.kind {
         case .approval, .browser:
             let what = line(payload.summary ?? payload.label) ?? "Waiting for your approval"
@@ -119,10 +121,10 @@ public enum NotificationText {
             }
             let head = "\(payload.isAboutMoney ? "Payment" : prefix): \(what)"
             return (title, payload.alertDetail.map { "\(head)\n\($0)" } ?? head)
-        case .question: return (title, line(payload.question?.prompt) ?? "Has a question for you")
-        case .finished: return (title, line(payload.text).map { "Finished. \($0)" } ?? "Finished")
-        case .failed: return (title, line(payload.text).map { "Failed. \($0)" } ?? "Failed")
-        case .message: return (HiddenText.line(payload.asker ?? payload.chat.title), line(payload.text) ?? "New message")
+        case .question: return (title, message(payload.question?.prompt) ?? "Has a question for you")
+        case .finished: return (title, message(payload.text).map { "Finished. \($0)" } ?? "Finished")
+        case .failed: return (title, message(payload.text).map { "Failed. \($0)" } ?? "Failed")
+        case .message: return (HiddenText.line(payload.asker ?? payload.chat.title), message(payload.text) ?? "New message")
         case .delivery: return (HiddenText.line(payload.asker ?? "Chief"), "Delivered to " + [title, payload.project.map(HiddenText.line)].compactMap { $0 }.joined(separator: " · "))
         case .resolved: return ("Already answered", "\(title) was answered on \(HiddenText.line(payload.desktopName)).")
         case .test: return ("zptah", "Test notification")

@@ -25,7 +25,7 @@ extension Wire {
         }
         details.actions = objects(json["quickActions"]).compactMap { action in
             guard let id = string(action["id"]), let name = string(action["name"]) else { return nil }
-            return .init(id: id, name: name, note: oneLine(string(action["prompt"]) ?? ""))
+            return .init(id: id, name: name, note: PlainPreview.line(string(action["prompt"]) ?? ""))
         }
         details.habits = objects(json["habits"]).compactMap { habit($0, now: now, calendar: calendar) }
         details.documents = objects(json["documents"]).compactMap { document in
@@ -33,7 +33,7 @@ extension Wire {
             let kind = string(document["kind"]) ?? ""
             let visual = kind == "html" || kind == "visual"
             let when = date(document["updatedAt"]).map { day($0, now: now, calendar: calendar) }
-            let what = visual ? "visual card" : string(document["summary"]).map(oneLine).flatMap { $0.isEmpty ? nil : $0 }
+            let what = visual ? "visual card" : string(document["summary"]).map { PlainPreview.line($0) }.flatMap { $0.isEmpty ? nil : $0 }
             return .init(id: id, title: string(document["title"]) ?? "Untitled", note: [when, what].compactMap { $0 }.joined(separator: " · "), isVisual: visual)
         }
         if let nightly = json["nightlyCheck"] as? Bool, nightly { details.playbookNote = "Nightly check on" }
@@ -84,7 +84,7 @@ extension Wire {
             guard let at = date(run["at"]) else { return nil }
             let error = string(run["error"])
             let outcome = string(run["outcome"]) ?? ""
-            let report = (error ?? string(run["report"])).map(oneLine) ?? outcome
+            let report = (error ?? string(run["report"])).map { PlainPreview.line($0) } ?? outcome
             return .init(
                 id: "\(index)", title: "\(day(at, now: now, calendar: calendar)), \(clock(at, calendar: calendar))", note: report,
                 failed: error != nil || outcome == "failed" || outcome == "error",

@@ -156,7 +156,7 @@ extension LinkBackend: ComputerSettingsBackend {
             guard let id = item["id"] as? String else { return nil }
             let session = store.sessions.first { $0.id == id }
             let age = session.map { "\(max(0, Int(store.clock().timeIntervalSince($0.at) / 60)))m" }
-            return RunningSession(id: id, title: item["title"] as? String ?? "A session", note: session?.subtitle ?? "", age: age ?? "")
+            return RunningSession(id: id, title: Wire.title(item["title"]) ?? "A session", note: session?.subtitle ?? "", age: age ?? "")
         }
     }
 
