@@ -14,6 +14,7 @@ struct VaultNotice {
         case .passkeyCancelled:
             VaultNotice(icon: .fingerprint, title: "Passkey was cancelled", subtitle: saving ? "Not saved. Try again to continue." : "Try again to continue.", style: .warning)
         case .notConfirmed: VaultNotice(icon: .fingerprint, title: "Not confirmed", subtitle: "The passkey check did not go through. Nothing was changed.", style: .warning)
+        case .cleared: VaultNotice(icon: .lock, title: "The value was cleared", subtitle: "zptah was left or lost the link meanwhile. Not saved: type it again.", style: .warning)
         case .rateLimited: VaultNotice(icon: .hourglass, title: "Too many attempts", subtitle: "Wait a few minutes, then try again.", style: .warning)
         case .gone: VaultNotice(icon: .trash, title: saving ? "This entry is gone" : "That entry is gone", subtitle: "It was deleted on another device.", style: saving ? .danger : .warning)
         case .updateNeeded: VaultNotice(icon: .cloudDownload, title: "Update zptah on the computer", subtitle: "Its version has no vault for phones.", style: .warning)

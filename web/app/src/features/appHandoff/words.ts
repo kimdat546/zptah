@@ -11,6 +11,8 @@ export interface ActionWords {
   detail?: { icon: IconName; label: string };
 }
 
+const LESS = "The computer checks less than this page says";
+
 const reset = (computer: string): Pick<ActionWords, "title" | "description"> => ({
   title: "Reset a Mono's conversation?",
   description: `All messages in this Mono's conversation on ${computer} will be deleted and any active reply will be stopped. This can't be undone. Its soul, memory and habits will be kept.`,
@@ -22,7 +24,7 @@ const browser = (computer: string, words: Pick<ActionWords, "title" | "descripti
   facts: [
     {
       icon: "alert",
-      title: "The computer checks less than this page says",
+      title: LESS,
       description: `The app changes only what is named here. A changed copy of the app could use this for another browser setting of the Mono or for full access, also of another Mono on ${computer}.`,
     },
   ],
@@ -34,13 +36,15 @@ const vault = (computer: string, words: ActionWords): ActionWords => ({
     ...(words.facts ?? []),
     {
       icon: "alert",
-      title: "The computer checks less than this page says",
+      title: LESS,
       description: `The app uses this only for what is named here. A changed copy of the app could use it to see, change or delete any one entry of the vault on ${computer}.`,
     },
   ],
 });
+const ALSO = "A new name, username or note typed with it is saved too.";
 const NEW_SITE = { icon: "link", label: "New site" } as const;
 const PROFILE = { icon: "account", label: "Browser profile" } as const;
+const PROFILE_AND_TRUST = { icon: "account", label: "Trust level and browser profile" } as const;
 const SITE = { icon: "link", label: "Site" } as const;
 
 const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
@@ -54,7 +58,10 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
   }),
   "mono-reset": (computer) => ({
     ...reset(computer),
-    facts: [{ icon: "file", title: "Session files are kept", description: "As chosen in the app" }],
+    facts: [
+      { icon: "file", title: "Session files are kept", description: "As chosen in the app" },
+      { icon: "alert", title: LESS, description: "A changed copy of the app could use this to delete the AI provider's session files too." },
+    ],
   }),
   "mono-reset-files": (computer) => ({
     ...reset(computer),
@@ -72,13 +79,13 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
     title: "Confirm a new device?",
     description: `It can then read the same projects and Monos on ${computer} as the device that asks, with their chats and files. It cannot change anything.`,
   }),
-  "vault-value": (computer) => vault(computer, { title: "Change a vault value?", description: `The value of this entry on ${computer} is replaced by the one typed in the app. The old value is gone.` }),
+  "vault-value": (computer) => vault(computer, { title: "Change a vault value?", description: `The value of this entry on ${computer} is replaced by the one typed in the app. The old value is gone. ${ALSO}` }),
   "vault-site": (computer) =>
-    vault(computer, { title: "Change a vault entry's site?", description: `Monos on ${computer} type the value of this entry only on its site. That site changes.`, detail: NEW_SITE }),
+    vault(computer, { title: "Change a vault entry's site?", description: `Monos on ${computer} type the value of this entry only on its site. That site changes. ${ALSO}`, detail: NEW_SITE }),
   "vault-value-site": (computer) =>
     vault(computer, {
       title: "Change a vault value and its site?",
-      description: `The value of this entry on ${computer} is replaced by the one typed in the app, and Monos type it only on the new site. The old value is gone.`,
+      description: `The value of this entry on ${computer} is replaced by the one typed in the app, and Monos type it only on the new site. The old value is gone. ${ALSO}`,
       detail: NEW_SITE,
     }),
   "vault-remove": (computer) => vault(computer, { title: "Delete a vault entry?", description: `This entry and its value are deleted from ${computer}. Monos can no longer use it. This can't be undone.` }),
@@ -92,7 +99,7 @@ const WORDS: Record<AppHandoffAction, (computer: string) => ActionWords> = {
     browser(computer, {
       title: "Let a Mono use the browser?",
       description: `This Mono can open pages in a browser on ${computer}, with the accounts signed in to its profile. It starts with the trust level and sites it is set to there.`,
-      detail: PROFILE,
+      detail: PROFILE_AND_TRUST,
     }),
   "mono-browser-profile": (computer) =>
     browser(computer, { title: "Change a Mono's browser profile?", description: `This Mono gets the accounts and pages signed in to another browser profile on ${computer}.`, detail: PROFILE }),

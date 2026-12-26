@@ -142,6 +142,8 @@ public enum VaultFailure: Equatable, Sendable {
     case passkeyCancelled
     /// The passkey page or the server gave no ticket, or the computer did not take it.
     case notConfirmed
+    /// The typed value was cleared while the passkey page was open, so it was not sent.
+    case cleared
     case rateLimited, gone, updateNeeded, unreadable, offline, lostControl, full, notSaved, notDeleted
     /// The save was sent and no answer came back.
     case maybeSaved

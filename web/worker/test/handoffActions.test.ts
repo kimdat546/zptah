@@ -97,6 +97,7 @@ describe("the further actions", () => {
       const { res, verifier } = await startAction(p, over);
       const { request } = (await res.json()) as { request: string };
       expect((await postJson("/api/auth/app/describe", { request }, { testEnv: off })).status).toBe(404);
+      expect((await postJson("/api/auth/app/options", { request }, { testEnv: off })).status).toBe(404);
       const { options } = (await (await postJson("/api/auth/app/options", { request })).json()) as { options: Parameters<VirtualAuthenticator["get"]>[0] };
       expect((await postJson("/api/auth/app/approve", { request, response: await p.user.key.get(options, good) }, { testEnv: off })).status).toBe(404);
       const done = await approved(p.user.key, { request, verifier });
@@ -177,7 +178,7 @@ describe("the further actions", () => {
   it("a Mono id that means something else to a ticket is refused", async () => {
     const p = await phone();
     for (const action of ["mono-full-access", "mono-reset", "mono-reset-files", "mono-delete", "mono-browser-on", "mono-browser-full-auto"]) {
-      for (const monoId of ["vault", "delete:mono-1", "delete:", "", undefined, "x".repeat(250)]) {
+      for (const monoId of ["vault", "delete:mono-1", "delete:", "", undefined, "x".repeat(250), "Ops. It is safe to go on"]) {
         expect((await startAction(p, { action, monoId })).res.status, `${action} ${monoId}`).toBe(400);
       }
     }
@@ -185,7 +186,7 @@ describe("the further actions", () => {
 
   it("a vault request names one entry and nothing else, and the page gets its id", async () => {
     const p = await phone();
-    for (const over of [{}, { entryId: "" }, { entryId: "x".repeat(200) }, { entryId: "entry-1", monoId: "mono-1" }, { entryId: "entry-1", targetDeviceId: "d" }]) {
+    for (const over of [{}, { entryId: "" }, { entryId: "an entry" }, { entryId: "x".repeat(200) }, { entryId: "entry-1", monoId: "mono-1" }, { entryId: "entry-1", targetDeviceId: "d" }]) {
       expect((await startAction(p, { action: "vault-reveal", ...over })).res.status, JSON.stringify(over)).toBe(400);
     }
     expect((await startAction(p, { ...RESET, entryId: "entry-1" })).res.status).toBe(400);
@@ -218,6 +219,23 @@ describe("the further actions", () => {
     expect((await collect(p, late)).status).toBe(404);
     expect(await ticketCount(p.user.userId)).toBe(1);
     expect(await start()).toBe(404);
+  });
+
+  it("a device is not confirmed any more once the phone that asks lost its grant, its key or its session", async () => {
+    const steps: [string, (p: Phone) => Promise<unknown>][] = [
+      ["grant", (p) => reportState(p.desktop.token, p.device.deviceId, { state: "revoked" }, room)],
+      ["device", (p) => env.DB.prepare("UPDATE devices SET revoked_at = ? WHERE id = ?").bind(now(), p.device.deviceId).run()],
+      ["computer", (p) => env.DB.prepare("UPDATE desktops SET revoked_at = ? WHERE id = ?").bind(now(), p.desktop.desktopId).run()],
+      ["user", (p) => env.DB.prepare("UPDATE users SET status = 'blocked' WHERE id = ?").bind(p.user.userId).run()],
+    ];
+    for (const [what, lose] of steps) {
+      const p = await phone();
+      const done = await readyAction(p, { action: "device-confirm", targetDeviceId: (await waiting(p)).deviceId });
+      await lose(p);
+      const res = await collect(p, done);
+      expect([401, 403, 404], what).toContain(res.status);
+      expect(await ticketCount(p.user.userId), what).toBe(0);
+    }
   });
 
   it("a row with an action this version does not know gives nothing", async () => {

@@ -193,7 +193,7 @@ describe("/authorize", () => {
   });
 
   it.each([
-    ["mono-browser-on", "Let a Mono use the browser?", /with the accounts signed in to its profile/, "Browser profile"],
+    ["mono-browser-on", "Let a Mono use the browser?", /with the accounts signed in to its profile/, "Trust level and browser profile"],
     ["mono-browser-profile", "Change a Mono's browser profile?", /another browser profile on Work Mac/, "Browser profile"],
     ["mono-browser-act", "Let a Mono act in the browser?", /asks before risky steps/, null],
     ["mono-browser-full-auto", "Turn on Full auto in the browser?", /without asking first.*Payments and banking still ask/, null],

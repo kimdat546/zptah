@@ -2,7 +2,7 @@ import Foundation
 import Observation
 
 /// What the vault pages hold. The only places a value can be are `revealed` and `draft.value`, and the rules for
-/// clearing them are all here:
+/// clearing them are all here. A save holds a copy until it is answered; one that waits for a passkey is sent only when nothing was cleared meanwhile.
 ///
 /// - a revealed value goes when its page goes, when the app stops being in front, and with everything else;
 /// - a typed value goes after saving, when the form is left or covered by another page, when the app goes to the

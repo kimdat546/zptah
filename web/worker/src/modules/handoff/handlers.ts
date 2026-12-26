@@ -235,8 +235,11 @@ export const describeRequest: Handler<AppEnv> = async (c) => {
 export const options: Handler<AppEnv> = async (c) => {
   const body = AppHandoffRequestBody.safeParse(await bodyOf(c));
   if (!body.success) return invalid(c);
+  const requestHash = await sha256Hex(body.data.request);
+  const open = await c.env.DB.prepare(OPEN_HANDOFF_SQL).bind(requestHash, nowSeconds()).first<{ action: DescribeRow["action"] }>();
+  if (!open || !actionOn(c.env, open.action)) return gone(c);
   const built = await buildAuthenticationOptions(c.env);
-  const set = await c.env.DB.prepare(SET_HANDOFF_CHALLENGE_SQL).bind(built.challenge, await sha256Hex(body.data.request), nowSeconds()).run();
+  const set = await c.env.DB.prepare(SET_HANDOFF_CHALLENGE_SQL).bind(built.challenge, requestHash, nowSeconds()).run();
   if (set.meta.changes !== 1) return gone(c);
   return respond(c, AppHandoffOptionsResponse, { options: { ...built } });
 };

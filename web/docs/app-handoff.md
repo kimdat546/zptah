@@ -118,20 +118,20 @@ no more of those than today; it counts after the passkey check, so a session alo
 | H10 | Leaks through logs, history, referrer | Secrets only in bodies, a fragment and the final callback; `no-store`, `Referrer-Policy: no-referrer`; error logs hold the route pattern only; audit holds ids and enums |
 | H11 | Flooding | Limits above; expired rows are removed when a new request starts and by the daily cleanup |
 | H12 | Framing, clickjacking | Existing CSP `frame-ancestors 'self'`, COOP |
-| H13 | Rolling the Worker back | One new table, nothing changed; the previous version ignores it and the app falls back when the routes are 404 |
+| H13 | Rolling the Worker back | A version without the table ignores it and the app falls back when the routes are 404. A version with the page but without `APP_HANDOFF_ACTIONS` would take an open request for a further action as one for more projects, and give that ticket. So empty the list first and wait 6 minutes, until every open request is gone. The app also drops a ticket for another action than the one it asked for |
 
 ## Limits
 
 - **A vault ticket is for the vault, not for one entry or step.** The desktop asks the server about the word `vault` only. The page
   names the entry and the step chosen in the app, but a changed copy of the app could use the ticket once to see, change or delete
-  another entry. The web app's own tickets have the same gap; closing it needs a desktop change. The page says so, the reveal has a
-  name of its own in the list, and every step in the vault is announced on the computer.
+  another entry. The web app's own tickets have the same gap; closing it needs a desktop change. The page says so and
+  every step in the vault is announced on the computer. **So `vault` alone does not keep a changed app from reading a value**: leaving
+  out `vault-reveal` only takes the step out of the genuine app. Leave out both to rule it out.
 - A revealed value goes from the desktop to the app inside the end-to-end encrypted link. The relay passes on sealed frames and
   stores none; no route of the Worker gets a value, and the audit rows hold the name of the action only. As everywhere on this
   link, the app takes the computer's key from the server the first time and pins it then.
 - The desktop asks the server about a reset ticket without saying whether session files go too. The page says what was chosen
-  in the app, but a changed copy of the app could use a ticket for "files are kept" to delete them.
-
+  in the app, but a changed copy of the app could use a ticket for "files are kept" to delete them. The page says that too.
 - The desktop asks the server about a Mono ticket without saying what it is for, so a Full access ticket would also be
   accepted for raising that same Mono's browser settings, and one for a browser setting for another setting or Full access, and a selection ticket does not say which items are added. Both are
   as today; the app sends each only for the action shown. Closing it needs a desktop change.

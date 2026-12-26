@@ -175,7 +175,9 @@ Without the daily cron, expired requests go whenever a new one starts.
 `APP_HANDOFF_ACTIONS` names what else the app may ask for there, separated by commas
 ([app-handoff.md](app-handoff.md) "Turning actions on"). It is empty by default and needs no migration. To turn a name off,
 take it out and deploy. The app asks for the list when it starts, so open it again after a change. Before a rollback to a
-Worker without this setting, empty the list first and wait a minute: an older Worker does not know the new actions.
+Worker without this setting, empty the list first, deploy, and wait 6 minutes: an older Worker takes an open request for a new
+action as one for more projects. `vault` lets a changed copy of the app read vault values as well, also without `vault-reveal`,
+because the computer does not tell the two apart.
 
 ## Deploy log
 

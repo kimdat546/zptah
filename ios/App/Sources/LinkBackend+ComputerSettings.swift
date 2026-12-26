@@ -91,7 +91,7 @@ extension LinkBackend: ComputerSettingsBackend {
         guard canConfirmDevices else { throw BackendError("Confirm it on the computer.") }
         try reached()
         let desktop = try current()
-        let ticket = try await model.ticket(.deviceConfirm, device: device.id)
+        let ticket = try await model.ticket(.deviceConfirm, on: desktopId, device: device.id)
         try still(desktop)
         _ = try await ask("device.confirm", ["deviceId": device.id, "ticket": ticket])
         // The computer tells the server in its own time, and the list comes from the server.

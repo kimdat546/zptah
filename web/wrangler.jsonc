@@ -73,7 +73,8 @@
     "APP_HANDOFF": "off",
     // Only with APP_HANDOFF "on": what else the app may ask for, separated by commas. Each name is off until it is listed
     // (docs/app-handoff.md "Turning actions on"): mono-reset, mono-delete, mono-browser,
-    // device-confirm, vault, vault-reveal.
+    // device-confirm, vault, vault-reveal. A changed copy of the app could also read a vault value with
+    // "vault" alone: the computer does not tell the two apart.
     "APP_HANDOFF_ACTIONS": "",
     // Registered users for the whole instance, incl. blocked. "0" means unlimited (self-host default).
     "MAX_USERS": "150",

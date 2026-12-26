@@ -148,7 +148,9 @@ extension AppModel {
 
     /// A single-use ticket for exactly this action, computer, phone and target: a Mono, a waiting
     /// device or an entry of the vault.
-    func ticket(_ action: HandoffAction, mono: (id: String, name: String)? = nil, detail: String? = nil, device: String? = nil, entry: (id: String, name: String)? = nil) async throws -> String {
+    /// Only while the computer it was asked for (`on`) is open.
+    func ticket(_ action: HandoffAction, on computer: String?, mono: (id: String, name: String)? = nil, detail: String? = nil, device: String? = nil, entry: (id: String, name: String)? = nil) async throws -> String {
+        guard currentDesktop?.id == computer else { throw CancellationError() }
         guard let desktop = currentDesktop, let deviceId = prefs.deviceId else { throw LinkError.NotReady }
         let server = api, turn = accountTurn
         let ticket: String
@@ -156,7 +158,7 @@ extension AppModel {
             let proof = try await webHandoff.confirm(on: server.baseURL, name: mono?.name ?? entry?.name, detail: detail) {
                 try await server.startAction(action.rawValue, desktopId: desktop.id, deviceId: deviceId, monoId: mono?.id, targetDeviceId: device, entryId: entry?.id, challenge: $0)
             }
-            ticket = try await server.exchangeAction(proof)
+            ticket = try await server.exchangeAction(proof, for: action.rawValue)
         } catch let failure as PasskeySignIn.Failure where failure.cancelled {
             throw SendRefused(code: "cancelled", message: "The passkey was cancelled. Nothing was changed.")
         } catch is URLError {

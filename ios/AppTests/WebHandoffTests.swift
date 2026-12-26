@@ -53,6 +53,8 @@ final class WebHandoffTests: XCTestCase {
     private func page(_ query: @escaping (String) -> String) {
         model.webHandoff.show = { [unowned self] url in
             pages.append(url)
+            // The ticket is for the action that was started, as the server gives it.
+            FakeServer.on("POST /api/app/actions/exchange", 200, ["action": body("POST /api/app/actions/start")["action"] ?? "", "ticket": "ticket-1", "expiresAt": 1])
             return URL(string: "zptah://app-handoff?\(query(fragment(url)["s"] ?? ""))")!
         }
     }
@@ -322,8 +324,7 @@ final class WebHandoffTests: XCTestCase {
         link?.answer("mono.reset", .failure(LinkError.SessionEnded))
         link?.answer("conversation.read", turns("t1", "t2"))
         await refused("timeout") { try await backend.reset(mono: "m1", deleteFiles: false) }
-        let still = try await backend.wasReset(mono: "m1")
-        XCTAssertFalse(still)
+        await refused { _ = try await backend.wasReset(mono: "m1") }
         // A heartbeat may have written into the fresh chat already.
         link?.answer("conversation.read", turns("t9"))
         let gone = try await backend.wasReset(mono: "m1")
@@ -380,6 +381,10 @@ final class WebHandoffTests: XCTestCase {
         await refused("timeout") { try await backend.delete(mono: "m1") }
         // An error, but the Mono is gone: deleted.
         link?.answer("mono.profile", gone)
+        link?.answer("workspace.list", .success(JSON.text(["monos": [["id": "m1", "name": "Ops"]]])))
+        let listed = try await backend.isGone(mono: "m1")
+        XCTAssertFalse(listed, "the list still has it: its Monos were not loaded")
+        link?.answer("workspace.list", .success(JSON.text(["monos": [["id": "m9", "name": "Other"]]])))
         try await backend.delete(mono: "m1")
         // The answer was lost: the shared check asks.
         link?.answer("mono.delete", .failure(LinkError.SessionEnded))
@@ -418,7 +423,7 @@ final class WebHandoffTests: XCTestCase {
         XCTAssertNil(backend.browserElsewhere)
         link?.answer("mono.browserSettings", browser())
         let raises: [(MonoBrowserChange, String, String?, String)] = [
-            (.turnOn(profile: "p2"), "mono-browser-on", "Shop", "enabled"), (.enabled(true), "mono-browser-on", "Ops only", "enabled"),
+            (.turnOn(profile: "p2"), "mono-browser-on", "Read only, Shop", "enabled"), (.enabled(true), "mono-browser-on", "Read only, Ops only", "enabled"),
             (.profile("p2"), "mono-browser-profile", "Shop", "profileId"), (.trust(.act), "mono-browser-act", nil, "trust"),
             (.trust(.fullAuto), "mono-browser-full-auto", nil, "trust"), (.unblock("https://a.example"), "mono-browser-unblock", "https://a.example", "removeBlocked"),
             (.allow("c.example"), "mono-browser-allow", "c.example", "addAllowed"), (.disallow("https://b.example"), "mono-browser-any-site", nil, "removeAllowed"),
@@ -437,6 +442,51 @@ final class WebHandoffTests: XCTestCase {
         }
         XCTAssertEqual(link?.requests("mono.browserUpdate").first?.params["profileId"] as? String, "p2", "on and its profile are one change")
         XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, raises.count, "a passkey for each")
+    }
+
+    func testAChangeOnTheComputerWhileThePageIsOpenEndsTheRaise() async {
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        for (change, over) in [(MonoBrowserChange.enabled(true), ["profileId": "p2"]), (.enabled(true), ["trust": "full-auto"]), (.unblock("https://a.example"), ["enabled": false])] as [(MonoBrowserChange, [String: Any])] {
+            link?.answer("mono.browserSettings", browser())
+            page { state in
+                self.link?.answer("mono.browserSettings", self.browser(over))
+                return "code=\(self.code)&state=\(state)"
+            }
+            await refused("changed") { _ = try await backend.change(change, browserOf: "m1") }
+        }
+        XCTAssertTrue(link?.requests("mono.browserUpdate").isEmpty ?? false)
+    }
+
+    // MARK: Another computer, another action
+
+    func testNothingOfOneComputerReachesAnother() async {
+        let backend = await connect(capabilities: ["monoReset", "monoDelete", "monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        let first = link, asked = FakeServer.calls("POST /api/app/actions/start").count
+        FakeServer.on("GET /api/desktops/B", 200, ["publicKey": Base64URL.encode(key), "fingerprint": keyFingerprint(publicKey: key)])
+        FakeServer.on("POST /api/desktops/B/grants", 200, ["grant": ["state": "confirmed"]])
+        model.switchTo(Desktop(["id": "B", "name": "Mac B"])!)
+        await until("the other link") { self.link !== first }
+        func dropped(_ body: () async throws -> Void) async {
+            do { try await body(); XCTFail("went through") } catch { XCTAssertTrue(error is CancellationError, "\(error)") }
+        }
+        await dropped { _ = try await self.model.ticket(.monoReset, on: "A", mono: ("m1", "Ops")) }
+        await dropped { _ = try await backend.isGone(mono: "m1") }
+        await dropped { _ = try await backend.vaultEntries() }
+        XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, asked)
+        XCTAssertTrue(link?.requests("mono.profile").isEmpty ?? false)
+    }
+
+    func testATicketForAnotherActionIsDropped() async {
+        let backend = await connect(capabilities: ["monoReset"])
+        defer { backend.close() }
+        page { state in
+            FakeServer.on("POST /api/app/actions/exchange", 200, ["action": "selection-widen", "ticket": "ticket-1", "expiresAt": 1])
+            return "code=\(self.code)&state=\(state)"
+        }
+        await refused { try await backend.reset(mono: "m1", deleteFiles: false) }
+        XCTAssertTrue(link?.requests("mono.reset").isEmpty ?? false)
     }
 
     func testTakingBrowserAccessAwayAsksForNothing() async throws {
@@ -529,6 +579,27 @@ final class WebHandoffTests: XCTestCase {
         await failed(.offline) { _ = try await backend.revealVaultEntry(entry) }
     }
 
+    func testLeavingTheAppWhileThePageIsOpenDropsTheValue() async {
+        let backend = await connect()
+        defer { backend.close() }
+        let store = backend.store
+        page { state in
+            store.vault.enteredBackground()
+            return "code=\(self.code)&state=\(state)"
+        }
+        var draft = VaultDraft(entry)
+        draft.value = VaultSecret(fake)
+        await failed(.cleared) { try await backend.updateVaultEntry(entry, to: draft) }
+        do { _ = try await backend.revealVaultEntry(entry); XCTFail("asked") } catch { XCTAssertTrue(error is CancellationError) }
+        XCTAssertTrue(link?.requests("vault.update").isEmpty ?? false)
+        XCTAssertTrue(link?.requests("vault.reveal").isEmpty ?? false)
+        // A site is no secret, so it is still saved.
+        draft = VaultDraft(entry)
+        draft.origin = "https://new.example"
+        try? await backend.updateVaultEntry(entry, to: draft)
+        XCTAssertEqual(link?.requests("vault.update").count, 1)
+    }
+
     func testTheVaultAsksTheComputerForNothingWithoutATicket() async {
         FakeServer.on("GET /api/auth/app", 200, ["enabled": true, "features": ["vault"]])
         let backend = await connect()
@@ -560,10 +631,16 @@ final class WebHandoffTests: XCTestCase {
         link?.answer("vault.list", .success(#"{"entries":[]}"#))
         try await backend.removeVaultEntry(entry)
         link?.answer("vault.list", listed)
+        await failed(.maybeDeleted) { try await backend.removeVaultEntry(entry) }
+        // An error proves nothing either: the list is read, and only then is it said to be there.
+        link?.answer("vault.remove", .failure(LinkError.Desktop(message: "Desktop is unavailable", code: nil, retryAfter: nil)))
         await failed(.notDeleted) { try await backend.removeVaultEntry(entry) }
+        link?.answer("vault.list", .success(#"{"entries":[]}"#))
+        try await backend.removeVaultEntry(entry)
+        link?.answer("vault.remove", .failure(LinkError.SessionEnded))
         link?.answer("vault.list", .failure(LinkError.SessionEnded))
         await failed(.maybeDeleted) { try await backend.removeVaultEntry(entry) }
-        XCTAssertEqual(link?.requests("vault.remove").count, 3)
+        XCTAssertEqual(link?.requests("vault.remove").count, 5)
 
         // On the page: a cancelled passkey leaves the entry, and a refusal asks again with the reason.
         store.vault.list = .loaded([entry])

@@ -154,8 +154,10 @@ export const AppHandoffStartBody = z.object({ client: AppHandoffClient, challeng
  * `POST /api/app/actions/start`. A Mono id that means something else to a ticket is refused: `vault` is the scope of vault
  * tickets, and `delete:<id>` is what a ticket to delete a Mono is bound to. `targetDeviceId` is the device to confirm, `entryId` a vault entry.
  */
+/** The id of a Mono or a vault entry: the page shows it, so it cannot hold a sentence. */
+const PlainId = Id.regex(/^[A-Za-z0-9._:-]+$/);
 export const AppActionStartBody = z
-  .object({ client: AppHandoffClient, challenge: Bytes32, action: AppHandoffAction, desktopId: Id.max(128), deviceId: Id.max(128), monoId: z.string().min(1).max(249).optional(), targetDeviceId: Id.max(128).optional(), entryId: Id.max(128).optional() })
+  .object({ client: AppHandoffClient, challenge: Bytes32, action: AppHandoffAction, desktopId: Id.max(128), deviceId: Id.max(128), monoId: PlainId.max(249).optional(), targetDeviceId: Id.max(128).optional(), entryId: PlainId.max(128).optional() })
   .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "mono") === (body.monoId !== undefined) && body.monoId !== "vault" && !body.monoId?.startsWith("delete:"), { message: "Wrong Mono for this action" })
   .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "device") === (body.targetDeviceId !== undefined) && body.targetDeviceId !== body.deviceId, { message: "Wrong device for this action" })
   .refine((body) => (APP_HANDOFF_ACTIONS[body.action].target === "entry") === (body.entryId !== undefined), { message: "Wrong vault entry for this action" });

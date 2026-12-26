@@ -19,12 +19,15 @@ extension LinkBackend: VaultBackend {
 
     func updateVaultEntry(_ entry: VaultEntry, to draft: VaultDraft) async throws {
         var ticket: String?
+        let generation = store.vault.generation
         if draft.needsPasskey(over: entry) {
             guard canChangeVault else { throw VaultError(.notConfirmed) }
             let site = draft.origin.trimmingCharacters(in: .whitespacesAndNewlines)
             let newSite = site != entry.origin
             ticket = try await vaultTicket(!newSite ? .vaultValue : draft.value.isEmpty ? .vaultSite : .vaultValueSite, entry,
                                            detail: newSite ? (site.isEmpty ? "No site" : site) : nil)
+            // The app was left or the link was lost while the page was open: the typed value is gone, this copy with it.
+            guard draft.value.isEmpty || generation == store.vault.generation else { throw VaultError(.cleared) }
         }
         guard let params = Wire.vaultUpdateParams(entry, draft, ticket: ticket) else { throw VaultError(.notConfirmed) }
         _ = try await vaultCall("vault.update", params, fallback: .notSaved)
@@ -32,7 +35,10 @@ extension LinkBackend: VaultBackend {
 
     func revealVaultEntry(_ entry: VaultEntry) async throws -> VaultSecret {
         guard canRevealVault else { throw VaultError(.notConfirmed) }
+        let generation = store.vault.generation
         let ticket = try await vaultTicket(.vaultReveal, entry)
+        // Nobody waits for the value any more, so the computer is not asked for it.
+        guard generation == store.vault.generation else { throw CancellationError() }
         let reply = try await vaultCall("vault.reveal", ["name": entry.id, "ticket": ticket], fallback: .unreadable, lost: .offline)
         guard let value = reply["value"] as? String else { throw VaultError(.unreadable) }
         return VaultSecret(value)
@@ -43,17 +49,20 @@ extension LinkBackend: VaultBackend {
         let ticket = try await vaultTicket(.vaultRemove, entry)
         do {
             _ = try await vaultCall("vault.remove", ["name": entry.id, "ticket": ticket], fallback: .notDeleted, lost: .maybeDeleted)
-        } catch let error as VaultError where error.failure == .maybeDeleted {
-            // Never sent again by itself: the list says what happened, as far as it can be read.
-            guard let left = try? await vaultEntries() else { throw error }
-            if left.contains(where: { $0.id == entry.id }) { throw VaultError(.notDeleted) }
+        } catch let error as VaultError {
+            // These were refused before anything was done, or never sent.
+            if [.notConfirmed, .rateLimited, .lostControl, .updateNeeded, .offline, .gone].contains(error.failure) { throw error }
+            // Never sent again by itself: the list says what happened, as far as it can be read. After a lost answer the
+            // computer may still be at it, so an entry that is still there proves nothing.
+            guard let left = try? await vaultEntries() else { throw VaultError(.maybeDeleted) }
+            if left.contains(where: { $0.id == entry.id }) { throw error }
         }
     }
 
     /// The passkey, for this step on this entry. A failure here means that the computer was not asked.
     private func vaultTicket(_ action: HandoffAction, _ entry: VaultEntry, detail: String? = nil) async throws -> String {
         do {
-            return try await model.ticket(action, detail: detail, entry: (entry.id, entry.name))
+            return try await model.ticket(action, on: desktopId, detail: detail, entry: (entry.id, entry.name))
         } catch let refused as SendRefused where refused.code == "cancelled" {
             throw VaultError(.passkeyCancelled)
         } catch let error as APIError where error.code == "rate_limited" {
@@ -68,6 +77,7 @@ extension LinkBackend: VaultBackend {
     /// A refusal becomes one of the app's own words. A call that was never sent reads as offline; a change whose answer
     /// was lost may have arrived. The computer's text is only matched.
     private func vaultCall(_ method: String, _ params: [String: Any], fallback: VaultFailure, lost: VaultFailure = .maybeSaved) async throws -> [String: Any] {
+        guard model.currentDesktop?.id == desktopId else { throw CancellationError() }
         do {
             return try await model.request(method, params)
         } catch LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message) {
