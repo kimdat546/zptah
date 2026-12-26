@@ -530,6 +530,7 @@ pub const KNOWN_CAPABILITIES: &[&str] = &[
     "visualControls",
     "workflows",
     "hostHealth",
+    "messageAttachments",
     "deviceApproval",
     "monoFullAccess",
 ];
