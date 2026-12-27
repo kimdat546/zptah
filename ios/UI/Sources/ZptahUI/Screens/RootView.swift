@@ -102,9 +102,12 @@ struct TabScreen<Content: View>: View {
     var topInset: CGFloat = 15
     /// Home lists the Monos first, so its button makes one; the other tabs start a session.
     var createsMono = false
+    /// The filters in `content`, shown again over the list when the header comes back further down.
+    var filters: AnyView? = nil
     let topRequest: Int
     @ViewBuilder let content: Content
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @State private var headerScroll = HeaderScroll()
 
     var body: some View {
         ScrollViewReader { proxy in
@@ -118,6 +121,7 @@ struct TabScreen<Content: View>: View {
                 .padding(.horizontal, Metric.margin)
                 .padding(.top, showsHeader ? Metric.headerHeight + 6 : topInset)
                 .padding(.bottom, Metric.tabBarInset)
+                .background { if showsHeader { ScrollReporter { [headerScroll] in headerScroll.scrolled(to: $0, range: $1, byUser: $2) } } }
             }
             .ignoresSafeArea(edges: .bottom)
             .refreshable { await store.backend?.refresh() }
@@ -125,7 +129,7 @@ struct TabScreen<Content: View>: View {
         }
         .overlay(alignment: .top) {
             if showsHeader {
-                WorkspaceHeader(
+                TabHeader(title: title, header: WorkspaceHeader(
                     computer: store.computer,
                     onSwitch: {
                         if store.computersBackend != nil { store.sessionSheet = .switchComputer } else { store.backend?.switchComputer() }
@@ -134,8 +138,7 @@ struct TabScreen<Content: View>: View {
                     create: createsMono
                         ? (.add, "New Mono", !store.canAnswerNow || store.monosBackend == nil, { store.path.append(.monos(.create)) })
                         : (.compose, "New session", false, { store.path.append(.sessions(.new)) })
-                )
-                .background { HeaderFade() }
+                ), filters: filters, scroll: headerScroll)
             } else {
                 HeaderFade(tail: 0).frame(height: 8)
             }

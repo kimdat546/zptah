@@ -12,7 +12,8 @@ struct InboxScreen: View {
     var body: some View {
         let now = store.clock()
         let items = Self.filtered(store.inbox, filter)
-        TabScreen(store: store, title: "Inbox", topRequest: topRequest) {
+        let filtered = store.loaded && store.answeredNotice == nil
+        TabScreen(store: store, title: "Inbox", filters: filtered ? AnyView(chips) : nil, topRequest: topRequest) {
             ConnectionBanner(store: store)
             if let notice = store.answeredNotice {
                 Banner(icon: .success, title: "This was already answered", subtitle: notice, style: .success).padding(.top, 14)
@@ -21,13 +22,9 @@ struct InboxScreen: View {
                     stillWaiting.padding(.top, 8)
                 }
             } else if store.loaded {
-                ChipRow {
-                    FilterChip(label: "Needs you · \(store.inbox.count)", isSelected: filter == .all) { filter = .all }
-                    FilterChip(label: "Approvals", isSelected: filter == .approvals) { filter = .approvals }
-                    FilterChip(label: "Questions", isSelected: filter == .questions) { filter = .questions }
-                }
-                .padding(.top, 14)
-                .padding(.bottom, 2)
+                chips
+                    .padding(.top, 14)
+                    .padding(.bottom, 2)
             }
             if !store.loaded, store.answeredNotice == nil { unread }
             ForEach(store.answeredNotice == nil ? items : []) { item in
@@ -78,6 +75,14 @@ struct InboxScreen: View {
         .animation(.easeOut(duration: 0.2), value: store.inbox)
         .bottomSheet(item: Binding(get: { alwaysChat?.sheet }, set: { if $0 == nil { alwaysChat = nil } }), height: ChatSheetView.height) { sheet in
             if let alwaysChat { ChatSheetView(store: store, chat: alwaysChat, sheet: sheet) { self.alwaysChat = nil } }
+        }
+    }
+
+    private var chips: some View {
+        ChipRow {
+            FilterChip(label: "Needs you · \(store.inbox.count)", isSelected: filter == .all) { filter = .all }
+            FilterChip(label: "Approvals", isSelected: filter == .approvals) { filter = .approvals }
+            FilterChip(label: "Questions", isSelected: filter == .questions) { filter = .questions }
         }
     }
 
