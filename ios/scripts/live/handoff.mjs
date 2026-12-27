@@ -259,7 +259,7 @@ export async function handoffCases(ctx) {
   try {
     // --- Sign in ---
 
-    const signedIn = await step("A11 sign in: the app gets its own session over /authorize, never a fresh one", async () => {
+    const signedIn = await step("A01 sign in: the app gets its own session over /authorize, never a fresh one", async () => {
       const offered = await ok("GET", "/api/auth/app");
       check(offered.enabled === true && offered.features.length === 6, JSON.stringify(offered));
       const { proof, shown } = await confirm("sign-in", {}, { start: "/api/auth/app/start" });
@@ -534,7 +534,7 @@ export async function handoffCases(ctx) {
 
     // --- Confirm a new device ---
 
-    await step("A11 confirm a new device: it gets Read; the used ticket confirms nothing more", async () => {
+    await step("P26 and A11 confirm a new device: it gets Read; the used ticket confirms nothing more", async () => {
       const spec = specs()["device-confirm"];
       const { proof, shown } = await confirm(spec.action, spec.fields, spec);
       const shownKey = newcomer.fingerprint.replace(/[\s:-]/g, "").toLowerCase().slice(0, 32);
