@@ -9,6 +9,8 @@ struct ChatScreen: View {
     @State private var opened = false
     @State private var driver = ScrollDriver()
     @State private var typing = false
+    /// Counts what was sent from here: each goes to the end of the chat, wherever it is read.
+    @State private var sends = 0
     @State private var adding = false
     @State private var source: AttachmentSource?
     @State private var dictation = Dictation()
@@ -140,6 +142,7 @@ struct ChatScreen: View {
             .onChange(of: [chat.notices.count, chat.unsent == nil ? 0 : 1, chat.usageLimit == nil ? 0 : 1]) { _, now in
                 if driver.scroll.follows, now != [0, 0, 0] { scrollToEnd(proxy) }
             }
+            .onChange(of: sends) { scrollToEnd(proxy) }
             .onChange(of: chat.outgoing == nil) { _, isGone in if !isGone { scrollToEnd(proxy) } }
             // The row of waiting messages takes room under the list: a reader at the end stays there, others are not moved.
             .onChange(of: showsQueue) { if driver.scroll.follows { scrollToEnd(proxy) } }
@@ -463,6 +466,7 @@ struct ChatScreen: View {
 
     private func send() {
         guard let backend = store.backend else { return }
+        if chat.canSend { sends += 1 }
         store.wait(chat.key("send")) { await chat.send(with: backend, computer: store.computer.name) }
     }
 

@@ -148,6 +148,25 @@ final class LongChatTests: XCTestCase {
         app.buttons["Back"].tap()
     }
 
+    /// Sending goes to the end from wherever the chat is read, also without files.
+    func testSendingGoesToTheEnd() {
+        launch("")
+        open()
+        XCTAssertTrue(end.waitForExistence(timeout: 10))
+        field.tap()
+        XCTAssertTrue(app.keyboards.firstMatch.waitForExistence(timeout: 5))
+        field.typeText("Thanks")
+        app.swipeDown(velocity: .slow)
+        XCTAssertTrue(jump.waitForExistence(timeout: 5), "reading further up")
+        app.buttons["Send"].firstMatch.tap()
+        XCTAssertTrue(jump.waitForNonExistence(timeout: 5), "at the end")
+        let reply = words("This is a sample reply.")
+        XCTAssertTrue(reply.waitForExistence(timeout: 5))
+        Thread.sleep(forTimeInterval: 0.8)
+        XCTAssertTrue(isRead(reply), "and what comes next is followed")
+        XCTAssertFalse(jump.exists)
+    }
+
     func testAnAnswerBeingWrittenDoesNotPullTheUserBack() {
         launch("live")
         open()
