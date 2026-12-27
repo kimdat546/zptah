@@ -7,12 +7,18 @@ struct FloatingTabBar: View {
     let badge: String?
     /// The tab that is already open was tapped: go back to its top.
     let onReselect: (AppStore.Tab) -> Void
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         HStack(spacing: 0) {
             ForEach(AppStore.Tab.allCases, id: \.self) { tab in
                 Button {
-                    if selection == tab { onReselect(tab) } else { selection = tab }
+                    if selection == tab {
+                        onReselect(tab)
+                    } else {
+                        Haptics.play(.tabChange)
+                        selection = tab
+                    }
                 } label: {
                     TabLabel(tab: tab, badge: tab == .inbox ? badge : nil, isSelected: selection == tab)
                 }
@@ -23,6 +29,7 @@ struct FloatingTabBar: View {
                 .accessibilityShowsLargeContentViewer { Text(tab.title) }
             }
         }
+        .background { TabDrop(index: AppStore.Tab.allCases.firstIndex(of: selection) ?? 0, count: AppStore.Tab.allCases.count) }
         .padding(4)
         .frame(height: Metric.tabBarHeight)
         .frame(maxWidth: 480)
@@ -39,6 +46,7 @@ struct FloatingTabBar: View {
         let tab: AppStore.Tab
         let badge: String?
         let isSelected: Bool
+        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         var body: some View {
             VStack(spacing: 3) {
@@ -60,17 +68,51 @@ struct FloatingTabBar: View {
             .foregroundStyle(isSelected ? Tone.accent : Tone.text)
             .frame(maxWidth: .infinity, maxHeight: .infinity)
             .contentShape(Capsule())
+            .animation(reduceMotion ? nil : .easeOut(duration: 0.25), value: isSelected)
         }
     }
 
     private struct TabButtonStyle: ButtonStyle {
         let isSelected: Bool
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
-                .background(isSelected ? Tone.glassSelected : configuration.isPressed ? Tone.glassPressed : .clear, in: Capsule())
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .background(!isSelected && configuration.isPressed ? Tone.glassPressed : .clear, in: Capsule())
+                .sinks(configuration.isPressed)
+        }
+    }
+}
+
+/// The highlight of the open tab: one shape that slides to the next, drawn out on the way like a drop. Its place comes
+/// from the open tab alone, so taps in quick succession only change where it is heading.
+private struct TabDrop: View {
+    let index: Int
+    let count: Int
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+
+    var body: some View {
+        GeometryReader { space in
+            let width = space.size.width / CGFloat(count)
+            drop
+                .frame(width: width, height: space.size.height)
+                .offset(x: width * CGFloat(index))
+                .animation(reduceMotion ? nil : .spring(response: 0.34, dampingFraction: 0.82), value: index)
+        }
+        .allowsHitTesting(false)
+        .accessibilityHidden(true)
+    }
+
+    @ViewBuilder private var drop: some View {
+        let shape = Capsule().fill(Tone.glassSelected)
+        if reduceMotion {
+            shape
+        } else {
+            shape.keyframeAnimator(initialValue: CGFloat(0), trigger: index) { content, stretch in
+                content.scaleEffect(x: 1 + stretch, y: 1 - stretch * 0.6)
+            } keyframes: { _ in
+                CubicKeyframe(0.2, duration: 0.12)
+                SpringKeyframe(0, duration: 0.3)
+            }
         }
     }
 }
