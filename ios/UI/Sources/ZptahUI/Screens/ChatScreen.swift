@@ -514,6 +514,7 @@ struct ChatScreen: View {
     }
 
     private func scrollToEnd(_ proxy: ScrollViewProxy) {
+        driver.stopGliding()
         driver.scroll.jumpToEnd()
         awayFromEnd = false
         withAnimation(reduceMotion ? nil : .easeOut(duration: 0.25)) { proxy.scrollTo(Self.bottom, anchor: .bottom) }

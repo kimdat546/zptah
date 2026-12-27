@@ -130,6 +130,12 @@ final class ScrollDriver {
         view.contentOffset.y += min(max(distance, -now.above), max(0, now.below))
     }
 
+    /// Stops a list that still glides from a swipe. It would go on over a jump, and count as the user going away again.
+    func stopGliding() {
+        guard let view, view.isDecelerating, !view.isTracking else { return }
+        view.setContentOffset(view.contentOffset, animated: false)
+    }
+
     /// Returns when what was changed just now is laid out.
     func layout() async {
         await withCheckedContinuation { done in DispatchQueue.main.async { done.resume() } }
