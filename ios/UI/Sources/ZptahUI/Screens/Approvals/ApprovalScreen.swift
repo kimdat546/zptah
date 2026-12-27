@@ -70,12 +70,9 @@ struct ApprovalScreen: View {
     }
 
     private func state(_ request: ApprovalRequest) -> AnswerState? {
-        if let state = store.state(request) { return state }
-        if request.needsDesktop { return .needsDesktop }
-        if store.computer.status != .online { return .linkLost }
-        if !store.computer.canControl { return .readOnly }
-        if shown != nil, !pending.contains(where: { $0.id == request.id }) { return .gone }
-        return nil
+        AnswerState.onPage(
+            answered: store.state(request), waits: pending.contains { $0.id == request.id }, needsDesktop: request.needsDesktop,
+            online: store.computer.status == .online, canControl: store.computer.canControl)
     }
 
     @ViewBuilder private func detail(_ request: ApprovalRequest) -> some View {
@@ -176,7 +173,7 @@ struct ApprovalScreen: View {
             }
         } else if let request {
             let answers = store.answers(for: request)
-            let done = store.state(request)?.locks ?? false
+            let done = state(request)?.locks ?? false
             if !answers.isEmpty, !done {
                 ActionFooter {
                     if answers == [.deny] {
