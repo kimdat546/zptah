@@ -20,7 +20,7 @@ struct ChiefCard: View {
             }
             .frame(minHeight: 24)
             if let text = draft {
-                TextField("Command text", text: Binding(get: { text }, set: { draft = $0 }), axis: .vertical)
+                TextField("Command text", text: Binding(get: { text }, set: { draft = $0 }), prompt: fieldPrompt("Command text"), axis: .vertical)
                     .type(.body)
                     .padding(12)
                     .overlay(RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous).strokeBorder(Tone.border))

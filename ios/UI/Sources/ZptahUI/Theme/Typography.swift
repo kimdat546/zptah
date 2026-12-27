@@ -77,3 +77,6 @@ public extension View {
         return padding(.vertical, extra).contentShape(Rectangle()).padding(.vertical, -extra)
     }
 }
+
+/// The hint of an empty text field. The system's own is too faint on the dark surfaces, so every field gives this one.
+func fieldPrompt(_ words: String) -> Text { Text(words).foregroundStyle(Tone.muted) }

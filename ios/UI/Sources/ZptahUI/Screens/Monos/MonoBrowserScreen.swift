@@ -169,7 +169,7 @@ private struct SitesSheet: View {
                 }
                 if let add {
                     HStack(spacing: 10) {
-                        TextField("example.com", text: $text)
+                        TextField("example.com", text: $text, prompt: fieldPrompt("example.com"))
                             .type(.body)
                             .textInputAutocapitalization(.never)
                             .autocorrectionDisabled()

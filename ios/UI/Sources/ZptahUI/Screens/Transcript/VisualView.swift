@@ -359,7 +359,7 @@ private struct InputPart: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 6) {
             Text(label).type(.meta, Tone.soft)
-            TextField(placeholder ?? "", text: Binding(get: { typed ?? value }, set: { typed = $0 }))
+            TextField(placeholder ?? "", text: Binding(get: { typed ?? value }, set: { typed = $0 }), prompt: fieldPrompt(placeholder ?? ""))
                 .type(.body)
                 .onSubmit { if let typed { commit(typed) } }
                 .padding(.horizontal, 12)

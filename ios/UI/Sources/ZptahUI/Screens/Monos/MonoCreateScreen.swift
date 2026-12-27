@@ -14,7 +14,7 @@ struct MonoLookPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Name").type(.metaMedium, Tone.soft)
-            TextField("Name your Mono", text: $name)
+            TextField("Name your Mono", text: $name, prompt: fieldPrompt("Name your Mono"))
                 .type(.body)
                 .submitLabel(.done)
                 .focused(focus)

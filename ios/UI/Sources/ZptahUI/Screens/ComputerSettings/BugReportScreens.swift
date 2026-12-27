@@ -9,7 +9,7 @@ struct BugReportScreen: View {
         let mono = store.monos.first { $0.id == state.bugMono }
         Page(title: "Report a bug") {
             SectionLabel(title: "What went wrong")
-            TextField("What you did, what you expected, what happened", text: $state.bugText, axis: .vertical)
+            TextField("What you did, what you expected, what happened", text: $state.bugText, prompt: fieldPrompt("What you did, what you expected, what happened"), axis: .vertical)
                 .lineLimit(5...10)
                 .type(.body)
                 .accessibilityLabel("What went wrong")

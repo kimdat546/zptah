@@ -136,7 +136,7 @@ struct MonoTaskSheet: View {
                     if control {
                         if note.writing {
                             VStack(alignment: .trailing, spacing: 8) {
-                                TextField("A note for the Mono", text: $note.text, axis: .vertical)
+                                TextField("A note for the Mono", text: $note.text, prompt: fieldPrompt("A note for the Mono"), axis: .vertical)
                                     .type(.body).focused($typing).lineLimit(1...4)
                                     .padding(.horizontal, 16).padding(.vertical, 14)
                                     .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))

@@ -103,7 +103,7 @@ struct LabeledField: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 7) {
             Text(label).type(.metaMedium, Tone.soft)
-            TextField(placeholder ?? label, text: $text, axis: multiline ? .vertical : .horizontal)
+            TextField(placeholder ?? label, text: $text, prompt: fieldPrompt(placeholder ?? label), axis: multiline ? .vertical : .horizontal)
                 .lineLimit(multiline ? 1...5 : 1...1)
                 .type(.body, isEnabled ? Tone.text : Tone.muted)
                 .accessibilityLabel(label)

@@ -44,7 +44,7 @@ struct SearchScreen: View {
     private var field: some View {
         HStack(spacing: 4) {
             Icon(.search, size: 20).foregroundStyle(Tone.muted).padding(.trailing, 8)
-            TextField("Search", text: $query)
+            TextField("Search", text: $query, prompt: fieldPrompt("Search"))
                 .type(.body)
                 .focused($focused)
                 .autocorrectionDisabled()
