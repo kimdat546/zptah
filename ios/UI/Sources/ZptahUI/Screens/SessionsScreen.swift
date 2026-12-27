@@ -11,8 +11,9 @@ struct SessionsScreen: View {
         let filter = store.sessionFilter
         let project = store.projectList.first { $0.name == filter.project }
         let older = project.flatMap { store.olderSessions[$0.id] }
-        let listed = Set(store.sessions.map(\.id))
-        let all = store.sessions + (older?.sessions.filter { !listed.contains($0.id) } ?? [])
+        let recent = store.allSessions
+        let listed = Set(recent.map(\.id))
+        let all = recent + (older?.sessions.filter { !listed.contains($0.id) } ?? [])
         let sections = SessionList.sections(all, folders: store.folders, filter: filter, now: now)
         TabScreen(store: store, title: "Sessions", filters: store.loaded ? AnyView(chips) : nil, topRequest: topRequest) {
             ConnectionBanner(store: store)
@@ -22,7 +23,7 @@ struct SessionsScreen: View {
                 }
             } else {
                 chips.padding(.top, 14)
-                if store.sessions.isEmpty {
+                if recent.isEmpty {
                     empty
                 } else if sections.isEmpty {
                     noMatch
@@ -60,7 +61,8 @@ struct SessionsScreen: View {
             }
             .accessibilityHint("Shows all sessions; tap again for more filters")
             // Until one is picked, the chip names the computer's first project.
-            let first = store.sessions.isEmpty ? nil : store.projectList.first?.name ?? store.sessions.max(by: { $0.at < $1.at })?.project
+            let sessions = store.allSessions
+            let first = sessions.isEmpty ? nil : store.projectList.first?.name ?? sessions.max(by: { $0.at < $1.at })?.project
             FilterChip(label: filter.project ?? first ?? "Project", isSelected: filter.project != nil, opensList: true) { store.sessionSheet = .project }
                 .accessibilityHint("Chooses a project")
             FilterChip(label: "Working now", isSelected: filter.workingOnly) { store.sessionFilter.workingOnly.toggle() }
@@ -70,21 +72,24 @@ struct SessionsScreen: View {
     private func row(_ session: SessionSummary, now: Date) -> some View {
         SwipeRow(
             id: session.id, open: Binding(get: { store.swipedSession }, set: { store.swipedSession = $0 }),
-            enabled: store.canAnswerNow && store.sessionsBackend != nil,
+            enabled: store.canAnswerNow && hasActions(session),
             onArchive: { store.sessionSheet = .archive(session) },
             onDelete: session.isCloud ? nil : { store.sessionSheet = .delete(session) }
         ) {
-            SessionRow(session: session, now: now)
+            SessionRow(session: session, now: now, mono: store.starter(of: session))
                 .contentShape(Rectangle())
                 .onTapGesture {
                     if store.swipedSession != nil { withAnimation { store.swipedSession = nil } } else { store.open(session.chat) }
                 }
-                .onHoldSinking { if store.sessionsBackend != nil { store.sessionSheet = .actions(session) } }
+                .onHoldSinking { if hasActions(session) { store.sessionSheet = .actions(session) } }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { store.open(session.chat) }
-                .accessibilityAction(named: "All actions") { store.sessionSheet = .actions(session) }
+                .accessibilityActions { if hasActions(session) { Button("All actions") { store.sessionSheet = .actions(session) } } }
         }
     }
+
+    /// A session a Mono started opens here like any other. It is changed on the computer.
+    private func hasActions(_ session: SessionSummary) -> Bool { store.sessionsBackend != nil && session.monoId == nil }
 
     private var empty: some View {
         VStack(spacing: 0) {

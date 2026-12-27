@@ -49,9 +49,10 @@ struct CommandsSheet: View {
 
     private var shown: [SlashItem] {
         (items ?? []).filter { item in
-            // Operator and orchestrator are set up on the computer; folders need a backend that moves sessions.
+            // Operator and orchestrator are set up on the computer; folders need a backend that moves sessions,
+            // and hold the user's own.
             !["operator", "orchestrator"].contains(item.id)
-                && (item.id != "folder" || store.composer?.canAddToFolder == true)
+                && (item.id != "folder" || (store.composer?.canAddToFolder == true && store.sessions.contains { $0.id == chat.ref.id }))
                 && (search.isEmpty || item.label.localizedCaseInsensitiveContains(search) || item.detail.localizedCaseInsensitiveContains(search))
         }
     }

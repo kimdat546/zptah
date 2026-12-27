@@ -132,6 +132,18 @@ final class LinkBackend: Backend {
     }
 
     private var shownWorkspace: String?
+    /// The computer has the capability `monoSessions`.
+    private(set) var offersMonoSessions = false
+    /// The sessions of Monos in the list, and the others. A list without the others says nothing new about them.
+    private var listedMonoSessions: [SessionSummary] = []
+    private var hiddenMonoSessions: [SessionSummary] = []
+    /// Archived or deleted from here: not kept when the list drops them.
+    var gone: Set<String> = []
+    /// The older pages being read again, and those to read again after the page on its way.
+    var rereads: [String: Task<Void, Never>] = [:]
+    var rereadDue: Set<String> = []
+    /// Goes up when the pages of a project are dropped: a page asked for before that has nothing to follow.
+    var olderTurns: [String: Int] = [:]
 
     private func sync() {
         guard model.currentDesktop?.id == desktopId else { return }
@@ -140,7 +152,10 @@ final class LinkBackend: Backend {
         if store.cloudOffer != cloudOffer { store.cloudOffer = cloudOffer }
         let phone = model.deviceFingerprint.map { AppStore.ControlRequest(fingerprint: String($0.prefix(12))) }
         if store.controlRequest != phone { store.controlRequest = phone }
-        if store.savedAt != model.workspaceAt { store.savedAt = model.workspaceAt }
+        if store.savedAt != model.workspaceAt {
+            store.savedAt = model.workspaceAt
+            rereadWhatFailed()
+        }
         if store.loadFailed != model.workspaceFailed { store.loadFailed = model.workspaceFailed }
         let settings = SettingsSummary(computers: model.desktops.count, notificationsOn: model.prefs.alertsOn && !model.prefs.alertsPaused,
                                        invitesLeft: model.invitesLeft, staysConnected: model.prefs.keepAlive,
@@ -157,9 +172,19 @@ final class LinkBackend: Backend {
             if store.sendsPictures != sends { store.sendsPictures = sends }
             let queues = offered.contains("messageQueue")
             if store.offersQueue != queues { store.offersQueue = queues }
+            let monos = offered.contains("monoSessions")
+            if offersMonoSessions != monos {
+                offersMonoSessions = monos
+                if !monos { hiddenMonoSessions = [] }
+                // Their pages were counted with other sessions in them.
+                store.olderSessions.keys.forEach(dropOlder)
+                // The list on screen may have come before this.
+                shownWorkspace = nil
+            }
         }
         if let text = model.lastWorkspaceJson, text != shownWorkspace {
             shownWorkspace = text
+            let before = store.allSessions
             let workspace = Wire.workspace(JSON.object(text))
             store.monos = workspace.monos.filter { !deletedMonos.contains($0.id) }.map { mono in
                 var mono = mono
@@ -167,12 +192,17 @@ final class LinkBackend: Backend {
                 return mono
             }
             store.sessions = workspace.sessions
+            listedMonoSessions = workspace.listedMonoSessions
+            if let sessions = workspace.monoSessions, offersMonoSessions { hiddenMonoSessions = sessions }
+            showMonoSessions()
+            sessionsLeft(before)
             store.folders = workspace.folders
             store.projectList = workspace.projects
             store.chief = workspace.chief
             store.inbox = workspace.inbox
             store.loaded = true
         }
+        showMonoSessions()
         goBack()
         if let screen = model.pendingScreen {
             model.pendingScreen = nil
@@ -190,6 +220,12 @@ final class LinkBackend: Backend {
             for kept in model.takeKeptReplies(id) { store.drafts[kept.chat] = kept.text }
         }
         openPending()
+    }
+
+    private func showMonoSessions() {
+        let listed = Set(listedMonoSessions.map(\.id))
+        let sessions = offersMonoSessions ? listedMonoSessions + hiddenMonoSessions.filter { !listed.contains($0.id) } : []
+        if store.monoSessions != sessions { store.monoSessions = sessions }
     }
 
     /// Once the list is here or the computer cannot be reached, under the loading screen. A link or a notification that
@@ -212,7 +248,7 @@ final class LinkBackend: Backend {
         case .notification(let payload): store.go(to: Self.destination(payload))
         case .activity(let link):
             let chat = ChatRef(link.target == "mono" ? .mono : .session, id: link.chatId,
-                               title: (link.target == "mono" ? store.mono(link.chatId)?.name : store.sessions.first { $0.id == link.chatId }?.title) ?? (link.target == "mono" ? "Mono" : "Session"))
+                               title: (link.target == "mono" ? store.mono(link.chatId)?.name : store.session(link.chatId)?.title) ?? (link.target == "mono" ? "Mono" : "Session"))
             switch link.destination {
             case .open: store.go(to: .chat(chat))
             case .reply: store.go(to: .reply(chat))
@@ -355,7 +391,7 @@ final class LinkBackend: Backend {
         var items = rows
         let hasOlder = link.earlier.more ?? link.older
         if chat.hasOlder != hasOlder { chat.hasOlder = hasOlder }
-        let project = store.sessions.first { $0.id == chat.ref.id }?.project
+        let project = store.session(chat.ref.id)?.project
         let listed = Set(open.cards.map(\.id))
         let isNewList = open.approvalList != link.approvalLists
         open.approvalList = link.approvalLists
@@ -413,7 +449,7 @@ final class LinkBackend: Backend {
         let asked = leaving.contains(chat.ref.id)
         if chat.moveAsked != asked { chat.moveAsked = asked }
         if chat.ref.kind == .session {
-            let context = store.sessions.first { $0.id == chat.ref.id }?.context
+            let context = store.session(chat.ref.id)?.context
             if chat.context != context { chat.context = context }
             let chips = chat.catalog.map { SessionChips(model: $0.current?.name, access: $0.accessLabel, context: context?.percent) }
             if chat.chips != chips { chat.chips = chips }
@@ -440,7 +476,7 @@ final class LinkBackend: Backend {
 
     private func subtitle(_ chat: ChatStore, busy: Bool) -> String? {
         let ref = chat.ref
-        let place = ref.kind == .session ? store.sessions.first { $0.id == ref.id }?.subtitle : nil
+        let place = ref.kind == .session ? store.session(ref.id)?.subtitle : nil
         let online = ref.kind == .mono && store.computer.status == .online ? "Online" : nil
         let readOnly = store.computer.status == .online && !store.computer.canControl ? "Read only" : nil
         let state = chat.usageLimit != nil ? "Paused" : readOnly ?? (busy ? "Working" : online)

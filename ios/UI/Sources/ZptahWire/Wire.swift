@@ -9,6 +9,10 @@ public enum Wire {
     public struct Workspace {
         public var monos: [MonoSummary] = []
         public var sessions: [SessionSummary] = []
+        /// Those of the same list that a Mono started.
+        public var listedMonoSessions: [SessionSummary] = []
+        /// Those a Mono started and the list leaves out. `nil` when the computer did not say, which is not none.
+        public var monoSessions: [SessionSummary]?
         public var folders: [SessionFolder] = []
         public var inbox: [InboxItem] = []
         public var projects: [ProjectSummary] = []
@@ -55,7 +59,11 @@ public enum Wire {
                 result.inbox.append(.waiting(.init(kind: isQuestion ? .question : .approval, chat: session.chat, title: title, subtitle: [session.project, isQuestion ? "Question" : "Approval"].filter { !$0.isEmpty }.joined(separator: " · "), at: date(json["updatedAt"]))))
             }
             // What a Mono started belongs to that Mono; the list shows the user's own sessions.
-            if json["monoId"] == nil || json["monoId"] is NSNull { result.sessions.append(session) }
+            if json["monoId"] == nil || json["monoId"] is NSNull { result.sessions.append(session) } else { result.listedMonoSessions.append(session) }
+        }
+        if let cards = json["monoSessions"] as? [Object] {
+            var seen = Set((result.sessions + result.listedMonoSessions).map(\.id))
+            result.monoSessions = cards.compactMap { session($0, projects: projects) }.filter { seen.insert($0.id).inserted }
         }
         result.folders = objects(json["folders"]).compactMap { json in
             guard let id = string(json["id"]), let name = string(json["name"]) else { return nil }
@@ -101,6 +109,7 @@ public enum Wire {
         session.branch = string(json["branch"]) ?? ""
         session.worktreePath = string(json["worktreePath"])
         session.agent = string(json["harness"])
+        session.monoId = string(json["monoId"])
         session.cloudKind = cloud
         return session
     }

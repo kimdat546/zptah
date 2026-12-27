@@ -165,7 +165,7 @@ public final class SampleBackend: Backend {
             chat.isWorking = true
             chat.items = Samples.pixelChat
         } else {
-            chat.subtitle = store.sessions.first { $0.chat == chat.ref }?.subtitle
+            chat.subtitle = store.session(chat.ref.id)?.subtitle
             chat.items = Samples.shortChat(title: chat.ref.title)
             holdInboxRequests(chat)
         }

@@ -170,6 +170,8 @@ struct SessionRow: View {
     let session: SessionSummary
     let now: Date
     var stale = false
+    /// The Mono that started it, where the page is not about that Mono.
+    var mono: String?
     @Environment(\.dynamicTypeSize) private var typeSize
     @ScaledMetric(relativeTo: .body) private var tile: CGFloat = 34
 
@@ -190,7 +192,8 @@ struct SessionRow: View {
         } main: {
             VStack(alignment: .leading, spacing: 1) {
                 Text(session.title).type(.row).lineLimit(typeSize.isAccessibilitySize ? 3 : 1)
-                Text(session.subtitle).type(.meta, Tone.muted).lineLimit(1).truncationMode(.middle)
+                Text([mono, session.subtitle].compactMap { $0 }.filter { !$0.isEmpty }.joined(separator: " · "))
+                    .type(.meta, Tone.muted).lineLimit(mono != nil && typeSize.isAccessibilitySize ? 3 : 1).truncationMode(mono == nil ? .middle : .tail)
             }
         } trailing: {
             VStack(alignment: typeSize.isAccessibilitySize ? .leading : .trailing, spacing: 2) {
@@ -203,7 +206,7 @@ struct SessionRow: View {
         .padding(.vertical, 10)
         .frame(minHeight: 68)
         .accessibilityElement(children: .ignore)
-        .accessibilityLabel("\(session.title), \(status), \(session.subtitle), \(Format.spokenAge(session.at, now: now))")
+        .accessibilityLabel([session.title, status, mono.map { "started by \($0)" }, session.subtitle, Format.spokenAge(session.at, now: now)].compactMap { $0 }.joined(separator: ", "))
     }
 
     private var wasWorking: Bool { stale && session.status == .working }

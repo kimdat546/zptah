@@ -172,6 +172,8 @@ public struct OlderSessions: Hashable, Sendable {
     public var failed = false
     /// How many the computer has counted past; the next page starts here.
     public var offset = 0
+    /// The ids in those pages. A next page that does not start among them would leave a gap.
+    public var seen: Set<String> = []
 
     public init(sessions: [SessionSummary] = [], hasMore: Bool? = nil, loading: Bool = false, failed: Bool = false, offset: Int = 0) {
         self.sessions = sessions
@@ -179,6 +181,13 @@ public struct OlderSessions: Hashable, Sendable {
         self.loading = loading
         self.failed = failed
         self.offset = offset
+    }
+
+    /// Takes what is newer about the sessions it has, and adds the others.
+    public mutating func merge(_ found: [SessionSummary]) {
+        for session in found {
+            if let at = sessions.firstIndex(where: { $0.id == session.id }) { sessions[at] = session } else { sessions.append(session) }
+        }
     }
 }
 

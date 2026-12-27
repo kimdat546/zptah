@@ -27,7 +27,7 @@ struct ChatScreen: View {
     private var title: String { store.title(of: chat.ref) }
 
     private var backgroundImage: UIImage? {
-        guard acted == nil, chat.unavailable == nil, let session = store.sessions.first(where: { $0.chat == chat.ref }) else { return nil }
+        guard acted == nil, chat.unavailable == nil, chat.ref.kind == .session, let session = store.session(chat.ref.id) else { return nil }
         return ChatBackgrounds.shared.image(session.project)
     }
 
@@ -568,7 +568,7 @@ extension AppStore {
                 ? "\(computer.name) does not list a session of \(name) now. Open it there."
                 : "\(name) works in more than one place. Open the session it started, then its files.")
         }
-        if let session = sessions.first(where: { $0.id == chat.id }) { return .files(.project(session.projectRef, tab: tab)) }
+        if let session = session(chat.id) { return .files(.project(session.projectRef, tab: tab)) }
         return .unavailable(title: title, reason: "\(computer.name) does not list this session now. Open it there.")
     }
 }

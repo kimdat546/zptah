@@ -40,6 +40,11 @@ if let mono = workspace.monos.first {
     check(mono.at != nil, "when it was last active")
 }
 check(workspace.inbox.isEmpty, "nothing waits")
+check(workspace.monoSessions == nil && workspace.listedMonoSessions.isEmpty, "this computer does not say what Monos started")
+var withMonos = object("workspace")
+withMonos["monoSessions"] = [["id": "s-mono", "title": "Hidden", "projectId": workspace.projects.first?.id ?? "", "monoId": "m", "busy": true]]
+let ofMonos = Wire.workspace(withMonos).monoSessions ?? []
+check(ofMonos.map(\.status) == [.working] && ofMonos.first?.project == "example-site" && ofMonos.first?.monoId == "m", "a session of a Mono: \(ofMonos)")
 
 let waiting = Wire.workspace(object("workspaceWaiting"))
 check(waiting.sessions.first?.status == .needsYou && waiting.inbox.count == 1, "a waiting session is in the inbox")

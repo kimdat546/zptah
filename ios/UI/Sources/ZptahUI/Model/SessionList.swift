@@ -33,7 +33,7 @@ struct SessionSection: Identifiable, Hashable {
 enum SessionList {
     /// First what waits for the user, then each folder, then the rest by day. A session is shown once.
     static func sections(_ sessions: [SessionSummary], folders: [SessionFolder], filter: SessionFilter, now: Date, calendar: Calendar = .current) -> [SessionSection] {
-        var rest = sessions.filter(filter.keeps).sorted { $0.at > $1.at }
+        var rest = sessions.filter(filter.keeps).sorted { $0.at == $1.at ? $0.id < $1.id : $0.at > $1.at }
         var sections: [SessionSection] = []
 
         func take(_ id: String, _ title: String, suffix: String? = nil, total: Int? = nil, count: ((Int) -> String)? = nil, where matches: (SessionSummary) -> Bool) {
