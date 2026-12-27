@@ -77,7 +77,7 @@ extension LinkBackend: TranscriptBackend {
                 "conversationId": target.conversationId, "turnId": ask.turnId, "itemId": ask.itemId, "index": ask.index, "maxSide": maxSide,
             ])
         } catch LinkError.Desktop(let message, let code, _) {
-            if code == nil, CommandIds.isNotAnswered(message) { throw PictureFailure.noAnswer }
+            if CommandIds.isNotAnswered(message, code: code) { throw PictureFailure.noAnswer }
             throw PictureFailure.from(code: code, message: message)
         } catch {
             throw PictureFailure.offline

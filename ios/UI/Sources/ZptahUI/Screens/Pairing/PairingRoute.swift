@@ -35,7 +35,8 @@ private struct PairPage: View {
 struct ControlRequestSheet: View {
     let store: AppStore
 
-    private var refused: Bool { store.controlAsk == .refused }
+    private var denied: Bool { store.controlAsk == .denied }
+    private var refused: Bool { store.controlAsk == .refused || denied }
 
     var body: some View {
         ScrollView {
@@ -45,8 +46,8 @@ struct ControlRequestSheet: View {
                     .background(refused ? Tone.dangerFill : Tone.accentFill, in: Circle())
                     .padding(.top, 16)
                     .accessibilityHidden(true)
-                Text(refused ? "Control was not given" : "Confirm on \(store.computer.name)").type(.title).padding(.top, 16).accessibilityAddTraits(.isHeader)
-                Text(refused ? "The request was closed.\nThis phone can still only read." : "Open zptah there and approve\nmore access for this phone.").type(.body, Tone.muted).padding(.top, 10)
+                Text(denied ? "Control was denied" : refused ? "Control was not given" : "Confirm on \(store.computer.name)").type(.title).padding(.top, 16).accessibilityAddTraits(.isHeader)
+                Text(denied ? "\(store.computer.name) said no.\nThis phone can still only read." : refused ? "The request was closed.\nThis phone can still only read." : "Open zptah there and approve\nmore access for this phone.").type(.body, Tone.muted).padding(.top, 10)
                 VStack(spacing: 0) {
                     ListRow(icon: .shield, title: refused ? "Asked for" : "Asking for", value: "Control", trailing: .none)
                     if let phone = store.controlRequest?.fingerprint, !phone.isEmpty {

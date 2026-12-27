@@ -30,6 +30,8 @@ public struct WritingDisk {
         var mayHaveArrived: Bool
         var before: [String]?
         var hadFiles: Bool
+        /// Of a message that asked for a wake: the computer names it if it drops it.
+        var commandId: String?
     }
 
     private let folder: SharedFolder
@@ -102,10 +104,10 @@ extension Writing {
     func kept(_ chat: ChatRef) -> WritingDisk.Chat {
         var kept = WritingDisk.Chat(isMono: chat.kind == .mono, id: chat.id, draft: draft, replyTo: replyTo, edit: queueEdit)
         if let unsent, !unsent.text.isEmpty {
-            kept.unsent = .init(text: unsent.text, mayHaveArrived: unsent.mayHaveArrived, before: unsent.before.map { $0.sorted() }, hadFiles: !unsent.attachments.isEmpty)
+            kept.unsent = .init(text: unsent.text, mayHaveArrived: unsent.mayHaveArrived, before: unsent.before.map { $0.sorted() }, hadFiles: !unsent.attachments.isEmpty, commandId: unsent.commandId)
         } else if let waking, !waking.text.isEmpty {
             // The computer has it, and drops it when the start fails.
-            kept.unsent = .init(text: waking.text, mayHaveArrived: true, before: waking.before.map { $0.sorted() }, hadFiles: !waking.attachments.isEmpty)
+            kept.unsent = .init(text: waking.text, mayHaveArrived: true, before: waking.before.map { $0.sorted() }, hadFiles: !waking.attachments.isEmpty, commandId: waking.commandId)
         } else if let outgoing, !outgoing.taken, !outgoing.text.isEmpty {
             kept.unsent = .init(text: outgoing.text, mayHaveArrived: true, before: nil, hadFiles: true)
         }
@@ -127,6 +129,7 @@ extension Writing {
         message.doubt = old.mayHaveArrived
         message.kept = true
         message.before = old.before.map(Set.init)
+        message.commandId = old.commandId
         unsent = message
     }
 }

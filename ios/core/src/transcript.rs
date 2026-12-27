@@ -18,6 +18,10 @@ pub struct Applied {
     pub cloud: Option<Value>,
     /// The last `queue` a frame carried (`Value::Null`: nothing waits); `None` when unchanged.
     pub queue: Option<Value>,
+    /// The last `move` a frame carried (`Value::Null`: none runs or ended lately); `None` when unchanged.
+    pub move_report: Option<Value>,
+    /// The last `unsent` a frame carried: a message of this phone that will never go out.
+    pub unsent: Option<Value>,
 }
 
 fn edit_value(
@@ -104,6 +108,12 @@ pub fn apply_frames(previous: &[Value], frames: &[Value]) -> Option<Applied> {
         }
         if let Some(v) = frame.get("queue") {
             out.queue = Some(v.clone());
+        }
+        if let Some(v) = frame.get("move") {
+            out.move_report = Some(v.clone());
+        }
+        if let Some(v) = frame.get("unsent") {
+            out.unsent = Some(v.clone());
         }
         if let Some(v) = frame.get("busy").and_then(Value::as_bool) {
             out.busy = Some(v);

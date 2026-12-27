@@ -69,7 +69,7 @@ struct ChatScreen: View {
                     if chat.ref.isChief, chat.unavailable == nil {
                         ChiefChatCards(store: store, name: title).padding(.top, chat.items.isEmpty ? 0 : 10)
                     }
-                    if chat.cloud != nil || chat.moveBack != nil || chat.moveAsked || chat.cloudGallery != nil {
+                    if chat.cloud != nil || chat.moveBack != nil || chat.moveAsked || chat.shownMove != nil || chat.cloudGallery != nil {
                         CloudChatCards(store: store, chat: chat).padding(.top, chat.items.isEmpty ? 0 : 14)
                     }
                     if chat.throttled {
@@ -400,7 +400,7 @@ struct ChatScreen: View {
                     DictationBar(state: heard) { dictation.stop(chat) }
                 } else if readOnly {
                     ReadOnlyBar(request: store.canAskForControl ? { store.requestControl() } : nil, button: store.controlButton,
-                                note: store.controlAsk == .waiting ? "Control is requested" : store.controlAsk == .refused ? "Control was not given" : "You can read, not send")
+                                note: store.controlAsk == .waiting ? "Control is requested" : store.controlAsk == .refused ? "Control was not given" : store.controlAsk == .denied ? "Control was denied" : "You can read, not send")
                 } else {
                     composerBox
                 }
@@ -506,6 +506,7 @@ struct ChatScreen: View {
 
     /// Nothing can be sent while the instance starts or the session moves.
     private var cloudWait: String? {
+        if let report = chat.shownMove, report.live, report.state == .running { return report.toCloud ? "Moving to the cloud…" : "Moving back to \(store.computer.name)…" }
         if chat.moveBack?.phase == .moving { return "Moving back to \(store.computer.name)…" }
         guard let cloud = chat.cloud, chat.moveBack == nil else { return nil }
         if cloud.moving { return cloud.moveFailed ? nil : "Moving to the cloud…" }

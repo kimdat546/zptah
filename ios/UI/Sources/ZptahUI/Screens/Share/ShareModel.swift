@@ -100,7 +100,8 @@ public enum ShareOutcome: Equatable, Sendable {
 public extension ShareOutcome {
     /// An answer of the computer that is not "done". Anything that does not say the message stayed out is unknown.
     static func desktop(code: String?, message: String) -> ShareOutcome {
-        if code == "timeout" || message == "Desktop did not answer" || message.hasPrefix("Desktop is still working") { return .unknown }
+        // `in_progress`: the same call still runs there. Only an answer without a code is read by its words.
+        if code == "timeout" || code == "in_progress" || message == "Desktop did not answer" || code == nil && message.hasPrefix("Desktop is still working") { return .unknown }
         if code == "wake_required" { return .needsWake }
         if code == "read_only" { return .readOnly }
         if code == "not_found" || message.contains("no longer available") { return .gone }

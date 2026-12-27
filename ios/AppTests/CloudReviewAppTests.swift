@@ -60,7 +60,7 @@ final class CloudReviewAppTests: XCTestCase {
         let warning = "Sessions that were working on this were interrupted: One"
         link.answer("cloud.stop", .success(JSON.text(["stopped": true, "warning": warning])))
         let said = try await backend.stop(session: "s1")
-        XCTAssertEqual(said, warning)
+        XCTAssertEqual(said, CloudAnswer(warning: warning), "stopped: true is only a request without a state")
     }
 
     // MARK: A change to a chat's model

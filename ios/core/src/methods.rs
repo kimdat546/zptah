@@ -181,11 +181,11 @@ pub fn is_allowed(method: &str) -> bool {
 /// repeat from its receipts. A read gets a new id every time: a receipt would answer it with old data. `vault.list` is
 /// a read whose class says control because it needs that permission.
 ///
-/// Of the vault only `vault.add` keeps one: the desktop has a receipt for it (a keyed digest stands for the value), so a
-/// repeat after a lost reply gets the first answer. It does not look at receipts for any other `vault.*` call. A desktop
-/// without that receipt ignores the id and refuses a second add by name.
+/// Of the vault `add`, `update` and `remove` keep one: the desktop has a receipt for them (a keyed digest stands for the
+/// value), so a repeat after a lost reply gets the first answer. A desktop without that receipt ignores the id, as for
+/// any other `vault.*` call.
 pub fn keeps_command_id(method: &str) -> bool {
-    method == "vault.add"
+    matches!(method, "vault.add" | "vault.update" | "vault.remove")
         || !method.starts_with("vault.")
             && (method_class(method) == Some("control")
                 || matches!(method, "session.start" | "project.gitAction"))

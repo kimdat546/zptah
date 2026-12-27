@@ -4,18 +4,37 @@ import Foundation
 extension AppStore {
     /// A Stop or a start was asked, or may have been: it stays a request until a later read says otherwise.
     public func cloudRequested(_ kind: CloudAction.Kind, _ id: String, warning: String? = nil) {
+        // Why an earlier stop failed says nothing about what is asked now.
+        forgetStopError(id)
         cloud.actions[id] = CloudAction(kind, until: clock().addingTimeInterval(CloudAction.window), warning: warning)
         cloud.revision += 1
     }
 
+    private func forgetStopError(_ id: String) {
+        guard let at = cloud.list?.instances.firstIndex(where: { $0.id == id }) else { return }
+        cloud.list?.instances[at].stopError = nil
+    }
+
+    /// The computer answered that it is stopped.
+    private func cloudStopped(_ id: String) {
+        forgetStopError(id)
+        cloud.actions[id] = nil
+        if let at = cloud.list?.instances.firstIndex(where: { $0.id == id }) {
+            cloud.list?.instances[at].state = .stopped
+            cloud.list?.instances[at].stopReport = nil
+        }
+        cloud.revision += 1
+    }
+
     /// Runs a stop or a start and keeps it as asked, also when its answer is lost: it may have been done.
-    /// Returns the computer's warning.
     @discardableResult
-    func asked(_ kind: CloudAction.Kind, _ id: String?, _ call: () async throws -> String?) async throws -> String? {
+    func asked(_ kind: CloudAction.Kind, _ id: String?, _ call: () async throws -> CloudAnswer) async throws -> CloudAnswer {
         do {
-            let warning = try await call()
-            if let id { cloudRequested(kind, id, warning: warning) }
-            return warning
+            let answer = try await call()
+            if let id {
+                if answer.stopped { cloudStopped(id) } else { cloudRequested(kind, id, warning: answer.warning) }
+            }
+            return answer
         } catch let lost as SendRefused where lost.code == "timeout" {
             if let id { cloudRequested(kind, id) }
             throw lost
@@ -41,12 +60,14 @@ extension AppStore {
     @discardableResult
     public func readCloud() async -> Bool {
         guard let backend = cloudBackend else { return false }
+        let asked = cloud.revision
         do {
             let list = try await backend.cloudInstances()
             guard !Task.isCancelled else { return false }
             cloud.list = list
             cloud.listFailure = nil
-            for instance in list.instances { cloud.observe(instance.id, instance.state) }
+            // A read sent before something was asked cannot say that it failed.
+            for instance in list.instances { cloud.observe(instance.id, instance.state, stopError: asked == cloud.revision ? instance.stopError : nil) }
             cloud.reads += 1
             return true
         } catch {
@@ -107,7 +128,7 @@ extension AppStore {
 
     /// Archiving a cloud session. The computer answers before it did anything and says only on its own screen when it
     /// refuses, so the session and the instance are read again and nothing is called done before they show it.
-    func archiveCloud(_ session: SessionSummary, stop: Bool) {
+    public func archiveCloud(_ session: SessionSummary, stop: Bool) {
         guard canAnswerNow, let backend = sessionsBackend else { toast = cannotChange; return }
         let key = "session/\(session.id)"
         guard changes.begin(key, doing: "Archiving the session") else { return }
@@ -130,6 +151,12 @@ extension AppStore {
                 try await backend.archive(session, stopInstance: stop)
             } catch let lost as SendRefused where lost.code == "timeout" {
                 // It may have arrived: looked at below.
+            } catch let refused as SendRefused where refused.code == "instance_busy" {
+                let why = stop
+                    ? "Another session or \(computer.name) is working on this instance, so it cannot be stopped now. Nothing was archived. Archive and keep the instance running, or try again when the other work is done."
+                    : "\(computer.name) is working on this instance. Nothing was archived. Try again when it is done."
+                changes.report("The session was not archived", why, key: key)
+                return
             } catch {
                 report(error, failed: "The session was not archived", key: key)
                 return
@@ -139,20 +166,25 @@ extension AppStore {
             let end = clock().addingTimeInterval(CloudAction.window)
             var listed: Bool?
             var stopped = !stop
+            var stopFailed: String?
             repeat {
                 try? await Task.sleep(for: cloud.pollEvery)
                 if let read = try? await backend.isListed(session) { listed = read }
                 if stop, await readCloud() {
                     id = id ?? find()
-                    if cloud.list?.instances.first(where: { $0.id == id })?.state == .stopped { stopped = true }
+                    let now = cloud.list?.instances.first { $0.id == id }
+                    if now?.state == .stopped { stopped = true }
+                    stopFailed = now?.stopError
                 }
-            } while !(listed == false && stopped) && clock() < end
+            } while !(listed == false && (stopped || stopFailed != nil)) && clock() < end
             switch listed {
             case false?:
                 leave(session)
                 if stopped {
                     succeeded = stop ? "Archived. The instance has stopped." : "Archived"
                     toast = succeeded
+                } else if let stopFailed {
+                    changes.report("Archived, but the instance did not stop", "\(HiddenText.name(stopFailed)) It may still bill. Stop it in Cloud.", key: key)
                 } else {
                     toast = "Archived. Not known whether the instance stopped. Check Cloud."
                 }

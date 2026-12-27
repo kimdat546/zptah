@@ -72,7 +72,7 @@ final class LinkActionComputer: ActionComputer {
         switch error {
         case let failure as ActionFailure: failure
         case LinkError.NotReady, LinkError.TooLarge, LinkError.MethodNotAllowed, LinkError.Invalid: .notSent
-        case LinkError.Desktop(let message, _, _) where CommandIds.isNotAnswered(message): .unknown
+        case LinkError.Desktop(let message, let code, _) where CommandIds.isNotAnswered(message, code: code): .unknown
         case LinkError.Desktop(_, let code?, _) where code == "timeout": .unknown
         case LinkError.Desktop(let message, let code, _): .refused(code: code ?? "", message: message)
         default: .unknown

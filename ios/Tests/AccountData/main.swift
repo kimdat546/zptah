@@ -117,12 +117,12 @@ do {
     let first = send()
     ids.answered(first, reply: ["pending": true])
     check(send() == first, "a pending action is asked again under its id")
-    ids.refused(first, method: "project.gitAction", message: CommandIds.notAnsweredYet)
+    ids.refused(first, method: "project.gitAction", message: CommandIds.notAnsweredYet, code: nil)
     check(send() == first, "so is one the computer has not answered")
-    ids.refused(first, method: "project.gitAction", message: "failed to push some refs")
+    ids.refused(first, method: "project.gitAction", message: "failed to push some refs", code: nil)
     check(send() != first, "a failure is kept by the computer: trying again is a new command")
     let other = ids.command(desktopId: "A", method: "conversation.send", params: "{}")
-    ids.refused(other, method: "conversation.send", message: "busy")
+    ids.refused(other, method: "conversation.send", message: "busy", code: nil)
     check(ids.command(desktopId: "A", method: "conversation.send", params: "{}") == other, "a refused send keeps its id")
     let done = send()
     ids.answered(done, reply: [:])
@@ -134,11 +134,32 @@ do {
     let ids = CommandIds()
     let send = { ids.command(desktopId: "A", method: "project.gitAction", params: "{\"action\":\"sync\"}") }
     let first = send()
-    ids.refused(first, method: "project.gitAction", message: "Desktop is still working on this; try again")
+    ids.refused(first, method: "project.gitAction", message: "Desktop is still working on this; try again", code: nil)
     check(send().id == first.id, "a second send of a running action keeps its id")
     check(send().lost == false, "nothing was lost yet")
     ids.unanswered(first)
     check(send().lost, "the next send knows the answer was lost")
+}
+
+// "Still running" is read from the code; the words only where there is none.
+check(CommandIds.isNotAnswered("anything", code: "in_progress"), "the code says it")
+check(!CommandIds.isNotAnswered("Desktop is still working on this; try again", code: "busy"), "another code is not that")
+check(CommandIds.isNotAnswered("Desktop is still working on this; try again", code: nil), "an older computer sends none")
+check(CommandIds.isNotAnswered(CommandIds.notAnsweredYet, code: nil), "nor for a call it has not answered")
+
+// A repeated vault change goes under its first id until its outcome is known.
+do {
+    let ids = CommandIds()
+    let remove = { ids.command(desktopId: "A", method: "vault.remove", params: "{\"name\":\"Shop\"}") }
+    let first = remove()
+    ids.unanswered(first)
+    check(remove().id == first.id, "tried again with the same id")
+    ids.forget(desktopId: "A", method: "vault.remove", params: "{\"name\":\"Shop\"}")
+    check(remove().id != first.id, "the list showed it gone: the next one is new")
+    let held = remove()
+    let add = ids.command(desktopId: "A", method: "vault.add", params: "{}")
+    ids.succeeded(add, method: "vault.add")
+    check(remove().id != held.id, "a change that got through ends an older remove")
 }
 
 struct Slow: Error {}

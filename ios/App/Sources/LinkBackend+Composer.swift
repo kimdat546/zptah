@@ -40,7 +40,7 @@ extension LinkBackend: ComposerBackend {
             params["attachments"] = message.attachments.map { ["name": String($0.name.prefix(255)), "mimeType": $0.mimeType, "data": $0.data.base64EncodedString()] }
         }
         if message.wake { params["wake"] = true }
-        _ = try await request("conversation.send", chat, params)
+        _ = try await request("conversation.send", chat, params, sending: message.wake ? { chat.sendingCommandId = $0 } : nil)
         if chat.ref.kind == .session {
             model.turnStarted(sessionId: chat.ref.id, title: chat.ref.title, project: store.sessions.first { $0.id == chat.ref.id }.map(\.project))
         }
@@ -113,11 +113,11 @@ extension LinkBackend: ComposerBackend {
     }
 
     /// One request, about `chat` when there is one. What the computer refuses keeps its code.
-    private func request(_ method: String, _ chat: ChatStore?, _ params: [String: Any] = [:]) async throws -> [String: Any] {
+    private func request(_ method: String, _ chat: ChatStore?, _ params: [String: Any] = [:], sending: ((String) -> Void)? = nil) async throws -> [String: Any] {
         var params = params
         if let chat { params["conversationId"] = ChatTarget(kind: chat.ref.kind == .mono ? "mono" : "session", id: chat.ref.id, title: "").conversationId }
         do {
-            return try await model.request(method, params)
+            return try await model.request(method, params, sending: sending)
         } catch {
             throw Self.refusal(error)
         }

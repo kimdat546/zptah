@@ -140,6 +140,10 @@ final class ChatModel: ObservableObject {
     @Published var cloud: [String: Any]?
     /// `queue` of the watch, as sent.
     @Published var queue: [String: Any]?
+    /// `move` of the watch or of a read, as sent.
+    @Published var move: [String: Any]?
+    /// The last `unsent` the watch carried: a message of this phone the computer dropped.
+    @Published var unsent: [String: Any]?
     /// No frame of the watch that is open now has been applied yet.
     private var freshWatch = false
     @Published var older = false
@@ -225,6 +229,8 @@ final class ChatModel: ObservableObject {
         let first = freshWatch && update.error == nil
         if first { freshWatch = false }
         if let field = update.queueJson.map(JSON.object) { queue = field.isEmpty ? nil : field } else if first { queue = nil }
+        if let field = update.moveJson.map(JSON.object) { move = field.isEmpty ? nil : field } else if first { move = nil }
+        if let field = update.unsentJson.map(JSON.object), !field.isEmpty { unsent = field }
         if let q = update.questionJson { question = JSON.object(q).isEmpty ? nil : QuestionPrompt(JSON.object(q)) }
         if let a = update.approvalsJson {
             approvalLists += 1

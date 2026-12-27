@@ -22,12 +22,12 @@ extension SampleBackend: CloudBackend {
         return list
     }
 
-    public func stop(instance: CloudInstance) async throws -> String? {
+    public func stop(instance: CloudInstance) async throws -> CloudAnswer {
         if let at = sampleCloud.instances.firstIndex(where: { $0.id == instance.id }) { sampleCloud.instances[at].stopReport = .stopping }
-        return nil
+        return CloudAnswer()
     }
 
-    public func stop(session: String) async throws -> String? { nil }
+    public func stop(session: String) async throws -> CloudAnswer { CloudAnswer() }
 
     public func resume(session: String) async throws {
         if let at = sampleCloud.instances.firstIndex(where: { $0.sessions.contains { $0.id == session } }) { sampleCloud.instances[at].state = .starting }
@@ -176,6 +176,43 @@ extension SampleBackend: CloudBackend {
             sampleCloudSettings.projects = []
             state.sheet = .remove(Self.samplePlan)
             page(.settings)
+        // How work on the computer ended: screens s298 to s307.
+        case "s298":
+            let steps = move(2).move
+            notes(place: "notes-app · Studio Mac", answer: false) { $0.moveReport = MoveReport(toCloud: true, state: .paused, steps: steps) }
+        case "s299": notes { $0.cloud = SessionCloud(kind: "sandbox", state: .available); $0.moveReport = MoveReport(toCloud: true, state: .done, at: Date()) }
+        case "s300":
+            notes(place: "notes-app · Studio Mac", answer: false) {
+                $0.moveReport = MoveReport(toCloud: true, state: .failed, error: "The push was refused by the remote.", at: Date())
+            }
+        case "s301": notes { $0.cloud = SessionCloud(kind: "sandbox", state: .available); $0.moveReport = MoveReport(toCloud: false, state: .running) }
+        case "s302": notes { $0.cloud = SessionCloud(kind: "sandbox", state: .available); $0.moveReport = MoveReport(toCloud: false, state: .cancelled, at: Date()) }
+        case "s303":
+            sampleCloud.instances = [sampleCloud.instances[0]]
+            sampleCloud.instances[0].stopError = "GitHub did not accept the stop."
+            page(.instances)
+        case "s304":
+            var instance = sampleCloud.instances[0]
+            instance.stopError = "GitHub did not accept the stop."
+            state.list = CloudList(instances: [instance])
+            notes { $0.cloud = SessionCloud(kind: instance.kind, instance: instance.instance, state: .available) }
+        case "s305":
+            notes(answer: false) {
+                $0.cloud = SessionCloud(kind: "sandbox", state: .stopped)
+                $0.unsent = UnsentMessage(text: "Also add the migration notes", problems: [
+                    SendProblem(cause: .cloud, title: "Your message was not sent", message: "The cloud instance did not wake up, so this message was not sent"),
+                ])
+            }
+        case "s306":
+            store.computer.canControl = false
+            store.controlRequest = .init(fingerprint: "9c41e07d52ba")
+            notes()
+            store.controlDenied(true)
+            store.showsControlRequest = true
+        case "s307":
+            sampleArchiveBusy = true
+            notes()
+            if let session = store.sessions.last { store.archiveCloud(session, stop: true) }
         default: return false
         }
         return true

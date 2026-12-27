@@ -10,6 +10,8 @@ public struct WakingMessage: Hashable, Sendable {
     var before: Set<String>?
     var seenStarting = false
     var availableSince: Date?
+    /// The id it went under, to know it when the computer says it dropped it.
+    var commandId: String?
 
     /// The computer gives a start 15 minutes; a minute more for its answer to get here.
     static let limit: TimeInterval = 16 * 60
@@ -81,7 +83,32 @@ extension ChatStore {
         unsent.kept = true
         unsent.doubt = doubt
         unsent.before = waking.before
+        unsent.commandId = waking.commandId
         keep(unsent)
+    }
+
+    /// The computer dropped a message it had taken with a wake: it is known not to have gone out, and its text
+    /// stays here. "Try again" sends it as new, which asks before it wakes anything.
+    public func dropped(commandId: String, why: String?) {
+        let problem = SendProblem(cause: .cloud, title: "Your message was not sent",
+                                  message: why.map(HiddenText.name) ?? "The cloud instance did not wake up. Send it again when you are ready.")
+        if let waking = writing.waking, waking.commandId == commandId {
+            writing.waking = nil
+            wakeSent = false
+            var unsent = UnsentMessage(text: waking.text, attachments: waking.attachments, problems: [problem])
+            unsent.kept = true
+            unsent.before = waking.before
+            keep(unsent)
+        } else if var held = unsent, held.commandId == commandId {
+            held.problems = [problem]
+            held.commandId = nil
+            held.wake = false
+            held.lost = false
+            held.doubt = false
+            held.kept = true
+            unsent = held
+            if outgoing?.text == held.text { outgoing = nil }
+        }
     }
 
     /// Only one message can wait to be tried again, and another goes back into the box. The one that may have arrived

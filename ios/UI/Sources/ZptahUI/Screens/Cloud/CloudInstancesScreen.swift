@@ -140,6 +140,7 @@ struct CloudRow: Equatable {
             (pill, style) = unknown ? ("Not known", .warning) : action.kind == .stop ? ("Stop requested", .warning) : ("Resume requested", .info)
         }
         if let report { notes.append(report.text) }
+        if let why = instance.stopError { notes.append("The stop failed: \(HiddenText.name(why))") }
         if let action {
             let stops = action.kind == .stop
             if unknown {

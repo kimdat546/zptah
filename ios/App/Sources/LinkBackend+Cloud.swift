@@ -23,19 +23,20 @@ extension LinkBackend: CloudBackend {
         Wire.cloudList(try await ask("cloud.instances", [:]))
     }
 
-    func stop(instance: CloudInstance) async throws -> String? {
+    func stop(instance: CloudInstance) async throws -> CloudAnswer {
         try await stopCloud(["kind": instance.kind, "instance": instance.instance])
     }
 
-    func stop(session: String) async throws -> String? {
+    func stop(session: String) async throws -> CloudAnswer {
         try await stopCloud(["sessionId": session])
     }
 
-    private func stopCloud(_ params: [String: Any]) async throws -> String? {
+    private func stopCloud(_ params: [String: Any]) async throws -> CloudAnswer {
         let reply = try await ask("cloud.stop", params)
         let warning = reply["warning"] as? String
         guard reply["stopped"] as? Bool == true else { throw BackendError(warning ?? "The computer did not stop it") }
-        return warning
+        // `stopped` above only means requested; `state` is what is known, and an older computer sends none.
+        return CloudAnswer(warning: warning, stopped: reply["state"] as? String == "stopped")
     }
 
     func resume(session: String) async throws {
@@ -52,10 +53,37 @@ extension LinkBackend: CloudBackend {
     /// Always a new instance, which is what the sheet says.
     func moveToCloud(session: String, kind: String?) async throws {
         guard let kind else { throw BackendError("Choose where it runs") }
-        _ = try await ask("cloud.moveToCloud", ["sessionId": session, "target": ["kind": kind, "instance": "new"]])
-        // The computer says nothing about a session that is still on it, until it is off.
+        try await move("cloud.moveToCloud", ["sessionId": session, "target": ["kind": kind, "instance": "new"]], session: session, toCloud: true)
+        // An older computer says nothing about a session that is still on it, until it is off.
+        hideOldMove(session: session)
         leaving.insert(session)
         showAll(session: session)
+    }
+
+    /// Asks for a move. After a lost answer the computer is read once: one that says how a move stands answers
+    /// whether it runs. Nothing is asked for a second time here.
+    private func move(_ method: String, _ params: [String: Any], session: String, toCloud: Bool) async throws {
+        let asked = Date()
+        do {
+            _ = try await ask(method, params)
+        } catch let lost as SendRefused where lost.code == "timeout" {
+            let conversation = ChatTarget(kind: "session", id: session, title: "").conversationId
+            // No key at all: an older computer, which cannot say.
+            guard let read = try? await ask("conversation.read", ["conversationId": conversation]), let field = read["move"] else { throw lost }
+            let now = (field as? [String: Any]).flatMap(Wire.moveReport)
+            guard let now, now.toCloud == toCloud else { throw lost }
+            // An ending from before this try says nothing of it. The two clocks may differ a little.
+            guard now.live || now.at.map({ $0 > asked.addingTimeInterval(-120) }) == true else { throw lost }
+            model.forgetCommand(method, params)
+            for open in chats.values where open.link.target.conversationId == conversation { open.link.move = field as? [String: Any] }
+            if now.state == .failed { throw BackendError(now.error.map { "The move failed: \(HiddenText.name($0))" } ?? "The move failed") }
+            if now.state == .cancelled { throw BackendError("The move was cancelled") }
+        }
+    }
+
+    /// An ending of an earlier move says nothing about the one asked now.
+    private func hideOldMove(session: String) {
+        for open in chats.values where open.store?.ref.id == session && open.store?.moveReport?.live == false { open.store?.hideMove() }
     }
 
     func forgetMove(session: String) {
@@ -66,7 +94,8 @@ extension LinkBackend: CloudBackend {
 
     /// The computer only opens its own confirmation: the chat says so until the session is off the cloud.
     func moveToLocal(session: String) async throws {
-        try await cloud("cloud.moveToLocal", session)
+        try await move("cloud.moveToLocal", ["sessionId": session], session: session, toCloud: false)
+        hideOldMove(session: session)
         returning.insert(session)
         showAll(session: session)
     }

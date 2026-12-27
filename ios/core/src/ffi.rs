@@ -426,6 +426,10 @@ pub struct TranscriptUpdate {
     pub cloud_json: Option<String>,
     /// The messages waiting (`"null"`: none), or None when unchanged.
     pub queue_json: Option<String>,
+    /// How a move stands (`"null"`: none), or None when unchanged.
+    pub move_json: Option<String>,
+    /// A message of this phone that was dropped, or None when unchanged.
+    pub unsent_json: Option<String>,
     pub error: Option<String>,
 }
 
@@ -456,6 +460,8 @@ impl Transcript {
             usage_limit_json: applied.usage_limit.map(|v| v.to_string()),
             cloud_json: applied.cloud.map(|v| v.to_string()),
             queue_json: applied.queue.map(|v| v.to_string()),
+            move_json: applied.move_report.map(|v| v.to_string()),
+            unsent_json: applied.unsent.map(|v| v.to_string()),
             error: applied.error,
         })
     }

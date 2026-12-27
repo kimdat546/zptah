@@ -42,6 +42,7 @@ extension AppStore {
         case .none: nil
         case .waiting: "Waiting for \(computer.name) to confirm Control."
         case .refused: "\(computer.name) did not give it Control."
+        case .denied: "Control was denied on \(computer.name)."
         }
     }
 
@@ -49,7 +50,7 @@ extension AppStore {
         switch controlAsk {
         case .none: "Request control"
         case .waiting: "Show request"
-        case .refused: "Ask again"
+        case .refused, .denied: "Ask again"
         }
     }
 
@@ -85,8 +86,18 @@ extension AppStore {
     func readControlAsk() async {
         guard canAskForControl, !changes.isRunning("control"), let composer else { return }
         let before = controlAsk
+        // A denial stands until this phone asks again, whatever the server still lists.
+        if controlDenialStands, before != .waiting { return }
         guard let asked = try? await composer.controlIsAsked(), before == controlAsk, !changes.isRunning("control"), canAskForControl else { return }
         if asked { controlAsk = .waiting } else if before == .waiting { controlAsk = .refused }
+    }
+
+    /// What the computer's state says now: its user denied this phone's request for Control. Only a new denial
+    /// counts: the one that stood when the phone asked again is not the answer to that request.
+    public func controlDenied(_ denied: Bool) {
+        defer { controlDenialStands = denied }
+        guard denied, !controlDenialStands, !computer.canControl else { return }
+        controlAsk = .denied
     }
 
     /// While the phone can only read: once for a request made earlier, then again and again while one waits.

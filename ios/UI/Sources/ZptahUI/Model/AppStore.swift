@@ -72,7 +72,10 @@ public final class AppStore {
     public var controlRequest: ControlRequest?
     /// The request for Control. `computer.canControl` alone says whether the phone has it.
     public internal(set) var controlAsk: ControlAsk = .none
-    public enum ControlAsk: Hashable, Sendable { case none, waiting, refused }
+    /// `refused`: the request is gone and Control was not given. `denied`: the computer says its user said no.
+    public enum ControlAsk: Hashable, Sendable { case none, waiting, refused, denied }
+    /// The computer's state says a request for Control was denied.
+    @ObservationIgnored var controlDenialStands = false
     @ObservationIgnored public var controlAskEvery: Duration = .seconds(15)
     public var showsControlRequest = false
     public var cloudOffer: CloudOffer = .unknown
@@ -728,6 +731,14 @@ public final class ChatStore: Identifiable {
     /// A message of this chat was sent along with a start: it goes on when the instance is ready.
     public var wakeSent = false
     public var moveBack: MoveBack?
+    /// How a move stands as the computer says it; `nil` when none, or it does not say.
+    public var moveReport: MoveReport?
+    /// An ending that was put away.
+    public var hiddenMove: MoveReport?
+    var shownMove: MoveReport? { moveReport == hiddenMove ? nil : moveReport }
+    public func hideMove() { hiddenMove = moveReport }
+    /// The command id of the last message that asked for a wake, set by the backend as it sends.
+    public var sendingCommandId: String?
     /// A move to the cloud was asked and the computer says nothing more about it.
     public var moveAsked = false
     /// The design's side-by-side states, in the sample app only.
@@ -828,6 +839,7 @@ public final class ChatStore: Identifiable {
         let before = earlier.map(\.before) ?? sentBefore
         sending = true
         defer { sending = false }
+        sendingCommandId = nil
         notices = []
         info = nil
         // With files it leaves the box at once and is seen in the chat; when it does not go it comes back.
@@ -869,7 +881,7 @@ public final class ChatStore: Identifiable {
             // Only this one: a message still waiting is not dropped because another went.
             if earlier != nil { unsent = nil }
             if wake, command == nil {
-                writing.waking = WakingMessage(text: text, attachments: files, since: Date(), before: before)
+                writing.waking = WakingMessage(text: text, attachments: files, since: Date(), before: before, commandId: sendingCommandId)
                 wakeSent = true
             }
             if inChat { outgoingTaken() }
@@ -897,6 +909,7 @@ public final class ChatStore: Identifiable {
                 held.kept = earlier?.kept == true
                 held.doubt = earlier?.doubt == true
                 held.before = before
+                if wake { held.commandId = sendingCommandId ?? earlier?.commandId }
                 keep(held)
             }
             return refused.code == "timeout" ? nil : false

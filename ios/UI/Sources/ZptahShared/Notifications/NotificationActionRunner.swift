@@ -224,7 +224,7 @@ public final class NotificationActionRunner {
             case "not_pending", "not_found": .tooLate
             case "read_only": .readOnly
             case "wake_required": .stopped
-            case "timeout": sending ? .unknown : .notSent
+            case "timeout", "in_progress": sending ? .unknown : .notSent
             default: sending ? .failed : .notSent
             }
         case .offline?, .notSent?: return .notSent

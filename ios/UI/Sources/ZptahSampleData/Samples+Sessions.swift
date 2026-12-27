@@ -160,6 +160,7 @@ extension SampleBackend: SessionsBackend {
     public func ungroup(_ folder: SessionFolder) async throws { store.folders.removeAll { $0.id == folder.id } }
     public func archive(_ session: SessionSummary, stopInstance: Bool?) async throws {
         try await answered {}
+        if sampleArchiveBusy { throw SendRefused(code: "instance_busy") }
         if !sampleArchiveRefused { store.sessions.removeAll { $0.id == session.id } }
     }
     public func delete(_ session: SessionSummary) async throws { store.sessions.removeAll { $0.id == session.id } }

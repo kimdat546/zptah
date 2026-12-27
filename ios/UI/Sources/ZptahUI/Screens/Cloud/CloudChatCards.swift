@@ -60,20 +60,26 @@ struct CloudChatCards: View {
 
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
-            if let back = chat.moveBack {
-                moveBack(back)
-            } else if chat.moveAsked {
-                moveAsked
-            } else if let cloud = chat.cloud {
-                asked(cloud)
-                if cloud.startFailed {
-                    startFailed(cloud)
-                } else if cloud.starting {
-                    starting(cloud)
-                } else if cloud.moving {
-                    moving(cloud)
-                } else {
-                    running(cloud)
+            if let report = chat.shownMove, report.live {
+                liveMove(report)
+            } else {
+                // A move that failed with its steps still here says so on their card.
+                if let report = chat.shownMove, !(report.state == .failed && report.toCloud && chat.cloud?.moveFailed == true) { moveEnded(report) }
+                if let back = chat.moveBack {
+                    moveBack(back)
+                } else if chat.moveAsked {
+                    moveAsked
+                } else if let cloud = chat.cloud {
+                    asked(cloud)
+                    if cloud.startFailed {
+                        startFailed(cloud)
+                    } else if cloud.starting {
+                        starting(cloud)
+                    } else if cloud.moving {
+                        moving(cloud)
+                    } else {
+                        running(cloud)
+                    }
                 }
             }
             if store.showsStateGallery { gallery }
@@ -90,13 +96,18 @@ struct CloudChatCards: View {
     }
 
     private var action: CloudAction? { store.cloudID(of: chat).flatMap { store.cloud.actions[$0] } }
-    private var report: StopReport? {
-        store.cloudID(of: chat).flatMap { id in store.cloud.list?.instances.first { $0.id == id } }?.stopReport
+    private var listed: CloudInstance? {
+        store.cloudID(of: chat).flatMap { id in store.cloud.list?.instances.first { $0.id == id } }
     }
+    private var report: StopReport? { listed?.stopReport }
 
     /// What this phone asked of the instance and the computer has not reported.
     @ViewBuilder private func asked(_ cloud: SessionCloud) -> some View {
         let _ = store.cloud.reads
+        if let why = listed?.stopError, cloud.state != .stopped {
+            Banner(icon: .warning, title: "The stop failed", subtitle: "\(HiddenText.name(why)) It may still bill.", style: .danger,
+                   action: control ? "Stop" : nil, run: acts ? { stop() } : nil)
+        }
         if let action, !action.answered(by: cloud.state) {
             let stops = action.kind == .stop
             if store.cloudUnknown(action) {
@@ -137,7 +148,7 @@ struct CloudChatCards: View {
 
     @ViewBuilder private func moving(_ cloud: SessionCloud) -> some View {
         if cloud.moveFailed {
-            Banner(icon: .warning, title: "The move failed", subtitle: "The session is still on \(computer).", style: .danger)
+            Banner(icon: .warning, title: "The move failed", subtitle: chat.shownMove?.error.map(HiddenText.name) ?? "The session is still on \(computer).", style: .danger)
             CloudStepList(steps: cloud.move)
             if moves {
               HStack(spacing: 9) {
@@ -203,6 +214,47 @@ struct CloudChatCards: View {
             WideButton(label: "Try again", icon: .refresh, disabled: !acts) { store.cloud.sheet = .moveBack(session: session) }
             WideButton(label: "Stay in the cloud", variant: .secondary) { chat.moveBack = nil }
         }
+    }
+
+    /// A move the computer says is not over: what it says, and nothing this phone guessed.
+    @ViewBuilder private func liveMove(_ report: MoveReport) -> some View {
+        let toCloud = report.toCloud
+        let title = toCloud ? "Moving to the cloud" : "Moving back to \(computer)"
+        switch report.state {
+        case .awaitingConfirmation:
+            Banner(icon: .laptop, title: "Confirm on \(computer)", subtitle: "Press Continue there. Nothing is copied before that.", style: .warning)
+        case .paused:
+            Banner(icon: .pause, title: "The move is paused", subtitle: "Continue or cancel it on \(computer).", style: .warning)
+        case .cancelling:
+            Banner(icon: .spinner, title: "Cancelling the move", subtitle: "\(computer) is putting things back.", style: .info)
+        default:
+            let step = report.steps.isEmpty ? nil : "Step \(report.moveStep) of \(report.steps.count)."
+            let bills = toCloud ? report.moveStep > 2 && !report.steps.isEmpty ? "Billing has started." : "It bills once the instance starts." : "The instance bills until this is done."
+            Banner(icon: toCloud ? .cloud : .spinner, title: title, subtitle: [step, bills].compactMap { $0 }.joined(separator: " "), style: .info)
+        }
+        if !report.steps.isEmpty { CloudStepList(steps: report.steps) }
+        if toCloud, report.state != .cancelling, moves { WideButton(label: "Cancel move", variant: .secondary, disabled: !acts) { store.cloud.sheet = .cancelMove(session: session) } }
+        if report.state != .awaitingConfirmation { FootNote("You can close zptah. The move goes on without the phone.") }
+    }
+
+    /// How the last move ended, until it is put away.
+    @ViewBuilder private func moveEnded(_ report: MoveReport) -> some View {
+        let toCloud = report.toCloud
+        let stayed = toCloud ? "The session is still on \(computer)." : "The chat is still in the cloud."
+        switch report.state {
+        case .done:
+            Banner(icon: .success, title: toCloud ? "Moved to the cloud" : "Back on \(computer)", subtitle: toCloud ? "The session runs there now." : "The work goes on there.", style: .success)
+        case .cancelled:
+            Banner(icon: .cancelCircle, title: "The move was cancelled", subtitle: stayed, style: .warning)
+        default:
+            Banner(icon: .warning, title: toCloud ? "The move failed" : "Could not move back", subtitle: report.error.map(HiddenText.name) ?? stayed, style: .danger)
+            if moves, control {
+                WideButton(label: "Try again", icon: .refresh, disabled: !acts) {
+                    if toCloud { moveAgain() } else { store.cloud.sheet = .moveBack(session: session) }
+                }
+            }
+        }
+        WideButton(label: "Hide this", variant: .secondary) { chat.hideMove() }
     }
 
     /// The computer sends no steps while a session is still on it, so only what is known is said.

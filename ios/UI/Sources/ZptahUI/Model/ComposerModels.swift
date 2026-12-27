@@ -157,6 +157,8 @@ public struct UnsentMessage: Hashable, Sendable {
     /// What the last try asked for besides the words, so that "Try again" after a lost answer repeats it.
     public var wake = false
     public var command: String?
+    /// The id a send that asked for a wake went under: the computer names it when it drops the message.
+    public var commandId: String?
     /// A try lost its answer: the computer may have the message, under the id of that very request.
     public var lost = false
     /// It may be in the chat although no answer was lost.

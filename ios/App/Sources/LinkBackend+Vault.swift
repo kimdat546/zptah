@@ -56,6 +56,8 @@ extension LinkBackend: VaultBackend {
             // computer may still be at it, so an entry that is still there proves nothing.
             guard let left = try? await vaultEntries() else { throw VaultError(.maybeDeleted) }
             if left.contains(where: { $0.id == entry.id }) { throw error }
+            // Gone: an entry of this name made later is removed by a new command.
+            model.forgetCommand("vault.remove", ["name": entry.id])
         }
     }
 
@@ -80,7 +82,7 @@ extension LinkBackend: VaultBackend {
         guard model.currentDesktop?.id == desktopId else { throw CancellationError() }
         do {
             return try await model.request(method, params)
-        } catch LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message) || message == "Desktop is unavailable" {
+        } catch LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message, code: code) || message == "Desktop is unavailable" {
             // The last one can also come after the computer took the call.
             throw VaultError(method == "vault.list" ? .offline : lost)
         } catch LinkError.Desktop(let message, let code, _) {

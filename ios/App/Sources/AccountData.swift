@@ -45,8 +45,7 @@ final class CommandIds {
     /// of the same command may see changed. `outdated` says of what was first sent under a held id that this call is a
     /// new command all the same.
     func command(desktopId: String, method: String, params: String, tag: String? = nil, sending: String? = nil, outdated: (String) -> Bool = { _ in false }) -> Command {
-        let text = Data([desktopId, method, params].joined(separator: "\u{0}").utf8)
-        let key = HMAC<SHA256>.authenticationCode(for: text, using: salt).map { String(format: "%02x", $0) }.joined()
+        let key = key(desktopId, method, params)
         let fresh = { UUID().uuidString.replacingOccurrences(of: "-", with: "").lowercased() }
         if method == "cloud.stop" {
             // What was asked to run before this stop is an older decision: asked again, it is a new one. A move is
@@ -64,6 +63,20 @@ final class CommandIds {
         return Command(id: id, key: key, sent: sending ?? params)
     }
 
+    private func key(_ desktopId: String, _ method: String, _ params: String) -> String {
+        let text = Data([desktopId, method, params].joined(separator: "\u{0}").utf8)
+        return HMAC<SHA256>.authenticationCode(for: text, using: salt).map { String(format: "%02x", $0) }.joined()
+    }
+
+    /// The outcome of this very call is known from elsewhere: asked again, it is a new one.
+    func forget(desktopId: String, method: String, params: String) {
+        let key = key(desktopId, method, params)
+        ids.removeAll { $0.key == key }
+    }
+
+    /// The vault changes a receipt answers without doing anything again.
+    private static let vaultChanges: Set<String> = ["vault.update", "vault.remove"]
+
     /// The cloud calls that only bring an existing instance up or keep it up.
     private static let wakes: Set<String> = ["cloud.resume", "cloud.retryStart", "cloud.keepRunning"]
 
@@ -71,7 +84,10 @@ final class CommandIds {
     /// same decision any more: repeating its id would return the old answer. A move keeps its id (see above).
     func succeeded(_ command: Command, method: String = "") {
         let cloud = method.hasPrefix("cloud.")
-        ids.removeAll { $0.key == command.key || (cloud && Self.wakes.contains($0.method)) }
+        // A change to the vault that got through: an older one whose answer was lost would answer for a vault that
+        // is not the same any more.
+        let vault = method.hasPrefix("vault.")
+        ids.removeAll { $0.key == command.key || (cloud && Self.wakes.contains($0.method)) || (vault && Self.vaultChanges.contains($0.method)) }
     }
     /// The tree moved on (staged, synced, a pull request): a commit held from before is not the same commit any more.
     func forgetCommits() { ids.removeAll { $0.method == "project.gitAction#commit" } }
@@ -84,10 +100,11 @@ final class CommandIds {
 
     /// The computer's sentence for a call it has not answered in time. The call goes on there.
     nonisolated static let notAnsweredYet = "Desktop did not answer"
-    /// Whether the sentence, which comes without a code, says the call still runs there: also the one for a second
-    /// send under the id of a call that has not ended.
-    nonisolated static func isNotAnswered(_ message: String) -> Bool {
-        message == notAnsweredYet || message.hasPrefix("Desktop is still working on this")
+    /// Whether the computer says the call still runs there: the code `in_progress` for a second send under the id of
+    /// a call that has not ended, or the sentence that comes without a code (also an older computer's for that one).
+    nonisolated static func isNotAnswered(_ message: String, code: String?) -> Bool {
+        if let code, !code.isEmpty { return code == "in_progress" }
+        return message == notAnsweredYet || message.hasPrefix("Desktop is still working on this")
     }
 
     /// A reply arrived. With `pending` the computer is still at it, and the id is what asks it again.
@@ -97,8 +114,8 @@ final class CommandIds {
 
     /// The computer refused. It keeps how a `project.gitAction` ended under its id, a failure too, so trying again has
     /// to be a new command. Without an answer the id stays.
-    func refused(_ command: Command, method: String, message: String) {
-        if method == "project.gitAction", !Self.isNotAnswered(message) { succeeded(command) }
+    func refused(_ command: Command, method: String, message: String, code: String?) {
+        if method == "project.gitAction", !Self.isNotAnswered(message, code: code) { succeeded(command) }
     }
 }
 

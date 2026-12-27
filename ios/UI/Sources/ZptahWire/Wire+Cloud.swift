@@ -13,7 +13,8 @@ public extension Wire {
             return CloudInstance(
                 kind: kind, instance: instance, name: string(item["displayName"]) ?? instance, state: state(item["state"]),
                 lastUsedAt: date(item["lastUsedAt"]), sessions: sessions, pricePerHour: number(item["costEstimatePerHour"]),
-                stopReport: string(item["stopReport"]).flatMap(StopReport.init)
+                stopReport: string(item["stopReport"]).flatMap(StopReport.init),
+                stopError: string(item["stopError"])
             )
         }
         return CloudList(instances: instances, others: Int(number(json["otherCount"]) ?? 0), loading: json["loading"] as? Bool == true)
@@ -35,14 +36,24 @@ public extension Wire {
         }
         cloud.kept = json["kept"] as? Bool == true
         cloud.stopsAt = date((json["autoStop"] as? Object)?["at"])
-        if let move = json["move"] as? Object, let current = string(move["step"]), let at = SessionCloud.moveSteps.firstIndex(where: { $0.0 == current }) {
-            let now = status(move["status"])
-            cloud.move = SessionCloud.moveSteps.enumerated().map { index, step in
-                let status: CloudStep.Status = index < at ? .done : index == at ? now : .waiting
-                return CloudStep(step.0, step.1, status, note: status == .failed ? "The reason is on the computer" : nil)
-            }
-        }
+        if let move = json["move"] as? Object { cloud.move = moveSteps(move) }
         return cloud
+    }
+
+    private static func moveSteps(_ move: Object) -> [CloudStep] {
+        guard let current = string(move["step"]), let at = SessionCloud.moveSteps.firstIndex(where: { $0.0 == current }) else { return [] }
+        let now = status(move["status"])
+        return SessionCloud.moveSteps.enumerated().map { index, step in
+            let status: CloudStep.Status = index < at ? .done : index == at ? now : .waiting
+            return CloudStep(step.0, step.1, status, note: status == .failed ? "The reason is on the computer" : nil)
+        }
+    }
+
+    /// The `move` field of a read or a watch. A state or direction this app does not know is left out, never guessed.
+    static func moveReport(_ json: Object) -> MoveReport? {
+        guard let direction = string(json["direction"]), direction == "toCloud" || direction == "toLocal",
+              let state = string(json["state"]).flatMap(MoveReport.State.init) else { return nil }
+        return MoveReport(toCloud: direction == "toCloud", state: state, steps: moveSteps(json), error: string(json["error"]), at: date(json["at"]))
     }
 
     private static func status(_ value: Any?) -> CloudStep.Status {

@@ -71,7 +71,7 @@ struct CloudSheetView: View {
                 button("Resume and start billing", .primary) {
                     guard let session = instance.resumeSession else { return }
                     store.cloudChange { backend in
-                        try await store.asked(.resume, instance.id) { try await backend.resume(session: session.id); return nil }
+                        try await store.asked(.resume, instance.id) { try await backend.resume(session: session.id); return CloudAnswer() }
                         close()
                         store.toast = "Resume requested"
                     }
@@ -220,11 +220,11 @@ struct CloudSheetView: View {
         } buttons: {
             button("Stop instance", .destructive, disabled: checking) {
                 store.cloudChange { backend in
-                    let warning = try await store.asked(.stop, id) {
+                    let answer = try await store.asked(.stop, id) {
                         if let instance { try await backend.stop(instance: instance) } else { try await backend.stop(session: session ?? "") }
                     }
                     close()
-                    store.toast = warning ?? "Stop requested"
+                    store.toast = answer.warning ?? (answer.stopped ? "The instance has stopped" : "Stop requested")
                 }
             }
             button("Keep it running", .secondary, action: close)

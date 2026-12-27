@@ -19,6 +19,18 @@ public enum StopReport: String, Sendable {
     }
 }
 
+/// What the computer answered to a Stop or a start. `stopped`: it is stopped already; without it the call was only a
+/// request, which is all an older computer ever says.
+public struct CloudAnswer: Equatable, Sendable {
+    public var warning: String?
+    public var stopped: Bool
+
+    public init(warning: String? = nil, stopped: Bool = false) {
+        self.warning = warning
+        self.stopped = stopped
+    }
+}
+
 /// A Stop or a start this phone asked for and the computer has not reported yet. A request is not a result: nothing
 /// is called stopped, or not billing, until the computer says so.
 public struct CloudAction: Equatable, Sendable {
@@ -72,12 +84,14 @@ public struct CloudInstance: Identifiable, Hashable, Sendable {
     /// Only what the computer sends, and only ever shown as an estimate.
     public var pricePerHour: Double?
     public var stopReport: StopReport?
+    /// Why the last stop failed after the computer had answered it.
+    public var stopError: String?
 
     public var id: String { Self.id(kind, instance) }
     public static func id(_ kind: String, _ instance: String) -> String { "\(kind)/\(instance)" }
 
     public init(kind: String, instance: String, name: String, state: CloudState, lastUsedAt: Date? = nil, sessions: [Session] = [],
-                pricePerHour: Double? = nil, stopReport: StopReport? = nil) {
+                pricePerHour: Double? = nil, stopReport: StopReport? = nil, stopError: String? = nil) {
         self.kind = kind
         self.instance = instance
         self.name = name
@@ -86,6 +100,7 @@ public struct CloudInstance: Identifiable, Hashable, Sendable {
         self.sessions = sessions
         self.pricePerHour = pricePerHour
         self.stopReport = stopReport
+        self.stopError = stopError
     }
 
     /// The web app's rule: anything that runs or may run.
@@ -204,6 +219,34 @@ public struct MoveBack: Equatable, Sendable {
         self.changes = changes
         self.instanceDeleted = instanceDeleted
     }
+}
+
+/// How a move to or from the cloud stands, as the computer says it (`move` of a read or a watch). An ending stays
+/// there for half an hour. A computer that does not say leaves it out.
+public struct MoveReport: Equatable, Sendable {
+    public enum State: String, Sendable {
+        case running, paused, cancelling, awaitingConfirmation, done, cancelled, failed
+    }
+
+    public var toCloud: Bool
+    public var state: State
+    /// Of a move to the cloud: the step it is at and how that one stands.
+    public var steps: [CloudStep]
+    public var error: String?
+    /// When it ended.
+    public var at: Date?
+
+    public init(toCloud: Bool, state: State, steps: [CloudStep] = [], error: String? = nil, at: Date? = nil) {
+        self.toCloud = toCloud
+        self.state = state
+        self.steps = steps
+        self.error = error
+        self.at = at
+    }
+
+    /// It is not over.
+    public var live: Bool { ![.done, .cancelled, .failed].contains(state) }
+    public var moveStep: Int { (steps.firstIndex { $0.status == .running || $0.status == .failed } ?? steps.count - 1) + 1 }
 }
 
 /// S182: why a session cannot come back now.
@@ -382,9 +425,9 @@ public enum CloudSheet: Identifiable, Hashable, Sendable {
 
     public init() {}
 
-    /// What the computer says now may answer what was asked.
-    public func observe(_ id: String, _ state: CloudState) {
-        if actions[id]?.answered(by: state) == true { actions[id] = nil }
+    /// What the computer says now may answer what was asked: the state, or that the stop failed.
+    public func observe(_ id: String, _ state: CloudState, stopError: String? = nil) {
+        if actions[id]?.answered(by: state) == true || actions[id]?.kind == .stop && stopError != nil { actions[id] = nil }
     }
 
     public func wipe() {

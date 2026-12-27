@@ -836,13 +836,28 @@ final class AppModel: ObservableObject {
         }
     }
 
-    func request(_ method: String, _ params: [String: Any]) async throws -> [String: Any] {
+    /// `sending` is told the command id a change goes under, before it goes.
+    func request(_ method: String, _ params: [String: Any], sending: ((String) -> Void)? = nil) async throws -> [String: Any] {
         guard let link, let desktop = currentDesktop else { throw LinkError.NotReady }
-        return try await request(method, params, over: link, desktopId: desktop.id)
+        return try await request(method, params, over: link, desktopId: desktop.id, sending: sending)
+    }
+
+    /// The outcome of a change is known from elsewhere (a read): the same tap again is a new command.
+    func forgetCommand(_ method: String, _ params: [String: Any]) {
+        guard let desktop = currentDesktop else { return }
+        commandIds.forget(desktopId: desktop.id, method: method, params: Self.commandText(method, params))
+    }
+
+    /// What tells one change from another. A vault change needs a new passkey ticket for every try, and the
+    /// computer's receipt does not compare it either.
+    private static func commandText(_ method: String, _ params: [String: Any]) -> String {
+        var params = params
+        if method == "vault.update" || method == "vault.remove" { params["ticket"] = nil }
+        return JSON.text(params)
     }
 
     /// `commandId` is the caller's own for a change it names itself (a notification decision); none is held for it.
-    func request(_ method: String, _ params: [String: Any], over link: LinkClient, desktopId: String, commandId: String? = nil) async throws -> [String: Any] {
+    func request(_ method: String, _ params: [String: Any], over link: LinkClient, desktopId: String, commandId: String? = nil, sending: ((String) -> Void)? = nil) async throws -> [String: Any] {
         let text = JSON.text(params)
         if let commandId, keepsCommandId(method: method) {
             do { return JSON.object(try await link.request(method: method, paramsJson: text, commandId: commandId)) } catch {
@@ -856,7 +871,8 @@ final class AppModel: ObservableObject {
                 throw error
             }
         }
-        let command = commandIds.command(desktopId: desktopId, method: method, params: text)
+        let command = commandIds.command(desktopId: desktopId, method: method, params: Self.commandText(method, params))
+        sending?(command.id)
         let answer: [String: Any]
         do {
             answer = JSON.object(try await link.request(method: method, paramsJson: text, commandId: command.id))
@@ -864,7 +880,7 @@ final class AppModel: ObservableObject {
         } catch {
             noteFailure(method, error)
             if Self.isLost(error) { commandIds.unanswered(command) }
-            if case LinkError.Desktop(let message, _, _) = error { commandIds.refused(command, method: method, message: message) }
+            if case LinkError.Desktop(let message, let code, _) = error { commandIds.refused(command, method: method, message: message, code: code) }
             throw error
         }
         // A move answered under the id of a lost one can be the computer repeating what it said then, of a move that
@@ -879,7 +895,7 @@ final class AppModel: ObservableObject {
     private static func isLost(_ error: Error) -> Bool {
         switch error {
         case LinkError.NotReady: false
-        case LinkError.Desktop(let message, let code, _): code == "timeout" || CommandIds.isNotAnswered(message)
+        case LinkError.Desktop(let message, let code, _): code == "timeout" || CommandIds.isNotAnswered(message, code: code)
         default: true
         }
     }
@@ -952,8 +968,8 @@ final class AppModel: ObservableObject {
     }
 
     private static func isNotAnsweredYet(_ error: Error) -> Bool {
-        guard case LinkError.Desktop(let message, _, _) = error else { return false }
-        return CommandIds.isNotAnswered(message)
+        guard case LinkError.Desktop(let message, let code, _) = error else { return false }
+        return CommandIds.isNotAnswered(message, code: code)
     }
 
     /// The computer's own refusal or failure, as opposed to an answer that did not arrive.

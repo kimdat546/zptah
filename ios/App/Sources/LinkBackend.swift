@@ -149,6 +149,8 @@ final class LinkBackend: Backend {
         // Allowed in iOS Settings since.
         if !model.notificationsBlocked, store.nextSteps == [.notificationsBlocked] { store.nextSteps = [] }
         syncRemoteApprovals()
+        // Only a computer that has confirmed this phone says whether a request was denied.
+        if model.desktopState["state"] as? String == "confirmed" { store.controlDenied(model.desktopState["requestDenied"] as? String == "control") }
         // Before the first state of a connection nothing new is known: the chips stay as they are.
         if let offered = model.desktopState["capabilities"] as? [String] {
             let sends = offered.contains("messageAttachments")
@@ -388,6 +390,21 @@ final class LinkBackend: Backend {
         if chat.cloud != cloud { chat.cloud = cloud }
         let queue = link.queue.flatMap(Wire.queue)
         if chat.messageQueue != queue { chat.messageQueue = queue }
+        let move = link.move.flatMap(Wire.moveReport)
+        if chat.moveReport != move {
+            // What the computer says now takes the place of what this phone only knows it asked.
+            if move?.live == true || chat.moveReport?.live == true {
+                returning.remove(chat.ref.id)
+                leaving.remove(chat.ref.id)
+            }
+            chat.moveReport = move
+        }
+        if let unsent = link.unsent, let command = unsent["commandId"] as? String {
+            chat.dropped(commandId: command, why: unsent["error"] as? String)
+            // Nothing is starting for it any more.
+            if let id = store.cloudID(of: chat), store.cloud.actions[id]?.kind == .resume { store.cloud.actions[id] = nil }
+            link.unsent = nil
+        }
         if link.loaded, link.cloud == nil { returning.remove(chat.ref.id) }
         let back = returning.contains(chat.ref.id) ? Self.waitingToReturn(on: store.computer.name) : nil
         if chat.moveBack != back { chat.moveBack = back }
@@ -469,7 +486,7 @@ final class LinkBackend: Backend {
     /// What the computer refused, with its code. A lost answer is `timeout` whether the wait or the connection ended.
     static func refusal(_ error: Error) -> Error {
         switch error {
-        case LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message):
+        case LinkError.Desktop(let message, let code, _) where code == "timeout" || CommandIds.isNotAnswered(message, code: code):
             SendRefused(code: "timeout", message: "The computer did not answer. It may have done this.")
         case LinkError.SessionEnded: SendRefused(code: "timeout", message: "The connection was lost before the computer answered. It may have done this.")
         case LinkError.Desktop(let message, let code, _): SendRefused(code: code ?? "", message: message)

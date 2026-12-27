@@ -8,10 +8,8 @@ import Foundation
     var canWithdrawMove: Bool { get }
 
     func cloudInstances() async throws -> CloudList
-    /// The computer's warning, if it has one.
-    func stop(instance: CloudInstance) async throws -> String?
-    /// The computer's warning, if it has one.
-    func stop(session: String) async throws -> String?
+    func stop(instance: CloudInstance) async throws -> CloudAnswer
+    func stop(session: String) async throws -> CloudAnswer
     func resume(session: String) async throws
     func retryStart(session: String) async throws
     func keepRunning(session: String) async throws

@@ -951,6 +951,8 @@ fn only_a_call_that_changes_something_keeps_its_command_id() {
         "session.answerApproval",
         "project.gitAction",
         "vault.add",
+        "vault.update",
+        "vault.remove",
     ] {
         assert!(methods::keeps_command_id(method), "{method}");
     }
@@ -959,9 +961,7 @@ fn only_a_call_that_changes_something_keeps_its_command_id() {
         "conversation.read",
         "device.selection",
         "vault.list",
-        "vault.update",
         "vault.reveal",
-        "vault.remove",
     ] {
         assert!(!methods::keeps_command_id(method), "{method}");
     }
@@ -1410,4 +1410,24 @@ fn the_waiting_messages_are_passed_on_and_cleared() {
         .apply(json!({ "queue": null }).to_string())
         .expect("a frame that empties it");
     assert_eq!(update.queue_json.as_deref(), Some("null"));
+}
+
+#[test]
+fn a_move_and_a_dropped_message_are_passed_on() {
+    let transcript = crate::ffi::Transcript::new();
+    let report = json!({ "direction": "toCloud", "state": "running", "step": "push" });
+    let unsent = json!({ "commandId": "c1", "at": 1 });
+    let update = transcript
+        .apply(json!({ "move": report, "unsent": unsent }).to_string())
+        .expect("a frame with both");
+    assert_eq!(update.move_json, Some(report.to_string()));
+    assert_eq!(update.unsent_json, Some(unsent.to_string()));
+    let update = transcript
+        .apply(json!({ "busy": true }).to_string())
+        .expect("a frame that says nothing of them");
+    assert_eq!((update.move_json, update.unsent_json), (None, None));
+    let update = transcript
+        .apply(json!({ "move": null }).to_string())
+        .expect("a frame that ends the move");
+    assert_eq!(update.move_json.as_deref(), Some("null"));
 }
