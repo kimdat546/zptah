@@ -161,14 +161,13 @@ private struct ChiefNameSheet: View {
     }
 
     var body: some View {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
-        SheetScaffold(title: "Name and look", done: "Save", canDone: !trimmed.isEmpty, cancel: ("Cancel", { close([]) }), onDone: save) {
+        SheetScaffold(title: "Name and look", done: "Save", canDone: MonoName.canSave(name), cancel: ("Cancel", { close([]) }), onDone: save) {
             MonoLookPicker(name: $name, look: $look, focus: $typing)
         }
     }
 
     private func save() {
-        let trimmed = name.trimmingCharacters(in: .whitespaces)
+        let trimmed = MonoName.trimmed(name)
         close((trimmed != was.name ? [.name(trimmed)] : []) + (look != was.look ? [.look(look)] : []))
     }
 }

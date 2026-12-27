@@ -1,5 +1,28 @@
 import Foundation
 
+/// The name of a Mono as the computer keeps it: trimmed, then cut at 40 Unicode scalars without a word
+/// (`Mono::normalize` in monocode-core). The phone says so instead, and saves only what fits.
+public enum MonoName {
+    public static let limit = 40
+
+    public static func trimmed(_ name: String) -> String {
+        var scalars = Substring(name).unicodeScalars
+        while scalars.first?.properties.isWhitespace == true { scalars.removeFirst() }
+        while scalars.last?.properties.isWhitespace == true { scalars.removeLast() }
+        return String(Substring(scalars))
+    }
+
+    public static func length(_ name: String) -> Int { trimmed(name).unicodeScalars.count }
+
+    public static func canSave(_ name: String) -> Bool { (1...limit).contains(length(name)) }
+
+    /// What to say under a name that is too long.
+    public static func tooLong(_ name: String) -> String? {
+        let length = length(name)
+        return length > limit ? "Too long: \(length) of \(limit) characters. Shorten it to save." : nil
+    }
+}
+
 // What the Mono pages of part 3.6 show (S39 to S52, S165 to S168). A missing value stays `nil`: the page leaves its
 // row out instead of showing a guess.
 

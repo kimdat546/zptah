@@ -14,7 +14,7 @@ struct MonoLookPicker: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 0) {
             Text("Name").type(.metaMedium, Tone.soft)
-            TextField("Name your Mono", text: Binding(get: { name }, set: { name = String($0.prefix(40)) }))
+            TextField("Name your Mono", text: $name)
                 .type(.body)
                 .submitLabel(.done)
                 .focused(focus)
@@ -23,6 +23,9 @@ struct MonoLookPicker: View {
                 .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous))
                 .overlay(RoundedRectangle(cornerRadius: Metric.wellRadius, style: .continuous).strokeBorder(focus.wrappedValue ? Tone.accent : Tone.border, lineWidth: 1))
                 .padding(.top, 7)
+            if let tooLong = MonoName.tooLong(name) {
+                Text(tooLong).type(.meta, Tone.danger).padding(.top, 7).padding(.horizontal, 4)
+            }
             Text("Look").type(.metaMedium, Tone.muted).padding(.horizontal, 4).padding(.top, 14)
             VStack(spacing: 14) {
                 ScrollViewReader { proxy in
@@ -122,7 +125,7 @@ struct MonoCreateScreen: View {
         } footer: {
             Button("Create Mono", action: create)
                 .buttonStyle(PillButtonStyle(height: 50))
-                .disabled(creating || name.trimmingCharacters(in: .whitespaces).isEmpty || !store.canAnswerNow)
+                .disabled(creating || !MonoName.canSave(name) || !store.canAnswerNow)
                 .padding(.horizontal, Metric.margin)
                 .padding(.bottom, 0)
         }
@@ -145,7 +148,7 @@ struct MonoCreateScreen: View {
         }
     }
 
-    private var trimmed: String { name.trimmingCharacters(in: .whitespaces) }
+    private var trimmed: String { MonoName.trimmed(name) }
 
     @ViewBuilder private var settings: some View {
         if let draft {

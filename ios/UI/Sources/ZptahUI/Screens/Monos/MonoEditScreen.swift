@@ -177,13 +177,13 @@ struct MonoNameSheet: View {
     }
 
     var body: some View {
-        SheetScaffold(title: "Name and look", done: "Save", canDone: !name.trimmingCharacters(in: .whitespaces).isEmpty, cancel: ("Cancel", close), onDone: save) {
+        SheetScaffold(title: "Name and look", done: "Save", canDone: MonoName.canSave(name), cancel: ("Cancel", close), onDone: save) {
             MonoLookPicker(name: $name, look: $look, focus: $typing)
         }
     }
 
     private func save() {
-        let name = name.trimmingCharacters(in: .whitespaces)
+        let name = MonoName.trimmed(name)
         // The row this was opened from shows it, waiting.
         store.updateMono(mono.id, (name != mono.name ? [.name(name)] : []) + (look != mono.look ? [.look(look)] : []), failed: "The name and look were not saved")
         close()
