@@ -53,7 +53,7 @@ struct ComputerEditScreen: View {
             .padding(.top, 4)
             .accessibilityHidden(true)
         Text("Name").type(.metaMedium, Tone.soft).padding(.top, 16)
-        TextField("Name", text: Binding(get: { look.name }, set: { self.look?.name = String($0.prefix(64)) }))
+        TextField("Name", text: Binding(get: { look.name }, set: { self.look?.name = String($0.prefix(64)) }), prompt: fieldPrompt("Name"))
             .type(.body)
             .submitLabel(.done)
             .padding(.horizontal, 16)

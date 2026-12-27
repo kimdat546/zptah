@@ -26,6 +26,17 @@ extension SampleBackend {
                     """)),
                 ]
             }
+        case "wideCode":
+            openChat(pixel) { chat in
+                chat.subtitle = "Online · storefront"
+                chat.items = (1...6).map { ChatItem(id: "before-\($0)", .text("Step \($0) of the fix is done and checked.")) } + [
+                    ChatItem(id: "code", .text("""
+                    ```swift
+                    let first = refresh(after: .seconds(60), before: session.expires, retrying: 3, reason: "the token ran out")
+                    ```
+                    """)),
+                ] + (1...20).map { ChatItem(id: "after-\($0)", .text("Note \($0) on what is left.")) }
+            }
         case "turnWork":
             let step = { (id: String, kind: WorkStepRow.Kind, label: String, failed: Bool) in WorkStepRow(id: id, kind: kind, label: label, failed: failed) }
             let detail = ActivityDetail(subtitle: "Turn of 9:32 · 3 steps", headline: "Worked for 2m 4s", steps: [step("1", .read, "Read 3 files", false)], entries: [

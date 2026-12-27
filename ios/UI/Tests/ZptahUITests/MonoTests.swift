@@ -7,6 +7,21 @@ import ZptahSampleData
 final class MonoTests: XCTestCase {
     private func object(_ text: String) throws -> Wire.Object { try XCTUnwrap(JSONSerialization.jsonObject(with: Data(text.utf8)) as? Wire.Object) }
 
+    /// As `Mono::normalize` of the computer counts: trimmed, then Unicode scalars.
+    func testTheNameOfAMonoIsCountedAsTheComputerCounts() {
+        XCTAssertTrue(MonoName.canSave(String(repeating: "a", count: 40)))
+        XCTAssertFalse(MonoName.canSave(String(repeating: "a", count: 41)))
+        XCTAssertTrue(MonoName.canSave("  \(String(repeating: "a", count: 40))\n "))
+        XCTAssertFalse(MonoName.canSave(" \u{3000} "))
+        // One character on screen, seven to the computer.
+        XCTAssertEqual(MonoName.length("👨‍👩‍👧‍👦"), 7)
+        XCTAssertFalse(MonoName.canSave(String(repeating: "👨‍👩‍👧‍👦", count: 6)))
+        // A decomposed accent counts as two, as there.
+        XCTAssertEqual(MonoName.length("e\u{301}"), 2)
+        XCTAssertNil(MonoName.tooLong("Pixel"))
+        XCTAssertEqual(MonoName.tooLong(String(repeating: "a", count: 46)), "Too long: 46 of 40 characters. Shorten it to save.")
+    }
+
     func testMemoryFacts() {
         let facts = MemoryFact.parse("""
         # Memory

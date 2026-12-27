@@ -50,10 +50,7 @@ struct NewSessionScreen: View {
             if store.canAnswerNow, !store.projectList.isEmpty { composer }
         }
         .bottomSheet(item: $sheet, height: height) { picker in pickerSheet(picker) }
-        .confirmationDialog("Add", isPresented: $adding, titleVisibility: .hidden) {
-            Button("Photo library") { source = .photos }
-            Button("Choose a file") { source = .files }
-        }
+        .addSheet(isPresented: $adding, choices: [.photos, .files]) { source = $0 == .photos ? .photos : .files }
         .attachmentPicker($source, chat: box)
         .confirmationDialog("This may start a second session", isPresented: Binding(get: { second != nil }, set: { if !$0 { second = nil } }),
                             titleVisibility: .visible, presenting: second) { changed in

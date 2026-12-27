@@ -35,7 +35,7 @@ struct WorkSheetView: View {
                 }
                 .frame(height: 44)
                 Text("Commit message").type(.metaMedium, Tone.soft).padding(.top, 12)
-                TextField("What changed", text: $project.message, axis: .vertical)
+                TextField("What changed", text: $project.message, prompt: fieldPrompt("What changed"), axis: .vertical)
                     .lineLimit(1...5)
                     .type(.body)
                     .focused($typing)
