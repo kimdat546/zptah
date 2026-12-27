@@ -94,8 +94,11 @@ async function waitForHealth(origin: string, wrangler: ChildProcess): Promise<vo
   throw new Error("wrangler dev did not answer /api/health within 120 s");
 }
 
-/** `logFile`: where wrangler's stdout and stderr go (it holds no secret; the fake secrets are never printed). */
-export async function startServer(logFile: string): Promise<RunningServer> {
+/**
+ * `logFile`: where wrangler's stdout and stderr go (it holds no secret; the fake secrets are never printed).
+ * `vars`: further Worker variables, for a feature that is off without them.
+ */
+export async function startServer(logFile: string, vars: Record<string, string> = {}): Promise<RunningServer> {
   if (!existsSync(wranglerBin)) throw new Error("wrangler not found in web/e2e/node_modules/.bin: run `pnpm install` in web/ first");
   const tmp = mkdtempSync(join(tmpdir(), "monoptah-e2e-"));
   const persist = join(tmp, "state");
@@ -146,7 +149,7 @@ export async function startServer(logFile: string): Promise<RunningServer> {
         "--local-upstream", `localhost:${port}`,
         ...(assetsDir ? ["--assets", assetsDir] : []),
         "--var", `RP_ID:${RP_ID}`, "--var", `RP_ORIGIN:http://localhost:${port}`,
-        ...Object.entries(fake).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
+        ...Object.entries({ ...fake, ...vars }).flatMap(([name, value]) => ["--var", `${name}:${value}`]),
       ];
       const child = spawn(wranglerBin, args, {
         cwd: webDir,

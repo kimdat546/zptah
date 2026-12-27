@@ -11,6 +11,10 @@
 //   [app:NAME {...}]  runs the app action NAME with that input, as a Mono or the Chief does, and says what it got
 //   anything else     answers "Echo: ..." after a tool call
 import { spawnSync } from "node:child_process";
+import { randomUUID } from "node:crypto";
+import { appendFileSync, mkdirSync } from "node:fs";
+import { homedir } from "node:os";
+import { join } from "node:path";
 import { createInterface } from "node:readline";
 
 const args = process.argv.slice(2);
@@ -22,7 +26,7 @@ if (!args.includes("stream-json")) {
 }
 
 const flag = (name) => (args.includes(name) ? args[args.indexOf(name) + 1] : undefined);
-const session = flag("--resume") ?? flag("--session-id") ?? "00000000-0000-4000-8000-000000000001";
+const session = flag("--resume") ?? flag("--session-id") ?? randomUUID();
 const model = flag("--model") ?? "claude-test";
 const out = (line) => process.stdout.write(`${JSON.stringify({ session_id: session, parent_tool_use_id: null, ...line })}\n`);
 const sleep = (ms) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -53,7 +57,15 @@ function useTool(name, input) {
   return (content, isError = false) => out({ type: "user", message: { role: "user", content: [{ type: "tool_result", tool_use_id: id, content, is_error: isError }] } });
 }
 
+/** The conversation's file where the real CLI keeps it, so that a reset has session files to delete or keep. */
+function keep(text) {
+  const folder = join(process.env.CLAUDE_CONFIG_DIR || join(homedir(), ".claude"), "projects", process.cwd().replace(/[^A-Za-z0-9]/g, "-"));
+  mkdirSync(folder, { recursive: true });
+  appendFileSync(join(folder, `${session}.jsonl`), `${JSON.stringify({ type: "user", message: { role: "user", content: text } })}\n`);
+}
+
 async function turn(text) {
+  keep(text);
   let stopped = false;
   const stop = new Promise((resolve) => (stopTurn = () => ((stopped = true), resolve())));
   out({ type: "system", subtype: "init", model, tools: [], mcp_servers: [] });
