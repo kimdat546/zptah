@@ -28,7 +28,9 @@ extension LinkBackend: QueueBackend {
         do { reply = try await model.request("conversation.read", ["conversationId": conversation(chat)]) } catch { throw Self.refusal(error) }
         // Frames that came before this answer are older than it.
         await withCheckedContinuation { go in link.reader.afterFrames { go.resume() } }
-        link.queue = reply["queue"] as? [String: Any]
+        // Without the key the computer does not know yet, and `null` means nothing waits.
+        guard let queue = reply["queue"] else { return }
+        link.queue = queue as? [String: Any]
         chat.messageQueue = link.queue.flatMap(Wire.queue)
     }
 

@@ -82,6 +82,19 @@ final class MessageQueueAppTests: XCTestCase {
         await until("emptied") { chat.messageQueue == nil }
     }
 
+    func testAReadWithoutTheQueueKeepsItAndNullEmptiesIt() async throws {
+        let link = await connect(["messageQueue"])
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        let chat = await openChat(link, backend)
+        link.answer("conversation.read", .success(#"{"turns":[]}"#))
+        try await backend.readQueue(chat)
+        XCTAssertNotNil(chat.messageQueue, "the computer does not know yet")
+        link.answer("conversation.read", .success(#"{"turns":[],"queue":null}"#))
+        try await backend.readQueue(chat)
+        XCTAssertNil(chat.messageQueue)
+    }
+
     func testWithoutTheCapabilityNothingIsOffered() async {
         let link = await connect([])
         let backend = LinkBackend(model: model)

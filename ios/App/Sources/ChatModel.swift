@@ -225,10 +225,10 @@ final class ChatModel: ObservableObject {
         if let older = update.older { self.older = older }
         if let limit = update.usageLimitJson.map(JSON.object) { usageLimit = limit.isEmpty ? nil : limit }
         if let field = update.cloudJson.map(JSON.object) { cloud = field.isEmpty ? nil : field }
-        // A new watch says `queue` only while something waits, a later frame `null` once nothing does.
+        // `queue` is `null` once nothing waits. A frame without it says the computer does not know yet: what is shown stays.
         let first = freshWatch && update.error == nil
         if first { freshWatch = false }
-        if let field = update.queueJson.map(JSON.object) { queue = field.isEmpty ? nil : field } else if first { queue = nil }
+        if let field = update.queueJson.map(JSON.object) { queue = field.isEmpty ? nil : field }
         if let field = update.moveJson.map(JSON.object) { move = field.isEmpty ? nil : field } else if first { move = nil }
         if let field = update.unsentJson.map(JSON.object), !field.isEmpty { unsent = field }
         if let q = update.questionJson { question = JSON.object(q).isEmpty ? nil : QuestionPrompt(JSON.object(q)) }
