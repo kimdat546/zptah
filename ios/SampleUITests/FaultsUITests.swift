@@ -63,6 +63,19 @@ final class FaultsUITests: XCTestCase {
         // From the middle of the page it stays: only the edge leaves.
         swipeFromTheEdge(from: 150)
         XCTAssertFalse(back.waitForNonExistence(timeout: 2))
+        // Let go early, the swipe is called off and the chat still takes the next one.
+        let origin = app.coordinate(withNormalizedOffset: .zero)
+        origin.withOffset(CGVector(dx: 9, dy: app.frame.midY))
+            .press(forDuration: 0.05, thenDragTo: origin.withOffset(CGVector(dx: 90, dy: app.frame.midY)), withVelocity: .slow, thenHoldForDuration: 0.5)
+        XCTAssertFalse(back.waitForNonExistence(timeout: 2), "called off")
+        // And after a page on top of it was left the same way.
+        app.buttons["Details"].firstMatch.tap()
+        let details = app.buttons["Details"].firstMatch
+        XCTAssertTrue(details.waitForNonExistence(timeout: 5))
+        rest(back)
+        swipeFromTheEdge(from: 9)
+        XCTAssertTrue(details.waitForExistence(timeout: 5), "back in the chat")
+        rest(back)
         swipeFromTheEdge(from: 9)
         XCTAssertTrue(back.waitForNonExistence(timeout: 5), "the chat is left")
         XCTAssertTrue(button("Atlas, ").isHittable)
