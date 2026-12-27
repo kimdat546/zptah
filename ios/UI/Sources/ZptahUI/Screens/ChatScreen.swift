@@ -187,11 +187,13 @@ struct ChatScreen: View {
             // "/" in an empty box opens the commands, as on the computer.
             if text == "/", store.composer != nil { chat.draft = ""; chat.sheet = .commands }
         }
-        .confirmationDialog("Add", isPresented: $adding, titleVisibility: .hidden) {
-            Button("Photo library") { source = .photos }
-            if CameraAccess.exists { Button("Take a photo") { takePhoto() } }
-            Button("Choose a file") { source = .files }
-            Button("Skills and commands") { chat.sheet = .commands }
+        .addSheet(isPresented: $adding, choices: AddChoice.allCases.filter { $0 != .camera || CameraAccess.exists }) { choice in
+            switch choice {
+            case .photos: source = .photos
+            case .camera: takePhoto()
+            case .files: source = .files
+            case .commands: chat.sheet = .commands
+            }
         }
         .attachmentPicker($source, chat: chat)
         .onChange(of: store.computer.status) { _, now in

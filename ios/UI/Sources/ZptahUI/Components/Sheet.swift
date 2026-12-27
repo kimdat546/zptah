@@ -53,8 +53,8 @@ extension View {
         .transaction(value: item.wrappedValue) { $0.disablesAnimations = true }
     }
 
-    func bottomSheet<Sheet: View>(isPresented: Binding<Bool>, height: CGFloat, @ViewBuilder content: @escaping () -> Sheet) -> some View {
-        fullScreenCover(isPresented: isPresented) {
+    func bottomSheet<Sheet: View>(isPresented: Binding<Bool>, height: CGFloat, onDismiss: (() -> Void)? = nil, @ViewBuilder content: @escaping () -> Sheet) -> some View {
+        fullScreenCover(isPresented: isPresented, onDismiss: onDismiss) {
             BottomSheetHost(height: height, close: { isPresented.wrappedValue = false }, content: content)
         }
         .transaction(value: isPresented.wrappedValue) { $0.disablesAnimations = true }
