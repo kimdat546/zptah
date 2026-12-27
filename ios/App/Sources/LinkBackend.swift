@@ -400,9 +400,10 @@ final class LinkBackend: Backend {
             chat.moveReport = move
         }
         if let unsent = link.unsent, let command = unsent["commandId"] as? String {
-            chat.dropped(commandId: command, why: unsent["error"] as? String)
-            // Nothing is starting for it any more.
-            if let id = store.cloudID(of: chat), store.cloud.actions[id]?.kind == .resume { store.cloud.actions[id] = nil }
+            let why = DroppedReason(unsent["reason"] as? String)
+            chat.dropped(commandId: command, why: why)
+            // Nothing is starting for it any more, unless the wake only takes long.
+            if why != .wakeUnfinished, let id = store.cloudID(of: chat), store.cloud.actions[id]?.kind == .resume { store.cloud.actions[id] = nil }
             link.unsent = nil
         }
         if link.loaded, link.cloud == nil { returning.remove(chat.ref.id) }

@@ -13,6 +13,7 @@ extension AppStore {
     private func forgetStopError(_ id: String) {
         guard let at = cloud.list?.instances.firstIndex(where: { $0.id == id }) else { return }
         cloud.list?.instances[at].stopError = nil
+        cloud.list?.instances[at].stopWarning = nil
     }
 
     /// The computer answered that it is stopped.
@@ -41,6 +42,14 @@ extension AppStore {
         }
     }
 
+    /// Says how a Stop was answered. A warning stays until it is closed: the instance may wake again, or work was
+    /// interrupted, and a stopped row says neither.
+    func tell(_ answer: CloudAnswer) {
+        toast = answer.stopped ? "The instance has stopped" : "Stop requested"
+        guard let warning = answer.warning else { return }
+        changes.report(answer.stopped ? "Stopped, with a warning" : "Stop requested, with a warning", HiddenText.name(warning), key: "cloud")
+    }
+
     /// The same for the instance a chat runs on.
     public func cloudRequested(_ kind: CloudAction.Kind, in chat: ChatStore) {
         guard let id = cloudID(of: chat) else { return }
@@ -67,7 +76,7 @@ extension AppStore {
             cloud.list = list
             cloud.listFailure = nil
             // A read sent before something was asked cannot say that it failed.
-            for instance in list.instances { cloud.observe(instance.id, instance.state, stopError: asked == cloud.revision ? instance.stopError : nil) }
+            for instance in list.instances { cloud.observe(instance.id, instance.state, stopError: asked == cloud.revision ? instance.stopError ?? instance.stopWarning : nil) }
             cloud.reads += 1
             return true
         } catch {
@@ -153,7 +162,7 @@ extension AppStore {
                 // It may have arrived: looked at below.
             } catch let refused as SendRefused where refused.code == "instance_busy" {
                 let why = stop
-                    ? "Another session or \(computer.name) is working on this instance, so it cannot be stopped now. Nothing was archived. Archive and keep the instance running, or try again when the other work is done."
+                    ? "Another session on this instance is running, waiting or starting, or the instance is being woken or stopped. Nothing was archived. Archive and keep it running, or try again later."
                     : "\(computer.name) is working on this instance. Nothing was archived. Try again when it is done."
                 changes.report("The session was not archived", why, key: key)
                 return

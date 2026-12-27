@@ -193,7 +193,9 @@ struct CloudSheetView: View {
         // Nothing read before is shown as if it were true now.
         let sessions = checking ? [] : instance?.sessions ?? []
         let shared = sessions.count > 1 ? "\(sessions.count) sessions share this instance. " : ""
-        return confirm(.stop, Tone.warning, Tone.warningFill, title, "\(shared)Billing stops once it has stopped. Files stay, and sending a message wakes it again.") {
+        // An instance whose last session is gone has no message box that could wake it.
+        let wakes = instance?.sessions.isEmpty == true ? "Files stay." : "Files stay, and sending a message wakes it again."
+        return confirm(.stop, Tone.warning, Tone.warningFill, title, "\(shared)Billing stops once it has stopped. \(wakes)") {
             switch known {
             case .checking(let failure):
                 if let failure {
@@ -224,7 +226,7 @@ struct CloudSheetView: View {
                         if let instance { try await backend.stop(instance: instance) } else { try await backend.stop(session: session ?? "") }
                     }
                     close()
-                    store.toast = answer.warning ?? (answer.stopped ? "The instance has stopped" : "Stop requested")
+                    store.tell(answer)
                 }
             }
             button("Keep it running", .secondary, action: close)

@@ -108,6 +108,10 @@ struct CloudChatCards: View {
             Banner(icon: .warning, title: "The stop failed", subtitle: "\(HiddenText.name(why)) It may still bill.", style: .danger,
                    action: control ? "Stop" : nil, run: acts ? { stop() } : nil)
         }
+        if let warning = listed?.stopWarning, cloud.state != .stopped {
+            Banner(icon: .warning, title: "It may start again", subtitle: HiddenText.name(warning), style: .warning,
+                   action: control ? "Stop" : nil, run: acts ? { stop() } : nil)
+        }
         if let action, !action.answered(by: cloud.state) {
             let stops = action.kind == .stop
             if store.cloudUnknown(action) {
@@ -325,7 +329,7 @@ extension MoveRefusal {
         switch self {
         case .turnRunning: Banner(icon: .spinner, title: "A turn is running", subtitle: "Wait for it to finish.", style: .warning)
         case .otherMove: Banner(icon: .computer, title: "Another move is open", subtitle: "Try again when it finishes.", style: .warning)
-        case .busy: Banner(icon: .cloud, title: "This workspace is busy", subtitle: "It is being stopped or deleted.", style: .warning)
+        case .busy: Banner(icon: .cloud, title: "This workspace is busy", subtitle: "It is being woken, stopped or deleted.", style: .warning)
         case .off: Banner(icon: .lock, title: "Moves are off on \(computer)", subtitle: "Turn on cloud start and Git push there.", style: .warning)
         }
     }

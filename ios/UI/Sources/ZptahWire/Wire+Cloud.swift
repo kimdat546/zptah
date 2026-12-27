@@ -14,7 +14,8 @@ public extension Wire {
                 kind: kind, instance: instance, name: string(item["displayName"]) ?? instance, state: state(item["state"]),
                 lastUsedAt: date(item["lastUsedAt"]), sessions: sessions, pricePerHour: number(item["costEstimatePerHour"]),
                 stopReport: string(item["stopReport"]).flatMap(StopReport.init),
-                stopError: string(item["stopError"])
+                stopError: string(item["stopError"]),
+                stopWarning: string(item["stopWarning"])
             )
         }
         return CloudList(instances: instances, others: Int(number(json["otherCount"]) ?? 0), loading: json["loading"] as? Bool == true)

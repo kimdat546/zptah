@@ -59,9 +59,12 @@ extension AppStore {
             } catch {
                 // Only the sheet that asked; another one opened meanwhile stays.
                 if state.sheet?.id == asked { state.sheet = nil }
-                state.problem = error.localizedDescription
+                // The computer's words for this name its own work only; the phone says what it can be.
+                var failure = error
+                if (error as? SendRefused)?.code == "instance_busy" { failure = SendRefused(code: "instance_busy", message: "It is being woken or stopped, or \(computer.name) is archiving or converting a session on it. Nothing was done. Try again when that is over.") }
+                state.problem = failure.localizedDescription
                 // Without "Try again": what is asked here can bill, so it is asked in its own sheet each time.
-                report(error, failed: "\(computer.name) did not do it", key: "cloud")
+                report(failure, failed: "\(computer.name) did not do it", key: "cloud")
                 // It may have been done all the same: the page reads again.
                 state.revision += 1
             }

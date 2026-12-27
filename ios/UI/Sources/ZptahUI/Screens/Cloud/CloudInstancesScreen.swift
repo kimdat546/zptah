@@ -141,6 +141,9 @@ struct CloudRow: Equatable {
         }
         if let report { notes.append(report.text) }
         if let why = instance.stopError { notes.append("The stop failed: \(HiddenText.name(why))") }
+        if let warning = instance.stopWarning, warning != action?.warning { notes.append(HiddenText.name(warning)) }
+        // Listed because it may still cost money, although its last session is gone from this phone.
+        if instance.sessions.isEmpty, !atRest { notes.append("No session this phone can see uses it.") }
         if let action {
             let stops = action.kind == .stop
             if unknown {

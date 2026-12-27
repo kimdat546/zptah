@@ -53,17 +53,17 @@ final class HonestResultsTests: XCTestCase {
         let chat = ChatStore(ChatRef(.session, id: "s", title: "S"))
         chat.writing.waking = WakingMessage(text: "Ship it", attachments: [], since: Date(), commandId: "c1")
         chat.wakeSent = true
-        chat.dropped(commandId: "other", why: nil)
+        chat.dropped(commandId: "other", why: .wakeFailed)
         XCTAssertNil(chat.unsent)
-        chat.dropped(commandId: "c1", why: "The instance did not wake")
+        chat.dropped(commandId: "c1", why: .notLoaded)
         XCTAssertNil(chat.writing.waking)
         XCTAssertFalse(chat.wakeSent)
         XCTAssertEqual(chat.unsent?.text, "Ship it")
         XCTAssertEqual(chat.unsent?.wake, false)
         XCTAssertEqual(chat.unsent?.mayHaveArrived, false)
-        XCTAssertEqual(chat.unsent?.problems.first?.message, "The instance did not wake")
-        chat.dropped(commandId: "c1", why: nil)
-        XCTAssertEqual(chat.unsent?.problems.first?.message, "The instance did not wake", "a repeated frame changes nothing")
+        XCTAssertEqual(chat.unsent?.problems.first?.message, DroppedReason.notLoaded.words)
+        chat.dropped(commandId: "c1", why: .wakeFailed)
+        XCTAssertEqual(chat.unsent?.problems.first?.message, DroppedReason.notLoaded.words, "a repeated frame changes nothing")
     }
 
     func testAMessageWhoseAnswerWasLostIsKnownNotToHaveGone() {
@@ -73,7 +73,7 @@ final class HonestResultsTests: XCTestCase {
         held.lost = true
         held.commandId = "c1"
         chat.unsent = held
-        chat.dropped(commandId: "c1", why: nil)
+        chat.dropped(commandId: "c1", why: .wakeFailed)
         XCTAssertEqual(chat.unsent?.mayHaveArrived, false)
         XCTAssertEqual(chat.unsent?.wake, false)
     }
@@ -115,5 +115,64 @@ final class HonestResultsTests: XCTestCase {
         XCTAssertEqual(store.changes.problem?.title, "The session was not archived")
         XCTAssertEqual(store.changes.problem?.message.contains("Nothing was archived"), true)
         XCTAssertTrue(store.sessions.contains { $0.id == session.id })
+    }
+
+    func testEveryReasonOfADroppedMessageSaysWhatItMayCost() {
+        XCTAssertEqual(DroppedReason("not_loaded"), .notLoaded)
+        XCTAssertEqual(DroppedReason("wake_unfinished"), .wakeUnfinished)
+        XCTAssertEqual(DroppedReason("something_new"), .wakeFailed)
+        XCTAssertEqual(DroppedReason(nil), .wakeFailed)
+        for reason in [DroppedReason.wakeFailed, .notLoaded, .wakeUnfinished] { XCTAssertTrue(reason.words.contains("cost"), reason.words) }
+    }
+
+    func testAStopWarningIsShownOnAnInstanceWithoutSessionsAndStopStays() {
+        let list = Wire.cloudList(["instances": [["kind": "sandbox", "instance": "box", "state": "available", "sessions": [] as [Any],
+                                                  "stopError": "Refused", "stopWarning": "It may wake again"]]])
+        guard let instance = list.instances.first else { return XCTFail("not listed") }
+        XCTAssertEqual(instance.name, "box")
+        let row = CloudRow(instance, nil, unknown: false, computer: "Studio")
+        XCTAssertEqual(row.notes, ["The stop failed: Refused", "It may wake again", "No session this phone can see uses it."])
+        XCTAssertEqual(row.buttons, [.stop])
+    }
+
+    func testAWarningEndsTheRequestSoStopCanBeAskedAgain() async {
+        let backend = SampleBackend()
+        let store = backend.store
+        store.cloud.actions["sandbox/box"] = CloudAction(.stop, until: .distantFuture)
+        store.cloud.list = CloudList(instances: [CloudInstance(kind: "sandbox", instance: "box", name: "box", state: .available)])
+        backend.sampleCloud = CloudList(instances: [CloudInstance(kind: "sandbox", instance: "box", name: "box", state: .available, stopWarning: "Again")])
+        await store.readCloud()
+        XCTAssertNil(store.cloud.actions["sandbox/box"])
+    }
+
+    func testTheWarningOfAStopStaysOnThePage() {
+        let store = SampleBackend().store
+        store.tell(CloudAnswer(warning: "It may wake again", stopped: true))
+        XCTAssertEqual(store.toast, "The instance has stopped")
+        XCTAssertEqual(store.changes.problem?.message, "It may wake again")
+    }
+
+    func testAHiddenEndingAndADroppedMessageSurviveARestart() {
+        let folder = FileManager.default.temporaryDirectory.appendingPathComponent(UUID().uuidString)
+        defer { try? FileManager.default.removeItem(at: folder) }
+        let ref = ChatRef(.session, id: "s", title: "S")
+        let ended = MoveReport(toCloud: true, state: .done, at: Date(timeIntervalSince1970: (Date().timeIntervalSince1970 * 1000).rounded() / 1000))
+        let first = WritingShelf(disk: WritingDisk(folder: folder), computer: "A")
+        let chat = ChatStore(ref, writing: first.writing(ref))
+        chat.moveReport = ended
+        chat.hideMove()
+        chat.writing.waking = WakingMessage(text: "Ship it", attachments: [], since: Date(), commandId: "c1")
+        XCTAssertNil(ChatStore(ref, writing: first.writing(ref)).shownMove)
+        first.save()
+        let again = ChatStore(ref, writing: WritingShelf(disk: WritingDisk(folder: folder), computer: "A").writing(ref))
+        again.moveReport = ended
+        XCTAssertNil(again.shownMove, "still put away")
+        again.moveReport = MoveReport(toCloud: false, state: .done, at: ended.at)
+        XCTAssertNotNil(again.shownMove, "another ending is shown")
+        XCTAssertEqual(again.unsent?.mayHaveArrived, true)
+        again.dropped(commandId: "c1", why: .notLoaded)
+        XCTAssertEqual(again.unsent?.text, "Ship it")
+        XCTAssertEqual(again.unsent?.mayHaveArrived, false)
+        XCTAssertEqual(again.unsent?.problems.first?.message, DroppedReason.notLoaded.words)
     }
 }

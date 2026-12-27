@@ -25,7 +25,12 @@ extension LinkBackend: SessionsBackend {
     }
 
     func start(_ draft: NewSessionDraft) async throws -> ChatRef? {
-        let reply = try await ask("session.start", Wire.startParams(draft))
+        let reply: [String: Any]
+        do {
+            reply = try await ask("session.start", Wire.startParams(draft))
+        } catch let refused as SendRefused where refused.code == "instance_busy" {
+            throw SendRefused(code: refused.code, message: "That instance is being woken or stopped, or \(store.computer.name) is working on it. Nothing was started. Try again when that is over, or choose a new instance.")
+        }
         await refresh()
         return (reply["sessionId"] as? String).map { id in
             let session = store.sessions.first { $0.id == id }

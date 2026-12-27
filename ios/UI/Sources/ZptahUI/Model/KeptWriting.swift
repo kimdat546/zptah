@@ -21,7 +21,8 @@ public struct WritingDisk {
         var unsent: Unsent?
         /// Words written over a waiting message and not saved.
         var edit: QueueEdit?
-        var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && unsent == nil && edit == nil }
+        var hiddenMove: HiddenMove?
+        var isEmpty: Bool { draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && unsent == nil && edit == nil && hiddenMove == nil }
     }
 
     struct Unsent: Codable, Equatable {
@@ -103,6 +104,8 @@ extension AppStore {
 extension Writing {
     func kept(_ chat: ChatRef) -> WritingDisk.Chat {
         var kept = WritingDisk.Chat(isMono: chat.kind == .mono, id: chat.id, draft: draft, replyTo: replyTo, edit: queueEdit)
+        // The computer forgets an ending after half an hour; a day later the phone does too.
+        if let hiddenMove, hiddenMove.endedAt.map({ Date().timeIntervalSince1970 * 1000 - Double($0) < 86_400_000 }) != false { kept.hiddenMove = hiddenMove }
         if let unsent, !unsent.text.isEmpty {
             kept.unsent = .init(text: unsent.text, mayHaveArrived: unsent.mayHaveArrived, before: unsent.before.map { $0.sorted() }, hadFiles: !unsent.attachments.isEmpty, commandId: unsent.commandId)
         } else if let waking, !waking.text.isEmpty {
@@ -118,6 +121,7 @@ extension Writing {
         draft = kept.draft
         replyTo = kept.replyTo
         queueEdit = kept.edit
+        hiddenMove = kept.hiddenMove
         guard let old = kept.unsent else { return }
         let files = old.hadFiles ? " Add its files again." : ""
         // What made a second try safe is gone with the app, so the words must not promise it.

@@ -530,6 +530,7 @@ public final class Writing {
     var outgoing: OutgoingFiles? { didSet { if outgoing != oldValue { changed?() } } }
     /// A message that went along with the start of a cloud instance and is not in the chat yet.
     var waking: WakingMessage? { didSet { if waking?.text != oldValue?.text { changed?() } } }
+    var hiddenMove: HiddenMove? { didSet { if hiddenMove != oldValue { changed?() } } }
     /// For the shelf, which keeps the words on disk.
     @ObservationIgnored var changed: (() -> Void)?
     public init() {}
@@ -733,10 +734,9 @@ public final class ChatStore: Identifiable {
     public var moveBack: MoveBack?
     /// How a move stands as the computer says it; `nil` when none, or it does not say.
     public var moveReport: MoveReport?
-    /// An ending that was put away.
-    public var hiddenMove: MoveReport?
-    var shownMove: MoveReport? { moveReport == hiddenMove ? nil : moveReport }
-    public func hideMove() { hiddenMove = moveReport }
+    var shownMove: MoveReport? { moveReport.map(HiddenMove.init) == writing.hiddenMove && moveReport?.live == false ? nil : moveReport }
+    /// Puts an ending away. It stays away when the chat is opened again.
+    public func hideMove() { if let moveReport, !moveReport.live { writing.hiddenMove = HiddenMove(moveReport) } }
     /// The command id of the last message that asked for a wake, set by the backend as it sends.
     public var sendingCommandId: String?
     /// A move to the cloud was asked and the computer says nothing more about it.

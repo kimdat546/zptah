@@ -176,7 +176,7 @@ extension SampleBackend: CloudBackend {
             sampleCloudSettings.projects = []
             state.sheet = .remove(Self.samplePlan)
             page(.settings)
-        // How work on the computer ended: screens s298 to s307.
+        // How work on the computer ended: screens s298 to s312.
         case "s298":
             let steps = move(2).move
             notes(place: "notes-app · Studio Mac", answer: false) { $0.moveReport = MoveReport(toCloud: true, state: .paused, steps: steps) }
@@ -200,7 +200,7 @@ extension SampleBackend: CloudBackend {
             notes(answer: false) {
                 $0.cloud = SessionCloud(kind: "sandbox", state: .stopped)
                 $0.unsent = UnsentMessage(text: "Also add the migration notes", problems: [
-                    SendProblem(cause: .cloud, title: "Your message was not sent", message: "The cloud instance did not wake up, so this message was not sent"),
+                    SendProblem(cause: .cloud, title: "Your message was not sent", message: "Waking the cloud instance failed. It may still be running and cost money: check Cloud."),
                 ])
             }
         case "s306":
@@ -213,6 +213,29 @@ extension SampleBackend: CloudBackend {
             sampleArchiveBusy = true
             notes()
             if let session = store.sessions.last { store.archiveCloud(session, stop: true) }
+        case "s308", "s309":
+            let loaded = screen == "s308"
+            notes(answer: false) {
+                $0.cloud = SessionCloud(kind: "sandbox", state: loaded ? .available : .stopped)
+                let why: DroppedReason = loaded ? .notLoaded : .wakeUnfinished
+                $0.unsent = UnsentMessage(text: "Also add the migration notes", problems: [SendProblem(cause: .cloud, title: "Your message was not sent", message: why.words)])
+            }
+        case "s310":
+            var instance = sampleCloud.instances[0]
+            instance.sessions = []
+            instance.stopError = "GitHub did not accept the stop."
+            sampleCloud.instances = [instance]
+            page(.instances)
+        case "s311":
+            var instance = sampleCloud.instances[0]
+            instance.stopWarning = "The computer is still connected to it, which may wake it again."
+            state.list = CloudList(instances: [instance])
+            notes { $0.cloud = SessionCloud(kind: instance.kind, instance: instance.instance, state: .available) }
+        case "s312":
+            notes(answer: false) {
+                $0.cloud = SessionCloud(kind: "sandbox", state: .stopped)
+                $0.unsent = UnsentMessage(text: "Also add the migration notes", problems: [.of("instance_busy", computer: "Studio Mac")])
+            }
         default: return false
         }
         return true

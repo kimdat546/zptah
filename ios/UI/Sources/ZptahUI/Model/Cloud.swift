@@ -86,12 +86,15 @@ public struct CloudInstance: Identifiable, Hashable, Sendable {
     public var stopReport: StopReport?
     /// Why the last stop failed after the computer had answered it.
     public var stopError: String?
+    /// The last stop was accepted, but something may start the instance again.
+    public var stopWarning: String?
 
     public var id: String { Self.id(kind, instance) }
     public static func id(_ kind: String, _ instance: String) -> String { "\(kind)/\(instance)" }
 
     public init(kind: String, instance: String, name: String, state: CloudState, lastUsedAt: Date? = nil, sessions: [Session] = [],
-                pricePerHour: Double? = nil, stopReport: StopReport? = nil, stopError: String? = nil) {
+                pricePerHour: Double? = nil, stopReport: StopReport? = nil, stopError: String? = nil,
+                stopWarning: String? = nil) {
         self.kind = kind
         self.instance = instance
         self.name = name
@@ -101,6 +104,7 @@ public struct CloudInstance: Identifiable, Hashable, Sendable {
         self.pricePerHour = pricePerHour
         self.stopReport = stopReport
         self.stopError = stopError
+        self.stopWarning = stopWarning
     }
 
     /// The web app's rule: anything that runs or may run.
@@ -247,6 +251,19 @@ public struct MoveReport: Equatable, Sendable {
     /// It is not over.
     public var live: Bool { ![.done, .cancelled, .failed].contains(state) }
     public var moveStep: Int { (steps.firstIndex { $0.status == .running || $0.status == .failed } ?? steps.count - 1) + 1 }
+}
+
+/// Which ending of a move was put away.
+struct HiddenMove: Codable, Equatable {
+    var toCloud: Bool
+    var state: String
+    var endedAt: Int?
+
+    init(_ report: MoveReport) {
+        toCloud = report.toCloud
+        state = report.state.rawValue
+        endedAt = report.at.map { Int($0.timeIntervalSince1970 * 1000) }
+    }
 }
 
 /// S182: why a session cannot come back now.
@@ -425,7 +442,8 @@ public enum CloudSheet: Identifiable, Hashable, Sendable {
 
     public init() {}
 
-    /// What the computer says now may answer what was asked: the state, or that the stop failed.
+    /// What the computer says now may answer what was asked: the state, or how the stop ended (`stopError` also
+    /// stands for a warning: the stop is over, and can be asked again).
     public func observe(_ id: String, _ state: CloudState, stopError: String? = nil) {
         if actions[id]?.answered(by: state) == true || actions[id]?.kind == .stop && stopError != nil { actions[id] = nil }
     }

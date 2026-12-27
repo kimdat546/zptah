@@ -133,7 +133,7 @@ public struct SendProblem: Identifiable, Hashable, Sendable {
         case "too_large": problem(.tooLarge, "The message is too large", "Shorten it or attach a file.")
         case "starting": problem(.cloud, "The instance is still starting", "Try again in a moment.")
         case "auto_stopping": problem(.cloud, "The instance is stopping", "Wait until it stops, then send again to wake it.")
-        case "instance_busy": problem(.cloud, "The instance is busy", "Try again in a moment.")
+        case "instance_busy": problem(.cloud, "The instance is busy", "It is being woken, stopped, archived or converted. Your message is kept here: send it again when that is over.")
         case "wake_required": problem(.cloud, "The instance is stopped", "Send again and confirm the wake-up.")
         case "read_only": problem(.access, "This phone can read, not send", "Confirm control on \(computer).")
         case "forbidden": problem(.access, "This phone may not send here", "Check its access on \(computer).")

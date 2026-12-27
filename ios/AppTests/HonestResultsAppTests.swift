@@ -123,8 +123,8 @@ final class HonestResultsAppTests: XCTestCase {
         chat.unsent = held
         link.listener.onWatchFrame(rid: link.rids[0], frameJson: JSON.text(["order": [] as [Any], "busy": false,
                                                                            "move": ["direction": "toLocal", "state": "running"],
-                                                                           "unsent": ["commandId": command, "at": 1, "error": "It did not wake"]]))
-        await until("marked") { chat.unsent?.problems.first?.message == "It did not wake" }
+                                                                           "unsent": ["commandId": command, "at": 1, "reason": "not_loaded", "error": "x"]]))
+        await until("marked") { chat.unsent?.problems.first?.message.contains("did not load") == true }
         XCTAssertEqual(chat.unsent?.text, "Ship it")
         XCTAssertEqual(chat.unsent?.wake, false)
         await until("the move is shown") { chat.moveReport?.state == .running }
@@ -137,5 +137,19 @@ final class HonestResultsAppTests: XCTestCase {
         defer { backend.close() }
         link.listener.onState(stateJson: JSON.text(["state": "confirmed", "permission": "read", "requestDenied": "control"]))
         await until("denied") { backend.store.controlAsk == .denied }
+    }
+
+    func testABusyInstanceStartsNoSessionAndSaysWhy() async {
+        let link = await connect()
+        let backend = LinkBackend(model: model)
+        defer { backend.close() }
+        link.answer("session.start", .failure(LinkError.Desktop(message: "busy", code: "instance_busy", retryAfter: nil)))
+        do {
+            _ = try await backend.start(NewSessionDraft(projectId: "p1"))
+            XCTFail("started")
+        } catch {
+            XCTAssertTrue(error.localizedDescription.contains("Nothing was started"), error.localizedDescription)
+        }
+        XCTAssertEqual(link.requests("session.start").count, 1)
     }
 }

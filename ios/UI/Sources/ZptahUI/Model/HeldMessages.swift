@@ -21,6 +21,23 @@ public struct WakingMessage: Hashable, Sendable {
     static let showGrace: TimeInterval = 180
 }
 
+/// Why the computer dropped a message it had taken with a wake (`reason` of `unsent`). Each may leave an instance
+/// that costs money.
+public enum DroppedReason: String, Sendable {
+    case wakeFailed = "wake_failed", notLoaded = "not_loaded", wakeUnfinished = "wake_unfinished"
+
+    /// A reason this app does not know, or none, reads as a failed wake.
+    public init(_ reason: String?) { self = reason.flatMap(Self.init(rawValue:)) ?? .wakeFailed }
+
+    public var words: String {
+        switch self {
+        case .wakeFailed: "Waking the cloud instance failed. It may still be running and cost money: check Cloud."
+        case .notLoaded: "The instance is running and costs money, but its conversation did not load. Send it again, or stop the instance in Cloud."
+        case .wakeUnfinished: "The instance took too long to wake. It may still start and cost money: check Cloud."
+        }
+    }
+}
+
 extension ChatStore {
     /// The user's messages of the chat, by item. A message of files only has no words.
     var userItems: [(id: String, text: String)] {
@@ -89,9 +106,8 @@ extension ChatStore {
 
     /// The computer dropped a message it had taken with a wake: it is known not to have gone out, and its text
     /// stays here. "Try again" sends it as new, which asks before it wakes anything.
-    public func dropped(commandId: String, why: String?) {
-        let problem = SendProblem(cause: .cloud, title: "Your message was not sent",
-                                  message: why.map(HiddenText.name) ?? "The cloud instance did not wake up. Send it again when you are ready.")
+    public func dropped(commandId: String, why: DroppedReason) {
+        let problem = SendProblem(cause: .cloud, title: "Your message was not sent", message: why.words)
         if let waking = writing.waking, waking.commandId == commandId {
             writing.waking = nil
             wakeSent = false
