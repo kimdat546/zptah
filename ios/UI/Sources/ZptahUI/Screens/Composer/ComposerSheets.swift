@@ -249,9 +249,11 @@ struct ModelSheet: View {
             if let catalog = store.catalog(of: chat) {
                 VStack(alignment: .leading, spacing: 18) {
                     Group {
-                        accounts(catalog)
                         models(catalog)
                         efforts(catalog)
+                        // Below the models: a first choice brings these rows, and above they would put an account
+                        // under the finger that chose the model.
+                        accounts(catalog)
                     }
                     .allowsHitTesting(!changing)
                     options(catalog)
