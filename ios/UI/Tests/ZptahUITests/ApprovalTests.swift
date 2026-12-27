@@ -242,4 +242,33 @@ final class ApprovalTests: XCTestCase {
         for page in [SettingsPage.notifications, .profile, .connected, .invites] { sample.open(page) }
         XCTAssertEqual(sample.path, [.preferences(.notifications), .preferences(.profile), .preferences(.connected), .preferences(.invites)])
     }
+
+    /// One rule for the banner and the buttons of a request's page.
+    func testARequestAnsweredElsewhereOffersNothing() {
+        func page(_ answered: AnswerState? = nil, waits: Bool = true, needsDesktop: Bool = false, online: Bool = true, canControl: Bool = true) -> AnswerState? {
+            AnswerState.onPage(answered: answered, waits: waits, needsDesktop: needsDesktop, online: online, canControl: canControl)
+        }
+        XCTAssertNil(page())
+        for state in [page(waits: false), page(waits: false, needsDesktop: true), page(.needsDesktop, waits: false), page(.readOnly, waits: false), page(waits: false, canControl: false)] {
+            XCTAssertEqual(state, .gone)
+            XCTAssertTrue(state?.locks == true, "no buttons")
+        }
+        // An answer given here keeps its own words, and whether it still waits is not known without the link.
+        XCTAssertEqual(page(.sent, waits: false), .sent)
+        XCTAssertEqual(page(.unconfirmed, waits: false), .unconfirmed)
+        XCTAssertEqual(page(waits: false, online: false), .linkLost)
+        XCTAssertEqual(page(needsDesktop: true), .needsDesktop)
+        XCTAssertEqual(page(canControl: false), .readOnly)
+    }
+
+    @MainActor func testEveryRequestOfTheSampleInboxIsInItsChat() {
+        let backend = SampleBackend()
+        let requests = backend.store.inbox.compactMap { item in if case .approval(let request) = item { request } else { nil } }
+        XCTAssertEqual(requests.count, 2)
+        for request in requests {
+            let chat = ChatStore(request.chat)
+            backend.open(chat)
+            XCTAssertTrue(chat.items.contains { $0.content == .approval(request) }, request.title)
+        }
+    }
 }

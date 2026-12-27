@@ -167,6 +167,15 @@ public final class SampleBackend: Backend {
         } else {
             chat.subtitle = store.sessions.first { $0.chat == chat.ref }?.subtitle
             chat.items = Samples.shortChat(title: chat.ref.title)
+            holdInboxRequests(chat)
+        }
+    }
+
+    /// A chat holds the requests the Inbox lists for it, as on a real computer, or the page of one says it is answered.
+    private func holdInboxRequests(_ chat: ChatStore) {
+        for case .approval(let request) in store.inbox where request.chat == chat.ref {
+            let at = chat.items.firstIndex { if case .question = $0.content { true } else { false } } ?? chat.items.endIndex
+            chat.items.insert(ChatItem(id: "inbox-\(request.id)", .approval(request)), at: at)
         }
     }
 

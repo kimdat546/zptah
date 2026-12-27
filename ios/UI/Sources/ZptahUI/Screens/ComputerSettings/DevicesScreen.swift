@@ -5,6 +5,7 @@ struct DevicesScreen: View {
     let store: AppStore
     @State private var list: DeviceList?
     @State private var problem: ReadProblem?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         let state = store.computerSettings
@@ -68,15 +69,13 @@ struct DevicesScreen: View {
 
     private func pending(_ device: DeviceAccess, confirms: Bool) -> some View {
         VStack(alignment: .leading, spacing: 12) {
-            HStack(spacing: 8) {
-                Text(device.name).type(.headline).lineLimit(1)
-                Spacer(minLength: 0)
-                StatusPill(text: "Wants access", style: .warning)
-            }
+            CardHead(name: device.name, pill: ("Wants access", .warning))
             Text("Confirm only if the fingerprint is the same on that device.").type(.labelRegular, Tone.soft)
             Text(device.fingerprint).type(.code).frame(maxWidth: .infinity, minHeight: 44)
                 .background(Tone.background, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
-            HStack(spacing: 9) {
+            // One under the other at the largest sizes, or "Confirm" is broken in the middle.
+            let buttons = typeSize.isAccessibilitySize ? AnyLayout(VStackLayout(spacing: 9)) : AnyLayout(HStackLayout(spacing: 9))
+            buttons {
                 Button("Deny") { store.computerChange("Denied") { try await $0.deny(device: device) } }
                     .buttonStyle(PillButtonStyle(variant: .secondary))
                 if confirms {

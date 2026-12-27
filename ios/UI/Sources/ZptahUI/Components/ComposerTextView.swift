@@ -2,7 +2,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 /// The field of the message box. A SwiftUI `TextField` offers Paste for words only, so this is a `UITextView`
-/// that also offers it for pictures. It grows with its text up to `maxLines`, then scrolls.
+/// that also offers it for pictures. It grows with its text up to `maxLines` or the height it is offered, then scrolls.
 struct ComposerTextView: UIViewRepresentable {
     @Binding var text: String
     let label: String
@@ -67,7 +67,11 @@ struct ComposerTextView: UIViewRepresentable {
         let width = min(proposal.width ?? 320, 10_000)
         let fits = uiView.sizeThatFits(CGSize(width: max(width, 44), height: .greatestFiniteMagnitude)).height
         let lines = CGFloat(Self.maxLines)
-        let most = ceil(lines * UIFont.systemFont(ofSize: size).lineHeight + (lines - 1) * lineSpacing + insets.top + insets.bottom)
+        let line = UIFont.systemFont(ofSize: size).lineHeight
+        var most = ceil(lines * line + (lines - 1) * lineSpacing + insets.top + insets.bottom)
+        // With large text and the keyboard up the lines do not fit between the header and the keyboard: the box takes
+        // what there is, one line at least, and scrolls inside it.
+        if let offered = proposal.height { most = min(most, max(offered, ceil(line + insets.top + insets.bottom))) }
         uiView.isScrollEnabled = fits > most
         return CGSize(width: width, height: min(fits, most))
     }

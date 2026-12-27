@@ -87,6 +87,28 @@ private struct AdaptiveRow<Leading: View, Main: View, Trailing: View>: View {
     }
 }
 
+/// The head of a card: a name, a line about it and a pill at the side. At accessibility sizes the pill goes under them,
+/// where both no longer fit side by side and the name was cut to nothing.
+struct CardHead: View {
+    let name: String
+    var note: String?
+    var pill: (text: String, style: StatusPill.Style)?
+    @Environment(\.dynamicTypeSize) private var typeSize
+
+    var body: some View {
+        let stacked = typeSize.isAccessibilitySize
+        let layout = stacked ? AnyLayout(VStackLayout(alignment: .leading, spacing: 8)) : AnyLayout(HStackLayout(alignment: note == nil ? .center : .top, spacing: 8))
+        layout {
+            VStack(alignment: .leading, spacing: 1) {
+                Text(name).type(.headline).lineLimit(stacked ? nil : 1)
+                if let note { Text(note).type(.meta, Tone.muted) }
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            if let pill { StatusPill(text: pill.text, style: pill.style) }
+        }
+    }
+}
+
 struct MonoRow: View {
     let mono: MonoSummary
     let now: Date

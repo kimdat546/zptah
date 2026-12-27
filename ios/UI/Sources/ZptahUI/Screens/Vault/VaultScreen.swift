@@ -5,6 +5,7 @@ import SwiftUI
 struct VaultScreen: View {
     let store: AppStore
     @FocusState private var searching: Bool
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     private static let intro = "Secrets every Mono can use. Monos type them into pages without seeing them. Only you can reveal a value."
 
@@ -68,11 +69,14 @@ struct VaultScreen: View {
         let query = vault.query.trimmingCharacters(in: .whitespaces)
         let shown = entries.filter { $0.matches(query) }
         let isSearching = searching || !query.isEmpty
+        // At the largest sizes the introduction is as tall as the screen: it then scrolls away with the rows.
+        let scrollsIntro = typeSize.isAccessibilitySize
         VStack(alignment: .leading, spacing: 0) {
-            if !isSearching { intro }
-            search.padding(.top, isSearching ? 0 : 14)
+            if !isSearching, !scrollsIntro { intro }
+            search.padding(.top, isSearching || scrollsIntro ? 0 : 14)
             ScrollView {
                 VStack(alignment: .leading, spacing: 0) {
+                    if !isSearching, scrollsIntro { intro.padding(.top, 14) }
                     if query.isEmpty {
                         rows(shown).padding(.top, 14)
                     } else if shown.isEmpty {

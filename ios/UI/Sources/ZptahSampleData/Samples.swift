@@ -55,14 +55,14 @@ enum Samples {
 
     static let inbox: [InboxItem] = [
         .approval(ApprovalRequest(
-            id: "sample-edit", chat: pixel, asker: "Pixel", kind: .editFiles, risk: .low, title: "Edit 1 file",
+            id: "sample-edit", chat: login, asker: "Pixel", kind: .editFiles, risk: .low, title: "Edit 1 file",
             summary: "Pixel wants to change a file in storefront.", detail: "src/auth/session.ts\n+12 −4", canRemember: true, at: ago(minutes: 1)
         )),
         .approval(ApprovalRequest(
             id: "sample-pay", chat: atlas, asker: "Atlas", kind: .payment, risk: .high, title: "Pay $49.00",
             summary: "Atlas reached a checkout page. This looks like a payment.", detail: "hosting.example\nPro plan, monthly\nAmount on the page: $49.00", at: ago(minutes: 3)
         )),
-        .waiting(.init(kind: .question, chat: ChatRef(.session, id: "sample-login", title: "Fix flaky login test"), title: "Which login flow to cover?", subtitle: "Fix flaky login test · Question")),
+        .waiting(.init(kind: .question, chat: login, title: "Which login flow to cover?", subtitle: "Fix flaky login test · Question")),
     ]
 
     static let settings = SettingsSummary(computers: 3, notificationsOn: true, usagePercent: 42, vaultEntries: 6, cloudRunning: 1, devicesToConfirm: 1, invitesLeft: 2, staysConnected: true)
