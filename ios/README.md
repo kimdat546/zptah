@@ -183,6 +183,12 @@ shows "2 attachments" on it. Pictures sent from this phone are kept small in the
 after the first unlock, no words in the list) and shown on their message when exactly one message can be it. Signing
 out and forgetting the computer remove them.
 
+**A Mono that needs you** (`ZptahWire/Wire.swift`, `App/Sources/MonoReasons.swift`). The computer's `needs-you` covers a
+usage limit too. A newer computer says why (`needsYou` of `workspace.list`: question, approval, browser or usage limit
+with its reset). For an older one the app reads the chat and the browser cards once and fills the same field in. A Mono
+that resumes by itself at the reset shows "Out of usage until …" and counts for nothing. What cannot be found is called
+"Needs you", never an approval. A Mono's own agent approvals and browser notices are not sent to a phone.
+
 **Waiting messages** (`ZptahUI/Model/MessageQueue.swift`, capability `messageQueue`, hhoangg/zptah#356). A row above the
 message box says how many messages the computer holds until the agent can take them, and opens the list. Edit, delete
 and send now are offered only where the computer allows them, and only with Control. Each change names the message and

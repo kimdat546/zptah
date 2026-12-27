@@ -110,6 +110,9 @@ extension LinkBackend: ComposerBackend {
         if atReset { params["enabled"] = enabled }
         if wake { params["wake"] = true }
         _ = try await request(atReset ? "session.resumeUsageAtReset" : "session.resumeUsage", chat, params)
+        // Whether it still needs you changed with that.
+        if chat.ref.kind == .mono { model.monoReasons.forget(chat.ref.id) }
+        await model.refreshWorkspace()
     }
 
     /// One request, about `chat` when there is one. What the computer refuses keeps its code.

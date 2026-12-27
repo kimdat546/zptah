@@ -37,6 +37,41 @@ final class WireTests: XCTestCase {
         XCTAssertEqual(workspace.inbox.filter(\.isQuestion).count, 1)
     }
 
+    func testAMonoThatNeedsYouSaysWhyAndIsNotCalledAnApproval() {
+        let now = Date(timeIntervalSince1970: 1_800_000_000)
+        let resets = (now.timeIntervalSince1970 + 3600) * 1000
+        func list(_ why: Wire.Object?) -> Wire.Workspace {
+            var mono: Wire.Object = ["id": "m", "name": "Mono", "status": "needs-you", "lastMessage": "Done"]
+            mono["needsYou"] = why
+            return Wire.workspace(["monos": [mono]], now: now)
+        }
+        func item(_ workspace: Wire.Workspace) -> InboxItem.Waiting? {
+            if case .waiting(let waiting)? = workspace.inbox.first { waiting } else { nil }
+        }
+        // An older computer says no reason.
+        let unsaid = list(nil)
+        XCTAssertEqual(item(unsaid)?.kind, .other)
+        XCTAssertEqual(item(unsaid)?.subtitle, "Needs you")
+        XCTAssertEqual(unsaid.monos.first?.wait, .unknown)
+        XCTAssertEqual(Format.waiting(unsaid.inbox), "Mono · Needs you")
+
+        let resumes = list(["reason": "usageLimit", "resetsAt": resets, "resumeAtReset": true])
+        XCTAssertTrue(resumes.inbox.isEmpty, "nothing is asked of anyone")
+        XCTAssertEqual(resumes.monos.first?.activity, .idle)
+        XCTAssertTrue(resumes.monos.first?.line.hasPrefix("Out of usage until ") == true)
+
+        let stops = list(["reason": "usageLimit", "resetsAt": resets, "resumeAtReset": false])
+        XCTAssertEqual(stops.monos.first?.activity, .needsYou)
+        XCTAssertEqual(item(stops)?.kind, .other)
+        XCTAssertTrue(item(stops)?.subtitle.hasPrefix("Out of usage until ") == true)
+
+        XCTAssertEqual(item(list(["reason": "approval"]))?.kind, .approval)
+        XCTAssertEqual(item(list(["reason": "question"]))?.kind, .question)
+        XCTAssertEqual(item(list(["reason": "browser"]))?.kind, .other)
+        XCTAssertEqual(item(list(["reason": "something new"]))?.subtitle, "Needs you")
+        XCTAssertEqual(Format.waiting(list(["reason": "approval"]).inbox + stops.inbox), "1 approval and 1 other")
+    }
+
     func testEmptyOrBrokenJSONIsAnEmptyWorkspace() {
         for json in [[:], ["monos": "x", "sessions": 3]] as [Wire.Object] {
             let workspace = Wire.workspace(json)

@@ -78,7 +78,7 @@ struct ChatScreen: View {
                             .task { try? await Task.sleep(for: .seconds(6)); if !Task.isCancelled { chat.throttled = false } }
                     }
                     if let info = chat.info { InfoChip(text: info).padding(.top, 12) }
-                    if let limit = chat.usageLimit { usageLimit(limit).padding(.top, 10) }
+                    if let limit = chat.usageLimit { UsageLimitSection(store: store, chat: chat, limit: limit).padding(.top, 10) }
                     if let outgoing = chat.outgoing { OutgoingView(message: outgoing, computer: store.computer.name).padding(.top, chat.items.isEmpty ? 0 : 14) }
                     if let unsent = chat.unsent, chat.outgoing.map({ $0.text != unsent.text || $0.attachments != unsent.attachments }) ?? true {
                         UnsentView(message: unsent, computer: store.computer.name, retry: { retry(unsent) }, discard: { chat.sent?.all.drop(files: unsent.attachments); chat.unsent = nil }).padding(.top, 12)
@@ -470,35 +470,6 @@ struct ChatScreen: View {
     private func takePhoto() {
         Task {
             if await CameraAccess.allowed() { source = .camera } else { chat.note(.camera) }
-        }
-    }
-
-    private func usageLimit(_ limit: UsageLimit) -> some View {
-        let others = chat.catalog.map { catalog in catalog.usableAccounts.filter { $0.id != catalog.account } } ?? []
-        return VStack(alignment: .leading, spacing: 18) {
-            UsageLimitCard(
-                limit: limit, now: store.clock(), canSend: canSend,
-                switchAccount: others.isEmpty || !canSend ? nil : { chat.sheet = .model }
-            ) { atReset, enabled in
-                guard let composer = store.composer else { return }
-                store.perform(chat.key("resume"), failed: enabled ? "The chat was not resumed" : "The resume was not cancelled") {
-                    do {
-                        try await composer.resumeUsage(chat, atReset: atReset, enabled: enabled, wake: false)
-                    } catch let refused as SendRefused where refused.code == "wake_required" {
-                        chat.sheet = .wake(WakeRequest(action: .resume(atReset: atReset), instance: chat.cloudInstance ?? "Cloud instance", price: chat.cloudPrice))
-                    }
-                }
-            }
-            if !others.isEmpty, canSend {
-                OtherAccounts(accounts: others, usage: chat.usage) { account in
-                    guard let composer = store.composer else { return }
-                    store.configure(.account(account.id), in: chat)
-                }
-            }
-        }
-        .task {
-            if chat.catalog == nil { try? await store.composer?.loadCatalog(chat) }
-            try? await store.composer?.loadUsage(chat)
         }
     }
 

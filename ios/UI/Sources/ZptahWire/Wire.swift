@@ -17,7 +17,7 @@ public enum Wire {
     }
 
     /// `workspace.list`
-    public static func workspace(_ json: Object) -> Workspace {
+    public static func workspace(_ json: Object, now: Date = Date(), calendar: Calendar = .current) -> Workspace {
         var result = Workspace()
         let projects = Dictionary(objects(json["projects"]).compactMap { project in string(project["id"]).map { ($0, string(project["name"]) ?? "") } }, uniquingKeysWith: { first, _ in first })
 
@@ -25,17 +25,26 @@ public enum Wire {
             string(project["id"]).map { ProjectSummary(id: $0, name: string(project["name"]) ?? "", branch: string(project["branch"])) }
         }
 
-        result.chief = chief(json["chief"] as? Object)
+        result.chief = chief(json["chief"] as? Object, now: now, calendar: calendar)
         for json in objects(json["monos"]) {
             guard let id = string(json["id"]), let name = string(json["name"]) else { continue }
             let status = string(json["status"])
             let unread = number(json["unread"]).map { Int($0) } ?? 0
-            let activity: MonoSummary.Activity = status == "needs-you" ? .needsYou : status == "working" ? .working : unread > 0 ? .unread(unread) : .idle
+            let wait = monoWait(json)
+            let activity: MonoSummary.Activity = wait?.needsUser == true ? .needsYou : status == "working" ? .working : unread > 0 ? .unread(unread) : .idle
+            let paused = usageLine(wait, now: now, calendar: calendar)
             let last = string(json["lastMessage"]).map { PlainPreview.line($0) }.flatMap { $0.isEmpty ? nil : $0 }
-            let mono = MonoSummary(id: id, name: name, look: look(json), line: status == "working" ? "Working…" : last ?? "No messages yet", activity: activity, at: date(json["lastActiveAt"]))
+            let mono = MonoSummary(id: id, name: name, look: look(json), line: paused ?? (status == "working" ? "Working…" : last ?? "No messages yet"), activity: activity, at: date(json["lastActiveAt"]), wait: wait)
             result.monos.append(mono)
             if activity == .needsYou {
-                result.inbox.append(.waiting(.init(kind: .approval, chat: mono.chat, title: name, subtitle: "Needs you", at: mono.at)))
+                let (kind, words): (InboxItem.Waiting.Kind, String) = switch wait {
+                case .approval: (.approval, "Approval")
+                case .question: (.question, "Question")
+                case .browser: (.other, "Its browser needs you")
+                case .usageLimit: (.other, paused ?? "Out of usage")
+                case .unknown, nil: (.other, "Needs you")
+                }
+                result.inbox.append(.waiting(.init(kind: kind, chat: mono.chat, title: name, subtitle: words, at: mono.at)))
             }
         }
         for json in objects(json["sessions"]) {
@@ -53,6 +62,25 @@ public enum Wire {
             return SessionFolder(id: id, name: name, sessionIds: json["sessionIds"] as? [String] ?? [], projectId: string(json["projectId"]) ?? "")
         }
         return result
+    }
+
+    /// Why a Mono, or the Chief, needs its user; `nil` when the computer says it does not. `needsYou` is what a newer
+    /// computer adds, or what this phone found by reading the chat.
+    public static func monoWait(_ json: Object) -> MonoWait? {
+        guard string(json["status"]) == "needs-you" || string(json["state"]) == "needs-you" else { return nil }
+        guard let why = json["needsYou"] as? Object else { return .unknown }
+        return switch string(why["reason"]) {
+        case "approval": .approval
+        case "question": .question
+        case "browser": .browser
+        case "usageLimit": .usageLimit(resetsAt: date(why["resetsAt"]), resumes: why["resumeAtReset"] as? Bool == true)
+        default: .unknown
+        }
+    }
+
+    static func usageLine(_ wait: MonoWait?, now: Date, calendar: Calendar) -> String? {
+        guard case .usageLimit(let resetsAt, _) = wait else { return nil }
+        return Format.outOfUsage(resetsAt, now: now, calendar: calendar)
     }
 
     /// One session card. `projects` names them by id.

@@ -228,6 +228,7 @@ final class AppModel: ObservableObject {
     /// The pinned and the new fingerprint, while the link is stopped on a changed key.
     @Published private(set) var changedKey: (pinned: String, now: String)?
     private var pollTask: Task<Void, Never>?
+    var monoReasons = MonoReasons()
     /// The link of each read of the workspace that waits for its answer.
     private var reading: [LinkConnection<LinkClient>.Ticket] = []
     /// How often the link became confirmed.
@@ -744,6 +745,7 @@ final class AppModel: ObservableObject {
         connection.close()
         watches.reset()
         lastWorkspaceJson = nil
+        monoReasons = MonoReasons()
         workspaceAt = nil
         workspaceFailed = false
         monos = []; sessions = []
@@ -1050,7 +1052,7 @@ final class AppModel: ObservableObject {
             load: { link in
                 reading.append(ticket)
                 defer { if let index = reading.firstIndex(of: ticket) { reading.remove(at: index) } }
-                return try await link.request(method: "workspace.list", paramsJson: "{}", commandId: nil)
+                return await explained(try await link.request(method: "workspace.list", paramsJson: "{}", commandId: nil), over: link)
             },
             show: { text -> [Alert] in
                 let json = JSON.object(text)
@@ -1079,6 +1081,27 @@ final class AppModel: ObservableObject {
             // The next poll retries; the status line shows a dropped link.
             if lastWorkspaceJson == nil, confirmed, desktopOnline { workspaceFailed = true }
         }
+    }
+
+    /// Adds why a Mono needs you, for a computer whose list does not say (`MonoReasons`). A read that fails leaves it
+    /// unsaid, and the next list asks again.
+    private func explained(_ text: String, over link: LinkClient) async -> String {
+        let list = JSON.object(text)
+        let due = monoReasons.due(list, now: Date())
+        for mono in due {
+            let ask = { (method: String, params: [String: Any]) in
+                JSON.object(try await link.request(method: method, paramsJson: JSON.text(params), commandId: nil))
+            }
+            guard let read = try? await ask("conversation.read", ["conversationId": "mono:\(mono)"]) else { continue }
+            var cards: [String: Any]?
+            if MonoReasons.reason(conversation: read, cards: nil)?["reason"] as? String != "question" {
+                cards = try? await ask("mono.browserApprovals", ["monoId": mono])
+            }
+            monoReasons.store(MonoReasons.reason(conversation: read, cards: cards), for: mono, in: list, now: Date())
+        }
+        let explained = monoReasons.explain(list)
+        guard explained["monos"] as? NSArray != list["monos"] as? NSArray else { return text }
+        return JSON.text(explained)
     }
 
     private func startPolling() {

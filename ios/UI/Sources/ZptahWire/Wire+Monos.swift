@@ -11,6 +11,7 @@ extension Wire {
         details.working = state == "working"
         details.needsYou = state == "needs-you"
         details.about = string(json["status"]) ?? ""
+        show(monoWait(json), in: &details, now: now, calendar: calendar)
         if let today = json["today"] as? Object {
             let changed = (number(today["additions"]) ?? 0) + (number(today["deletions"]) ?? 0)
             details.stats = [
@@ -49,6 +50,14 @@ extension Wire {
         }
         if let files = json["resetFiles"] as? Object, files["supported"] as? Bool == true { details.resetFilesLabel = string(files["label"]) }
         return details
+    }
+
+    /// The computer's own line for a Mono that needs you says it waits for input, which is not so when it is out of usage.
+    public static func show(_ wait: MonoWait?, in details: inout MonoDetails, now: Date, calendar: Calendar = .current) {
+        guard let wait, case .usageLimit = wait, let line = usageLine(wait, now: now, calendar: calendar) else { return }
+        details.needsYou = wait.needsUser
+        details.pausedLine = line
+        details.about = wait.needsUser ? "It does not resume by itself." : "It goes on by itself then."
     }
 
     /// The sessions a Mono started, which the user's own list leaves out.

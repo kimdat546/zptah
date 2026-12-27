@@ -28,14 +28,17 @@ public struct WidgetNeed: Codable, Equatable, Identifiable, Sendable {
     public var title: String
     public var detail: String
     public var question: Bool
+    /// Neither a question nor an approval. Absent in what an earlier version wrote.
+    public var other: Bool?
     public var at: Date?
 
-    public init(id: String, mono: Bool, title: String, detail: String, question: Bool, at: Date?) {
+    public init(id: String, mono: Bool, title: String, detail: String, question: Bool, other: Bool = false, at: Date?) {
         self.id = id
         self.mono = mono
         self.title = title
         self.detail = detail
         self.question = question
+        self.other = other
         self.at = at
     }
 }
@@ -68,6 +71,8 @@ public struct WidgetComputer: Codable, Equatable, Identifiable, Sendable {
     public var running: Int
     public var waiting: Int
     public var questions: Int
+    /// Neither questions nor approvals.
+    public var others: Int?
 
     public init(id: String, name: String, online: Bool, savedAt: Date, needs: [WidgetNeed], sessions: [WidgetSession], monos: [WidgetMono]) {
         self.id = id
@@ -80,6 +85,7 @@ public struct WidgetComputer: Codable, Equatable, Identifiable, Sendable {
         running = sessions.filter { $0.status == .working }.count
         waiting = needs.count
         questions = needs.filter(\.question).count
+        others = needs.filter { $0.other == true }.count
     }
 
     /// Counts only.

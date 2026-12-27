@@ -12,6 +12,8 @@ xcrun swiftc -O -o "$OUT/link-connection-tests" "$IOS/App/Sources/LinkConnection
 "$OUT/link-connection-tests"
 xcrun swiftc -O -o "$OUT/account-data-tests" "$IOS/App/Sources/AccountData.swift" "$IOS/Tests/AccountData/main.swift"
 "$OUT/account-data-tests"
+xcrun swiftc -O -o "$OUT/mono-reasons-tests" "$IOS/App/Sources/MonoReasons.swift" "$IOS/Tests/MonoReasons/main.swift"
+"$OUT/mono-reasons-tests"
 
 # ZptahWire uses the model types of ZptahUI, which needs UIKit: built for Mac Catalyst, both run on the Mac as they are.
 # The first build takes about a minute.

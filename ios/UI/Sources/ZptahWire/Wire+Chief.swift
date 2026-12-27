@@ -3,13 +3,14 @@ import ZptahUI
 
 /// The Chief: the `chief` key of `workspace.list`, `chief.profile`, `chief.proposals` and `chief.machines`.
 extension Wire {
-    static func chief(_ json: Object?) -> MonoSummary? {
+    static func chief(_ json: Object?, now: Date = Date(), calendar: Calendar = .current) -> MonoSummary? {
         guard let json, json["enabled"] as? Bool == true else { return nil }
         let waiting = Int(number(json["openCount"]) ?? 0)
         let status = string(json["status"]) ?? "idle"
-        let line = waiting > 0 ? "\(waiting) \(waiting == 1 ? "command waits" : "commands wait") for you" : status == "working" ? "Working…" : "Ready"
-        let activity: MonoSummary.Activity = waiting > 0 || status == "needs-you" ? .needsYou : status == "working" ? .working : .idle
-        return MonoSummary(id: Chief.id, name: string(json["name"]) ?? "Chief", look: look(json), line: line, activity: activity, at: nil)
+        let wait = monoWait(json)
+        let line = waiting > 0 ? "\(waiting) \(waiting == 1 ? "command waits" : "commands wait") for you" : usageLine(wait, now: now, calendar: calendar) ?? (status == "working" ? "Working…" : "Ready")
+        let activity: MonoSummary.Activity = waiting > 0 || wait?.needsUser == true ? .needsYou : status == "working" ? .working : .idle
+        return MonoSummary(id: Chief.id, name: string(json["name"]) ?? "Chief", look: look(json), line: line, activity: activity, at: nil, wait: wait)
     }
 
     /// `chief.profile`; `nil` when the Chief is off.

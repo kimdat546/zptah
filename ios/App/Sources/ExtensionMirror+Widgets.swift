@@ -22,7 +22,7 @@ enum WidgetReading {
             guard case .waiting(let waiting) = item else { return nil }
             let mono = waiting.chat.kind == .mono
             let at = mono ? workspace.monos.first { $0.id == waiting.chat.id }?.at : workspace.sessions.first { $0.id == waiting.chat.id }?.at
-            return WidgetNeed(id: waiting.chat.id, mono: mono, title: waiting.title, detail: waiting.subtitle, question: waiting.kind == .question, at: at)
+            return WidgetNeed(id: waiting.chat.id, mono: mono, title: waiting.title, detail: waiting.subtitle, question: waiting.kind == .question, other: waiting.kind == .other, at: at)
         }
         let monos: [WidgetMono] = (json["monos"] as? [[String: Any]] ?? []).compactMap { mono -> WidgetMono? in
             guard let id = mono["id"] as? String, let name = mono["name"] as? String else { return nil }
