@@ -12,10 +12,14 @@ struct QuestionScreen: View {
     @State private var writing: String?
     @Environment(\.dynamicTypeSize) private var typeSize
 
-    init(store: AppStore, chat: ChatRef) {
+    /// Set when the page around this one has already opened the chat.
+    private let opens: Bool
+
+    init(store: AppStore, chat: ChatRef, opened: ChatStore? = nil) {
         self.store = store
         chatRef = chat
-        _chat = State(initialValue: store.page(of: chat))
+        opens = opened == nil
+        _chat = State(initialValue: opened ?? store.page(of: chat))
     }
 
     private var request: QuestionRequest? {
@@ -35,6 +39,15 @@ struct QuestionScreen: View {
     var body: some View {
         // Your own answer keeps the page still: the field and its buttons fit above the keyboard. Not on a short
         // screen, where a page that cannot scroll is pushed up and its header ends up under the status bar.
+        if request == nil, !seen, MonoWaitingPage.applies(store: store, chat: chat) {
+            MonoWaitingPage(store: store, chat: chat)
+                .onAppear { if opens { store.connect(chat, on: .approvals(.question(chatRef))) } }
+        } else {
+            questionPage
+        }
+    }
+
+    private var questionPage: some View {
         Page(title: "Question", subtitle: chat.subtitle ?? chatRef.title, scrolls: !(ownShown && typeSize <= .xLarge && UIScreen.main.bounds.height >= 750)) {
             // Once a second, for the countdown only.
             TimelineView(.periodic(from: .now, by: 1)) { _ in
@@ -44,7 +57,7 @@ struct QuestionScreen: View {
                 .frame(maxWidth: .infinity, alignment: .leading)
             }
         }
-        .onAppear { store.connect(chat, on: .approvals(.question(chatRef))) }
+        .onAppear { if opens { store.connect(chat, on: .approvals(.question(chatRef))) } }
         .onChange(of: typing) { _, focused in
             guard focused, let request else { return }
             let page = min(draft(request).page, request.questions.count - 1)

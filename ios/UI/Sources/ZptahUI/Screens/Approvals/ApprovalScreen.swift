@@ -9,6 +9,9 @@ struct ApprovalScreen: View {
     private let page: AppStore.Route
     @State private var chat: ChatStore
     @State private var shown: ApprovalRequest?
+    /// What this page showed stays its subject, so it can say what happened to it.
+    @State private var sawCard = false
+    @State private var answeredQuestion = false
     @Environment(\.dismiss) private var dismiss
 
     init(store: AppStore, chat: ChatRef, requestId: String?, page: AppStore.Route) {
@@ -35,14 +38,24 @@ struct ApprovalScreen: View {
         chat.items.lazy.compactMap { item in if case .browser(let card) = item.content { card } else { nil } }.first
     }
 
+    private var asks: Bool {
+        chat.items.contains { item in if case .question = item.content { true } else { false } }
+    }
+
     var body: some View {
         Group {
             if current == nil, let card {
                 BrowserApprovalScreen(store: store, chat: chatRef, cardId: card.id, opened: chat)
+            } else if current == nil, asks || answeredQuestion {
+                QuestionScreen(store: store, chat: chatRef, opened: chat)
+                    .onAppear { answeredQuestion = true }
+            } else if current == nil, !sawCard, MonoWaitingPage.applies(store: store, chat: chat) {
+                MonoWaitingPage(store: store, chat: chat)
             } else {
                 requestPage
             }
         }
+        .onChange(of: card != nil, initial: true) { if card != nil { sawCard = true } }
         .onAppear { store.connect(chat, on: page) }
         // Kept after it left the list, so the page can say what happened to it.
         .onChange(of: pending.first { requestId == nil || $0.id == requestId }, initial: true) { _, now in if let now { shown = now } }

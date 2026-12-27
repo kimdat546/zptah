@@ -46,13 +46,28 @@ public enum Format {
         count <= 0 ? nil : count > 99 ? "99+" : "\(count)"
     }
 
-    /// "2 approvals and 1 question"
+    /// "Out of usage until 21:02", with the day when the reset is not today.
+    public static func outOfUsage(_ resetsAt: Date?, now: Date, calendar: Calendar = .current) -> String {
+        guard let resetsAt, resetsAt > now else { return "Out of usage" }
+        let parts = calendar.dateComponents([.hour, .minute], from: resetsAt)
+        let time = String(format: "%d:%02d", parts.hour ?? 0, parts.minute ?? 0)
+        if calendar.isDate(resetsAt, inSameDayAs: now) { return "Out of usage until \(time)" }
+        return "Out of usage until \(resetsAt.formatted(.dateTime.weekday(.abbreviated))) \(time)"
+    }
+
+    /// "2 approvals and 1 question". What is neither is named when it is alone, and counted when it is not.
     static func waiting(_ items: [InboxItem]) -> String {
         let questions = items.filter(\.isQuestion).count
-        let approvals = items.count - questions
+        let others = items.filter(\.isOther)
+        let approvals = items.count - questions - others.count
+        if others.count == items.count {
+            if items.count == 1, case .waiting(let only) = others[0] { return "\(only.title) · \(only.subtitle)" }
+            return "Open the Inbox to see why"
+        }
         var parts: [String] = []
         if approvals > 0 { parts.append(plural(approvals, "approval")) }
         if questions > 0 { parts.append(plural(questions, "question")) }
+        if !others.isEmpty { parts.append("\(others.count) other") }
         return parts.joined(separator: " and ")
     }
 

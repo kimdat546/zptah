@@ -46,7 +46,7 @@ struct MonoDetailsScreen: View {
 
     private var subtitle: String? {
         guard let details else { return store.computer.name }
-        let state = details.needsYou ? "Needs you" : details.working ? "Working" : store.computer.status == .online ? "Online" : "Saved"
+        let state = details.needsYou ? "Needs you" : details.pausedLine != nil ? details.pausedLine! : details.working ? "Working" : store.computer.status == .online ? "Online" : "Saved"
         return [state, details.model].compactMap { $0 }.joined(separator: " · ")
     }
 

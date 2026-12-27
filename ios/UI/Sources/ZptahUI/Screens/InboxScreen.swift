@@ -48,7 +48,7 @@ struct InboxScreen: View {
                             Button {
                                 store.path.append(.approvals(waiting.kind == .question ? .question(waiting.chat) : .request(waiting.chat, id: nil)))
                             } label: {
-                                ListRow(icon: waiting.kind == .question ? .chat : .shield, title: waiting.title, subtitle: waiting.subtitle)
+                                ListRow(icon: waiting.kind == .question ? .chat : waiting.kind == .other ? .alert : .shield, title: waiting.title, subtitle: waiting.subtitle)
                             }
                             .buttonStyle(RowButtonStyle())
                         }
@@ -107,7 +107,7 @@ struct InboxScreen: View {
                 store.go(to: question ? .question(chat) : .approval(chat, id: nil))
             } label: {
                 HStack(spacing: 14) {
-                    if let mono { PixelMono(mono.look, size: 40) } else { Icon(.shield).frame(width: 40) }
+                    if let mono { PixelMono(mono.look, size: 40) } else { Icon(item.isOther ? .alert : .shield).frame(width: 40) }
                     VStack(alignment: .leading, spacing: 1) {
                         Text(HiddenText.line(words.0)).type(.row).lineLimit(1)
                         Text(HiddenText.line(words.1)).type(.meta, Tone.muted).lineLimit(1)
@@ -130,7 +130,7 @@ struct InboxScreen: View {
     static func filtered(_ items: [InboxItem], _ filter: Filter) -> [InboxItem] {
         switch filter {
         case .all: items
-        case .approvals: items.filter { !$0.isQuestion }
+        case .approvals: items.filter { !$0.isQuestion && !$0.isOther }
         case .questions: items.filter(\.isQuestion)
         }
     }

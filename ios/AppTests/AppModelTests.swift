@@ -1,4 +1,5 @@
 import XCTest
+import ZptahWire
 import ZptahShared
 import ZptahUI
 @testable import Zptah
@@ -515,6 +516,24 @@ final class AppModelTests: XCTestCase {
 
     /// Long enough for a request that should not be made.
     private func settle() async { for _ in 0..<20 { await Task.yield(); try? await Task.sleep(nanoseconds: 2_000_000) } }
+
+    /// A computer that says only "needs-you" for a Mono: the phone reads the chat once and puts the reason in the list.
+    func testWhyAMonoNeedsYouIsReadForAComputerThatDoesNotSay() async {
+        await model.loadDesktops()
+        let link = await openSilent("A")
+        link.answer("workspace.list", .success(#"{"monos":[{"id":"m","name":"Pixel","status":"needs-you","lastActiveAt":5}],"sessions":[]}"#))
+        link.answer("conversation.read", .success(#"{"question":null,"usageLimit":{"token":"t","resetsAt":4102444800000,"resumeAtReset":true}}"#))
+        link.answer("mono.browserApprovals", .success(#"{"cards":[],"remoteApprovals":true}"#))
+        await say([.confirmed(permission: "control")], on: link)
+        await until("the list") { model.lastWorkspaceJson?.contains("usageLimit") == true }
+        XCTAssertEqual(link.requests("conversation.read").first?.params["conversationId"] as? String, "mono:m")
+        let workspace = Wire.workspace(JSON.object(model.lastWorkspaceJson ?? ""))
+        XCTAssertTrue(workspace.inbox.isEmpty, "waiting for the reset asks nothing of anyone")
+        // The next list is filled in from what was read.
+        await model.refreshWorkspace()
+        XCTAssertEqual(link.requests("conversation.read").count, 1)
+        XCTAssertTrue(model.lastWorkspaceJson?.contains("usageLimit") == true)
+    }
 
     func testTheListIsReadWhenTheLinkIsFirstConfirmed() async {
         let link = await openSilent("A")

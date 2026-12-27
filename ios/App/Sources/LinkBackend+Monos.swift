@@ -34,6 +34,8 @@ extension LinkBackend: MonosBackend {
 
     func details(of mono: String) async throws -> MonoDetails {
         var details = Wire.monoDetails(try await ask("mono.profile", ["monoId": mono]), now: Date())
+        // A computer that says nothing about why: what the list, filled in by this phone, knows.
+        Wire.show(store.mono(mono)?.wait, in: &details, now: Date())
         if let text = model.lastWorkspaceJson {
             let workspace = JSON.object(text)
             let entry = (workspace["monos"] as? [[String: Any]] ?? []).first { $0["id"] as? String == mono }

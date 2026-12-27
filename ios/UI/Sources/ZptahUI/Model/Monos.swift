@@ -82,6 +82,8 @@ public struct MonoDetails: Hashable, Sendable {
     public var about: String = ""
     public var working = false
     public var needsYou = false
+    /// "Out of usage until 21:02", while the Mono's account is out of usage.
+    public var pausedLine: String?
     /// "Sonnet 5.6"
     public var model: String?
     public var stats: [Stat] = []

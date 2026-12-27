@@ -15,6 +15,21 @@ extension SampleBackend {
         store.path = [.approvals(route)]
     }
 
+    /// The list as the app maps it for a Mono that needs you.
+    private func waits(_ ref: ChatRef, _ wait: MonoWait) {
+        let paused: String? = if case .usageLimit(let resets, _) = wait { Format.outOfUsage(resets, now: store.clock()) } else { nil }
+        store.monos = store.monos.map { mono in
+            var mono = mono
+            if mono.id == ref.id {
+                mono.wait = wait
+                mono.line = paused ?? mono.line
+                mono.activity = wait.needsUser ? .needsYou : .idle
+            }
+            return mono
+        }
+        store.inbox = wait.needsUser ? [.waiting(.init(kind: .other, chat: ref, title: ref.title, subtitle: paused ?? "Needs you", at: store.clock()))] : []
+    }
+
     private func fact(_ icon: String, _ title: String, _ value: String, opens: Bool = false) -> ApprovalRequest.Fact {
         ApprovalRequest.Fact(icon: icon, title: title, value: value, opens: opens)
     }
@@ -148,6 +163,19 @@ extension SampleBackend {
                 chat.subtitle = "storefront · fix/login-timeout"
                 chat.items = [ChatItem(id: "u", .user("The login test fails about one run in five.")), ChatItem(id: "a", .approval(request))]
             }
+        // A Mono the computer says needs you, with nothing to answer in its chat.
+        case "mono-limit", "mono-limit-stops", "mono-unknown":
+            let resets = store.clock().addingTimeInterval(3 * 3600)
+            let limit = screen != "mono-unknown"
+            let resumes = screen == "mono-limit"
+            waits(Samples.atlas, limit ? .usageLimit(resetsAt: resets, resumes: resumes) : .unknown)
+            page(.request(Samples.atlas, id: nil), chat: Samples.atlas, [ChatItem(id: "u", .user("Check the release notes."))]) { chat in
+                if limit { chat.usageLimit = UsageLimit(token: "sample", resetsAt: resets, resumeAtReset: resumes, canAutoResume: true) }
+            }
+        case "home-usage":
+            waits(Samples.atlas, .usageLimit(resetsAt: store.clock().addingTimeInterval(3 * 3600), resumes: true))
+            store.path = []
+            store.tab = .home
         case "s227":
             store.inbox = [
                 .waiting(.init(kind: .question, chat: Samples.pixel, title: "Pixel", subtitle: "Asks about the date format", at: store.clock().addingTimeInterval(-120))),

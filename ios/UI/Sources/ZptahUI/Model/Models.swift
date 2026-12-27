@@ -37,6 +37,20 @@ public struct ChatRef: Hashable, Sendable {
     }
 }
 
+/// Why the computer says a Mono needs its user.
+public enum MonoWait: Hashable, Sendable {
+    /// The computer did not say, and nothing was found.
+    case unknown
+    case approval, question, browser
+    /// Its account is out of usage. With `resumes` it goes on by itself and nothing is asked of anyone.
+    case usageLimit(resetsAt: Date?, resumes: Bool)
+
+    /// Whether a person has to do something.
+    public var needsUser: Bool {
+        if case .usageLimit(_, true) = self { false } else { true }
+    }
+}
+
 public struct MonoSummary: Identifiable, Hashable, Sendable {
     public enum Activity: Hashable, Sendable { case idle, working, needsYou, unread(Int) }
 
@@ -46,14 +60,17 @@ public struct MonoSummary: Identifiable, Hashable, Sendable {
     public var line: String
     public var activity: Activity
     public var at: Date?
+    /// Set while the computer says it needs you, also for a wait that asks nothing of you.
+    public var wait: MonoWait?
 
-    public init(id: String, name: String, look: MonoLook, line: String, activity: Activity, at: Date?) {
+    public init(id: String, name: String, look: MonoLook, line: String, activity: Activity, at: Date?, wait: MonoWait? = nil) {
         self.id = id
         self.name = name
         self.look = look
         self.line = line
         self.activity = activity
         self.at = at
+        self.wait = wait
     }
 
     public var chat: ChatRef { ChatRef(.mono, id: id, title: name) }
@@ -284,7 +301,11 @@ public enum InboxItem: Identifiable, Hashable, Sendable {
     case waiting(Waiting)
 
     public struct Waiting: Hashable, Sendable {
-        public enum Kind: Hashable, Sendable { case approval, question }
+        public enum Kind: Hashable, Sendable {
+            case approval, question
+            /// Neither, or not known which: out of usage, the browser, or a computer that did not say.
+            case other
+        }
         public var kind: Kind
         public var chat: ChatRef
         public var title: String
@@ -306,6 +327,10 @@ public enum InboxItem: Identifiable, Hashable, Sendable {
         case .approval(let request): "approval:\(request.id)"
         case .waiting(let waiting): "waiting:\(waiting.chat.kind):\(waiting.chat.id)"
         }
+    }
+
+    public var isOther: Bool {
+        if case .waiting(let waiting) = self { waiting.kind == .other } else { false }
     }
 
     public var isQuestion: Bool {

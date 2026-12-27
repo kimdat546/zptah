@@ -189,7 +189,7 @@ public struct ZptahWidgetView: View {
         let live = shown.freshness == .current
         let url = need.mono ? DeepLinks.mono(need.id, computer: shown.computer.id) : DeepLinks.session(need.id, computer: shown.computer.id)
         return Link(destination: url) {
-            line(need.question ? .chat : .shieldAlert, live ? (need.question ? Tone.accent : Tone.danger) : Tone.muted, need.title, need.detail,
+            line(need.question ? .chat : need.other == true ? .alert : .shieldAlert, live ? (need.question ? Tone.accent : need.other == true ? Tone.warning : Tone.danger) : Tone.muted, need.title, need.detail,
                  need.at.map { Self.age($0, now: now) }, divider: divider)
         }
     }
@@ -300,13 +300,23 @@ public struct ZptahWidgetView: View {
             if computer.waiting == 0, live {
                 noticeBody(Notice(icon: .success, color: Tone.success, title: "All caught up", line: "Nothing waits"), header: "Needs you")
             } else {
-                let approvals = computer.waiting - computer.questions
-                let first = approvals > 0 ? Self.plural(approvals, "approval") : Self.plural(computer.questions, "question")
+                let parts = Self.waitingParts(computer)
                 count(header: "Needs you", number: computer.waiting, color: live ? Tone.warning : Tone.muted,
-                      first: away?.0 ?? first,
-                      second: away?.1 ?? (approvals > 0 && computer.questions > 0 ? Self.plural(computer.questions, "question") : ""))
+                      first: away?.0 ?? parts.first ?? "",
+                      second: away?.1 ?? parts.dropFirst().joined(separator: ", "))
             }
         }
+    }
+
+    /// What waits, in words: approvals, questions and the rest.
+    static func waitingParts(_ computer: WidgetComputer) -> [String] {
+        let others = computer.others ?? 0
+        let approvals = computer.waiting - computer.questions - others
+        var parts: [String] = []
+        if approvals > 0 { parts.append(plural(approvals, "approval")) }
+        if computer.questions > 0 { parts.append(plural(computer.questions, "question")) }
+        if others > 0 { parts.append(parts.isEmpty ? "Open zptah to see why" : "\(others) other") }
+        return parts
     }
 
     // MARK: Medium
@@ -469,7 +479,7 @@ public struct ZptahWidgetView: View {
             } else {
                 let first = computer.needs.first
                 lockLines(.alert, "\(computer.waiting) need you", first?.title ?? "All caught up",
-                          first.map { [$0.question ? "Question" : "Approval", $0.at.map { Self.age($0, now: now) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") } ?? computer.name)
+                          first.map { [$0.question ? "Question" : $0.other == true ? $0.detail : "Approval", $0.at.map { Self.age($0, now: now) } ?? ""].filter { !$0.isEmpty }.joined(separator: " · ") } ?? computer.name)
             }
         }
     }
