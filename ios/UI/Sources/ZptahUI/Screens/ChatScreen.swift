@@ -29,6 +29,13 @@ struct ChatScreen: View {
         return ChatBackgrounds.shared.image(session.project)
     }
 
+    /// The computer has no commands or skills for a Mono's chat, so nothing there opens their list.
+    private var hasCommands: Bool { store.composer != nil && chat.ref.kind == .session }
+
+    private var addChoices: [AddChoice] {
+        AddChoice.allCases.filter { ($0 != .camera || CameraAccess.exists) && ($0 != .commands || hasCommands) }
+    }
+
     var body: some View {
         ScrollViewReader { proxy in
             ScrollView {
@@ -185,9 +192,9 @@ struct ChatScreen: View {
         }
         .onChange(of: chat.draft) { _, text in
             // "/" in an empty box opens the commands, as on the computer.
-            if text == "/", store.composer != nil { chat.draft = ""; chat.sheet = .commands }
+            if text == "/", hasCommands { chat.draft = ""; chat.sheet = .commands }
         }
-        .addSheet(isPresented: $adding, choices: AddChoice.allCases.filter { $0 != .camera || CameraAccess.exists }) { choice in
+        .addSheet(isPresented: $adding, choices: addChoices) { choice in
             switch choice {
             case .photos: source = .photos
             case .camera: takePhoto()

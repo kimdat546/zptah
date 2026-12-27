@@ -202,15 +202,23 @@ final class FaultsUITests: XCTestCase {
     func testTheAttachmentChoicesCanBeReadOverALongMessage() {
         launch("-screen", "chat", "-longChat", "YES", "-longKind", "tall")
         tapAtRest(app.buttons["Add"].firstMatch)
-        for title in ["Photo library", "Choose a file", "Skills and commands"] {
+        for title in ["Photo library", "Choose a file"] {
             let choice = button(title)
             XCTAssertTrue(choice.waitForExistence(timeout: 5))
             rest(choice)
             XCTAssertGreaterThanOrEqual(contrast(choice), 4.5, title)
         }
         shot("add-choices")
+        XCTAssertFalse(button("Skills and commands").exists, "the computer has none for a Mono's chat")
+    }
+
+    func testASessionOffersItsSkillsAndCommands() {
+        launch("-screen", "s32")
+        XCTAssertTrue(app.staticTexts["Skills"].waitForExistence(timeout: 5))
+        tapAtRest(button("Done"))
+        tapAtRest(app.buttons["Add"].firstMatch)
         tapAtRest(button("Skills and commands"))
-        XCTAssertTrue(app.staticTexts["Skills and commands"].waitForExistence(timeout: 5), "the next sheet comes")
+        XCTAssertTrue(app.staticTexts["Skills"].waitForExistence(timeout: 5), "the next sheet comes")
     }
 
     func testTheNameHintCanBeRead() {

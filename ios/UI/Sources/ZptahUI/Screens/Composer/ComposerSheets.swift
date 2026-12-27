@@ -34,7 +34,7 @@ struct CommandsSheet: View {
                         Text("Asking \(store.computer.name)…").type(.meta, Tone.muted)
                     }
                 } else if shown.isEmpty {
-                    Text("Nothing matches.").type(.meta, Tone.muted)
+                    Text(search.isEmpty ? "This session has no skills or commands." : "Nothing matches.").type(.meta, Tone.muted)
                 } else {
                     section("Modes", shown.filter { !$0.isSkill && ($0.isMode || $0.id == "btw") })
                     section("Session", shown.filter { !$0.isSkill && !$0.isMode && $0.id != "btw" })

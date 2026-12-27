@@ -78,7 +78,7 @@ extension SampleBackend {
                 chat.queued = [QueuedMessage(id: "1", text: "Also update the changelog"), QueuedMessage(id: "2", text: "Then open a pull request")]
             }
         case "s32":
-            openChat(pixel) { chat in
+            openChat(ChatRef(.session, id: "sample-notes", title: "Write release notes")) { chat in
                 chat.subtitle = "Studio Mac · storefront"
                 chat.items = [Samples.speaker("9:32")]
                 chat.sheet = .commands
