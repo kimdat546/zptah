@@ -46,6 +46,8 @@ struct MonoLookPicker: View {
                     }
                     .onAppear { proxy.scrollTo(look.mascot) }
                 }
+                // The slots are 44 points: a drawing that grew further with the text would run into its neighbours.
+                .dynamicTypeSize(...DynamicTypeSize.xxLarge)
                 HStack(spacing: 0) {
                     ForEach(Self.colors, id: \.1) { color, label in
                         let selected = color == look.color

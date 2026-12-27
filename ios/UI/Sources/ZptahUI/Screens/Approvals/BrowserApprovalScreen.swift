@@ -44,12 +44,9 @@ struct BrowserApprovalScreen: View {
     }
 
     private func state(_ card: BrowserApproval) -> AnswerState? {
-        if let state = store.state(card) { return state }
-        if card.needsDesktop { return .needsDesktop }
-        if store.computer.status != .online { return .linkLost }
-        if !store.computer.canControl { return .readOnly }
-        if shown != nil, live == nil { return .gone }
-        return nil
+        AnswerState.onPage(
+            answered: store.state(card), waits: live != nil, needsDesktop: card.needsDesktop,
+            online: store.computer.status == .online, canControl: store.computer.canControl)
     }
 
     @ViewBuilder private func content(_ card: BrowserApproval) -> some View {
@@ -117,7 +114,7 @@ struct BrowserApprovalScreen: View {
 
     @ViewBuilder private func footer(_ card: BrowserApproval) -> some View {
         let answers = store.answers(for: card)
-        let done = store.state(card)?.locks ?? false
+        let done = state(card)?.locks ?? false
         if !answers.isEmpty, !done, live != nil {
             ActionFooter {
                 if answers == [.deny] {

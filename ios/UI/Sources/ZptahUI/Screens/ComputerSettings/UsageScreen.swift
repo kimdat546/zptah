@@ -34,20 +34,7 @@ struct UsageScreen: View {
 
     private func card(_ account: UsageAccount) -> some View {
         VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(account.name).type(.headline).lineLimit(1)
-                    if let note = account.note(now: store.clock()) { Text(note).type(.meta, Tone.muted) }
-                }
-                Spacer(minLength: 0)
-                if account.full {
-                    StatusPill(text: "Full", style: .danger)
-                } else if account.almostFull {
-                    StatusPill(text: "Almost full", style: .danger)
-                } else if account.inUse {
-                    StatusPill(text: "In use", style: .success)
-                }
-            }
+            CardHead(name: account.name, note: account.note(now: store.clock()), pill: pill(account))
             if account.meters.isEmpty {
                 Text(account.problem ?? "No reading yet").type(.meta, Tone.muted).padding(.top, 12)
             }
@@ -75,6 +62,12 @@ struct UsageScreen: View {
         .frame(maxWidth: .infinity, alignment: .leading)
         .background(Tone.surface, in: RoundedRectangle(cornerRadius: Metric.groupRadius, style: .continuous))
         .accessibilityElement(children: .combine)
+    }
+
+    private func pill(_ account: UsageAccount) -> (text: String, style: StatusPill.Style)? {
+        if account.full { return ("Full", .danger) }
+        if account.almostFull { return ("Almost full", .danger) }
+        return account.inUse ? ("In use", .success) : nil
     }
 
     private func read(refresh: Bool) async {

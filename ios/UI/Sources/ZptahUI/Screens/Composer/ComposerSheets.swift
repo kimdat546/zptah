@@ -8,6 +8,7 @@ struct CommandsSheet: View {
     @State private var items: [SlashItem]?
     @State private var search = ""
     @State private var failed: String?
+    @Environment(\.dynamicTypeSize) private var typeSize
 
     var body: some View {
         SheetScaffold(title: "Skills and commands", onDone: close) {
@@ -92,8 +93,8 @@ struct CommandsSheet: View {
 
     private func words(_ item: SlashItem) -> some View {
         VStack(alignment: .leading, spacing: 1) {
-            Text(item.label).type(.row).lineLimit(1)
-            Text(item.available ? item.detail : item.reason ?? item.detail).type(.meta, Tone.muted).lineLimit(2)
+            Text(item.label).type(.row).lineLimit(typeSize.isAccessibilitySize ? nil : 1)
+            Text(item.available ? item.detail : item.reason ?? item.detail).type(.meta, Tone.muted).lineLimit(typeSize.isAccessibilitySize ? nil : 2)
         }
         .frame(maxWidth: .infinity, alignment: .leading)
     }

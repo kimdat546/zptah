@@ -72,6 +72,18 @@ public enum AnswerState: Hashable, Sendable {
 
     /// Nothing can be answered now: an answer is on its way, may have arrived, or was given elsewhere.
     var locks: Bool { self == .sent || self == .gone || self == .unconfirmed }
+
+    /// What the page of one request says about it. The banner and the buttons both follow this, so a page cannot say a
+    /// request is answered and still offer to answer it. `answered` is what became of an answer given here; `waits` is
+    /// whether the computer still lists the request, which is not known while the link is down.
+    static func onPage(answered: AnswerState?, waits: Bool, needsDesktop: Bool, online: Bool, canControl: Bool) -> AnswerState? {
+        if let answered, answered.locks { return answered }
+        if online, !waits { return .gone }
+        if let answered { return answered }
+        if needsDesktop { return .needsDesktop }
+        if !online { return .linkLost }
+        return canControl ? nil : .readOnly
+    }
 }
 
 /// A plan an agent wrote and wants a go for. No computer sends this yet.

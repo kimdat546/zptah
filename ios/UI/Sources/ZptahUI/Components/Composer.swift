@@ -215,6 +215,8 @@ struct Composer: View {
             .accessibilityLabel(stops ? "Stop" : "Send")
             .padding(.trailing, 2)
         }
+        // The buttons are of a fixed size: their icons stop growing where they still fit them.
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
     }
 
     private func sideButton(_ icon: IconName, _ label: String, width: CGFloat, height: CGFloat = 52, action: @escaping () -> Void) -> some View {
@@ -222,6 +224,7 @@ struct Composer: View {
             Icon(icon).foregroundStyle(Tone.soft).frame(width: width, height: height).contentShape(Rectangle())
         }
         .buttonStyle(PressableStyle())
+        .dynamicTypeSize(...DynamicTypeSize.xxLarge)
         .accessibilityLabel(label)
     }
 }

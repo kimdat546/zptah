@@ -60,14 +60,7 @@ struct CloudInstancesScreen: View {
         // `reads` makes the card look at the clock again after each read.
         _ = store.cloud.reads
         return VStack(alignment: .leading, spacing: 0) {
-            HStack(alignment: .top, spacing: 8) {
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(instance.name).type(.headline).lineLimit(1)
-                    Text(kind + (instance.state == .stopped ? used.replacingOccurrences(of: "used", with: "last used") : used)).type(.meta, Tone.muted)
-                }
-                Spacer(minLength: 0)
-                StatusPill(text: row.pill, style: row.style)
-            }
+            CardHead(name: instance.name, note: kind + (instance.state == .stopped ? used.replacingOccurrences(of: "used", with: "last used") : used), pill: (row.pill, row.style))
             ForEach(row.notes, id: \.self) { Text($0).type(.labelRegular, Tone.soft).padding(.top, 12) }
             if !row.atRest, let price = instance.price {
                 Text("\(price) (estimate)").type(.labelRegular, Tone.soft).padding(.top, 12)
