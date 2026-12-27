@@ -151,6 +151,8 @@ final class AppModel: ObservableObject {
     @Published var desktopOnline = true
     @Published var monos: [MonoCard] = []
     @Published var sessions: [SessionCard] = []
+    /// The sessions of Monos that `sessions` leaves out, for the Live Activity of a turn started in one. No alerts.
+    private(set) var hiddenSessions: [SessionCard] = []
     /// A chat to open from a deep link.
     @Published var pendingRoute: ChatTarget? { didSet { if pendingRoute != nil { endLaunch() } } }
     /// A notification tap or a Live Activity button, until a screen takes it.
@@ -748,7 +750,7 @@ final class AppModel: ObservableObject {
         monoReasons = MonoReasons()
         workspaceAt = nil
         workspaceFailed = false
-        monos = []; sessions = []
+        monos = []; sessions = []; hiddenSessions = []
         // What the last computer said about itself is not true for the next one.
         desktopState = [:]
         desktopOnline = true
@@ -1058,6 +1060,7 @@ final class AppModel: ObservableObject {
                 let json = JSON.object(text)
                 monos = (json["monos"] as? [[String: Any]] ?? []).compactMap(MonoCard.init)
                 sessions = (json["sessions"] as? [[String: Any]] ?? []).compactMap(SessionCard.init).sorted { $0.updatedAt > $1.updatedAt }
+                if let hidden = json["monoSessions"] as? [[String: Any]] { hiddenSessions = hidden.compactMap(SessionCard.init) }
                 let previous = lastWorkspaceJson
                 lastWorkspaceJson = text
                 workspaceAt = Date()

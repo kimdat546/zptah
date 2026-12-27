@@ -36,6 +36,20 @@ enum Samples {
         session("roadmap", "Draft the roadmap", "notes-app", "main", .done, 360),
     ]
 
+    /// What Monos started.
+    static let monoSessions: [SessionSummary] = {
+        func of(_ mono: ChatRef, _ session: SessionSummary) -> SessionSummary {
+            var session = session
+            session.monoId = mono.id
+            return session
+        }
+        return [
+            of(pixel, session("mono-tests", "Run the browser tests on staging", "storefront", "test/staging", .working, 1)),
+            of(atlas, session("mono-research", "Compare three payment providers", "notes-app", "main", .needsYou, 6)),
+            of(pixel, session("mono-audit", "Check the links in the help pages", "storefront", "docs/help-links", .done, 40)),
+        ]
+    }()
+
     /// Home as S01 draws it. The design's Home and Sessions disagree about the same sessions (S01 has the date picker
     /// idle for an hour, S02 has it waiting for 4 minutes), so one list cannot be both.
     static let homeSessions = [

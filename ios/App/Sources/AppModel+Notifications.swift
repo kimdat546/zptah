@@ -297,6 +297,7 @@ extension AppModel {
         guard let desktop = currentDesktop else { return }
         let running = activities.host.current.filter { $0.turn.desktopId == desktop.id }
         guard !running.isEmpty else { return }
+        let sessions = sessions + hiddenSessions
         let turn = accountTurn
         var questions: [String: String] = [:]
         for activity in running where sessions.first(where: { $0.id == activity.turn.chatId })?.waiting == "question" {

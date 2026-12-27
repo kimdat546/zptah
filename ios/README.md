@@ -67,6 +67,11 @@ further down, and whole again with the filters after a short scroll up; it lies 
 it, and it stays whole with VoiceOver. Every button style sinks when pressed (`Components/Feedback.swift`), which also
 holds the only two haptics: a change of tab and a sent message. Reduce Motion removes the sliding and the sinking.
 
+The Sessions tab and the search also show the sessions Monos started, with the Mono's name on the row, from a computer
+with the capability `monoSessions`. `workspace.list` then has them in `monoSessions` (no key: not known, keep what is
+shown; an empty list: none), and `sessions.list` puts them in the older pages with `includeMonoSessions`. Home, the
+Inbox and the notifications leave them out. The phone does not archive, rename or delete them.
+
 The icons are Hugeicons (MIT, `UI/Sources/ZptahUI/Resources/Hugeicons-LICENSE.txt`), written by `scripts/build-icons.mjs`.
 
 ```bash

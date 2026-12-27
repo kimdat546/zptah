@@ -96,6 +96,8 @@ public struct SessionSummary: Identifiable, Hashable, Sendable {
     public var projectRef: ProjectRef { ProjectRef(projectId: projectId, worktreePath: worktreePath, name: project, branch: branch, cloud: isCloud) }
     /// The agent it runs on: "claude", "codex", …
     public var agent: String?
+    /// The Mono that started it.
+    public var monoId: String?
     /// "sandbox" or "codespace" for a session that runs in the cloud.
     public var cloudKind: String?
     public var isCloud: Bool { cloudKind != nil }

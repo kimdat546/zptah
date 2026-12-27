@@ -49,6 +49,20 @@ extension SampleBackend {
                 chat.draft = "What is wrong on this page?"
                 Task { await chat.readFiles(1) { try? await Task.sleep(for: .seconds(3600)) } take: { _ in } }
             }
+        case "monoSessions", "monoSessionsHome", "monoSessionsSearch":
+            store.monoSessions = Samples.monoSessions
+            if screen == "monoSessions" { store.tab = .sessions }
+            if screen == "monoSessionsSearch" { store.searchDraft = "the"; store.path = [.computers(.search)] }
+        // The first one comes to rest, then leaves the list, also while its chat is open.
+        case "monoSessionEnds":
+            store.monoSessions = Samples.monoSessions
+            store.tab = .sessions
+            Task {
+                try? await Task.sleep(for: .seconds(8))
+                store.monoSessions[0].status = .done
+                try? await Task.sleep(for: .seconds(4))
+                store.monoSessions.removeFirst()
+            }
         case "computers": store.path = [.computers(.list)]
         case "switchComputer": store.sessionSheet = .switchComputer
         default: return false

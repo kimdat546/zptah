@@ -42,7 +42,7 @@ extension LinkBackend: ComposerBackend {
         if message.wake { params["wake"] = true }
         _ = try await request("conversation.send", chat, params, sending: message.wake ? { chat.sendingCommandId = $0 } : nil)
         if chat.ref.kind == .session {
-            model.turnStarted(sessionId: chat.ref.id, title: chat.ref.title, project: store.sessions.first { $0.id == chat.ref.id }.map(\.project))
+            model.turnStarted(sessionId: chat.ref.id, title: chat.ref.title, project: store.session(chat.ref.id)?.project)
         }
     }
 

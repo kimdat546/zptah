@@ -3,11 +3,11 @@ import ZptahUI
 
 /// Starting a session and paging the list (web/protocol/src/methods.ts).
 public extension Wire {
-    /// The reply of `sessions.list`, and whether there is more.
-    static func sessionPage(_ json: Object, project: ProjectSummary) -> (sessions: [SessionSummary], count: Int, hasMore: Bool) {
+    /// The reply of `sessions.list`, and whether there is more. `ids` has every card, also what is not shown.
+    static func sessionPage(_ json: Object, project: ProjectSummary, monos: Bool = false) -> (sessions: [SessionSummary], ids: [String], count: Int, hasMore: Bool) {
         let cards = objects(json["sessions"])
-        let sessions = cards.filter { $0["monoId"] == nil || $0["monoId"] is NSNull }.compactMap { session($0, projects: [project.id: project.name]) }
-        return (sessions, cards.count, json["hasMore"] as? Bool == true)
+        let sessions = cards.filter { monos || $0["monoId"] == nil || $0["monoId"] is NSNull }.compactMap { session($0, projects: [project.id: project.name]) }
+        return (sessions, cards.compactMap { string($0["id"]) }, cards.count, json["hasMore"] as? Bool == true)
     }
 
     /// The reply of `project.worktrees`.

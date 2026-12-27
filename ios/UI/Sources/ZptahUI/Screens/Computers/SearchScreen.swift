@@ -9,7 +9,7 @@ struct SearchScreen: View {
     @Environment(\.dismiss) private var dismiss
 
     var body: some View {
-        let results = SearchResults(query, scope: scope, monos: store.monos, sessions: store.sessions, projects: store.projectList)
+        let results = SearchResults(query, scope: scope, monos: store.monos, sessions: store.allSessions, projects: store.projectList)
         VStack(spacing: 0) {
             field.padding(.horizontal, Metric.margin).padding(.top, 8)
             ScrollView(.horizontal, showsIndicators: false) {
@@ -83,7 +83,7 @@ struct SearchScreen: View {
         if !results.sessions.isEmpty {
             SectionLabel(title: "Sessions")
             RowGroup(results.sessions) { session in
-                Button { store.open(session.chat) } label: { SessionRow(session: Self.dated(session, now: now), now: now) }.buttonStyle(RowButtonStyle())
+                Button { store.open(session.chat) } label: { SessionRow(session: Self.dated(session, now: now), now: now, mono: store.starter(of: session)) }.buttonStyle(RowButtonStyle())
             }
             .padding(.bottom, 18)
         }
@@ -95,7 +95,7 @@ struct SearchScreen: View {
                     store.tab = .sessions
                     store.path = []
                 } label: {
-                    ListRow(icon: .folder, title: project.name, value: Self.count(store.sessions.filter { $0.project == project.name }.count))
+                    ListRow(icon: .folder, title: project.name, value: Self.count(store.allSessions.filter { $0.project == project.name }.count))
                 }
                 .buttonStyle(RowButtonStyle())
             }

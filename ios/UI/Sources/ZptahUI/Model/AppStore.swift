@@ -23,6 +23,10 @@ public final class AppStore {
     }
     public var monos: [MonoSummary] = []
     public var sessions: [SessionSummary] = []
+    /// The sessions Monos started, for the Sessions tab and the search (capability `monoSessions`). Home has the user's own.
+    public var monoSessions: [SessionSummary] = [] { didSet { remember(monoSessions) } }
+    /// Each of those as it was last heard of, for a chat that is open when its session leaves the list.
+    private var heard: [String: SessionSummary] = [:]
     /// The Chief's row on the Monos page; `nil` when it is off or the computer did not say.
     public var chief: MonoSummary?
     public var chiefCommands: ChiefCommands?
@@ -43,7 +47,9 @@ public final class AppStore {
     /// The row whose Archive and Delete are swiped open.
     public var swipedSession: String?
     /// By project id.
-    public var olderSessions: [String: OlderSessions] = [:]
+    public var olderSessions: [String: OlderSessions] = [:] {
+        didSet { for page in olderSessions.values { remember(page.sessions.filter { $0.monoId != nil }) } }
+    }
     /// A new session opens as soon as it started. Kept on this phone.
     public var opensNewSession = true
     public var inbox: [InboxItem] = []
@@ -183,9 +189,30 @@ public final class AppStore {
     /// The app keeps one for each computer, so switching computers loses no words.
     @ObservationIgnored public var shelf = WritingShelf()
 
+    private func remember(_ sessions: [SessionSummary]) {
+        for session in sessions where heard[session.id] != session { heard[session.id] = session }
+    }
+
+    /// Whoever started them, each once.
+    public var allSessions: [SessionSummary] {
+        let own = Set(sessions.map(\.id))
+        return sessions + monoSessions.filter { !own.contains($0.id) }
+    }
+
+    /// What is known of a session, also of one of a Mono that left the list or is on an older page.
+    public func session(_ id: String) -> SessionSummary? {
+        let has = { (session: SessionSummary) in session.id == id }
+        return sessions.first(where: has) ?? monoSessions.first(where: has) ?? heard[id]
+    }
+
+    /// The name of the Mono that started it; `nil` for the user's own.
+    func starter(of session: SessionSummary) -> String? {
+        session.monoId.map { id in mono(id)?.name ?? (chief?.id == id ? chief?.name : nil) ?? "Mono" }
+    }
+
     /// The name of the chat now: the page was opened with a name that a rename since has made old.
     public func title(of ref: ChatRef) -> String {
-        let now = ref.kind == .session ? sessions.first { $0.id == ref.id }?.title : mono(ref.id)?.name
+        let now = ref.kind == .session ? session(ref.id)?.title : mono(ref.id)?.name
         return now.flatMap { $0.isEmpty ? nil : $0 } ?? ref.title
     }
 
