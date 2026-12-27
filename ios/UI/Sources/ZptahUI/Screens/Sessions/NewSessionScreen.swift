@@ -210,6 +210,7 @@ struct NewSessionScreen: View {
 
     private func run(_ draft: NewSessionDraft) {
         guard !starting, store.canAnswerNow else { return }
+        Haptics.play(.send)
         starting = true
         failure = nil
         store.wait("session/start") {

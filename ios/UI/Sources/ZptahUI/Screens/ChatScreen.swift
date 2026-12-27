@@ -466,12 +466,16 @@ struct ChatScreen: View {
 
     private func send() {
         guard let backend = store.backend else { return }
-        if chat.canSend { sends += 1 }
+        if chat.canSend {
+            sends += 1
+            Haptics.play(.send)
+        }
         store.wait(chat.key("send")) { await chat.send(with: backend, computer: store.computer.name) }
     }
 
     private func retry(_ message: UnsentMessage) {
         guard let backend = store.backend, store.computer.status == .online, store.computer.canControl else { return }
+        Haptics.play(.send)
         store.wait(chat.key("send")) {
             let sent = await chat.retry(with: backend, computer: store.computer.name)
             if message.lost, message.wake, sent != false { store.cloudRequested(.resume, in: chat) }
@@ -734,6 +738,7 @@ private struct ChatItemView: View {
 
     private func send(_ text: String) {
         guard canSend, let backend = store.backend else { return }
+        Haptics.play(.send)
         store.wait(chat.key("send")) { await chat.reply(text, to: item.id, with: backend) }
     }
 

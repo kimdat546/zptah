@@ -1,5 +1,6 @@
 import SwiftUI
 import UIKit
+import ZptahUI
 
 /// `-measure YES`: where the message box and the chat are scrolled to, for the UI tests, as the label of an invisible
 /// element. Read from UIKit's own views each time it is asked for, so it says what is on screen and not what was meant.
@@ -36,6 +37,7 @@ struct ScrollMeasure: UIViewRepresentable {
         override var accessibilityLabel: String? {
             get {
                 var values: [String: Double] = [:]
+                for kind in Haptics.Kind.allCases { values["haptic-\(kind.rawValue)"] = Double(Haptics.played[kind] ?? 0) }
                 if let list = views(UIScrollView.self).last(where: Self.isList) {
                     values["below"] = below(list)
                     values["above"] = list.contentOffset.y + list.adjustedContentInset.top

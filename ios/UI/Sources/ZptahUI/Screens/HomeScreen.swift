@@ -21,7 +21,7 @@ struct HomeScreen: View {
             } else {
                 ConnectionBanner(store: store)
                 if !store.inbox.isEmpty, !stale {
-                    Button { store.tab = .inbox } label: {
+                    Button { Haptics.play(.tabChange); store.tab = .inbox } label: {
                         Banner(icon: .alert, title: Format.needsYou(store.inbox.count), subtitle: Format.waiting(store.inbox), style: .warning)
                     }
                     .buttonStyle(PressableStyle())
@@ -53,7 +53,7 @@ struct HomeScreen: View {
             }
         }
         if !store.sessions.isEmpty, !Look.shared.monosOnly {
-            SectionLabel(title: title("Recent sessions", stale: stale), link: stale || readOnly ? nil : "See all") { store.tab = .sessions }.padding(.top, readOnly ? 14 : 29)
+            SectionLabel(title: title("Recent sessions", stale: stale), link: stale || readOnly ? nil : "See all") { Haptics.play(.tabChange); store.tab = .sessions }.padding(.top, readOnly ? 14 : 29)
             RowGroup(store.sessions.sorted { $0.at > $1.at }.prefix(Self.shown)) { session in
                 Button { store.open(session.chat) } label: { SessionRow(session: session, now: now, stale: stale) }.buttonStyle(RowButtonStyle())
             }

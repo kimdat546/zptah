@@ -41,6 +41,7 @@ struct PillButtonStyle: PrimitiveButtonStyle {
                 // Dimmed as one picture, so the words do not fade into their own button.
                 .compositingGroup()
                 .opacity(isPending ? 0.7 : isEnabled ? (configuration.isPressed ? 0.7 : 1) : 0.4)
+                .sinks(configuration.isPressed && isEnabled && !isPending)
         }
 
         private var foreground: Color {
@@ -65,7 +66,7 @@ struct PillButtonStyle: PrimitiveButtonStyle {
     }
 }
 
-/// Fades a pressed row or link; nothing else moves.
+/// Fades a pressed row or link, which sinks a little.
 struct PressableStyle: PrimitiveButtonStyle {
     func makeBody(configuration: Configuration) -> some View { WaitingButton(configuration: configuration, style: Look()) }
 
@@ -75,6 +76,7 @@ struct PressableStyle: PrimitiveButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label.opacity(isPending ? 0.25 : configuration.isPressed ? 0.6 : 1)
                 .overlay { if isPending { Spinner().accessibilityLabel("Waiting") } }
+                .sinks(configuration.isPressed && !isPending)
         }
     }
 }
@@ -87,6 +89,7 @@ struct RowButtonStyle: PrimitiveButtonStyle {
     struct Look: ButtonStyle {
         func makeBody(configuration: Configuration) -> some View {
             configuration.label
+                .sinks(configuration.isPressed, depth: .row)
                 .contentShape(Rectangle())
                 .background(configuration.isPressed ? Color.white.opacity(0.05) : .clear)
         }
@@ -121,7 +124,6 @@ struct GlassButtonStyle<S: InsettableShape>: PrimitiveButtonStyle {
 
     private struct Look: ButtonStyle {
         let shape: S
-        @Environment(\.accessibilityReduceMotion) private var reduceMotion
         @Environment(\.isPending) private var isPending
 
         func makeBody(configuration: Configuration) -> some View {
@@ -130,7 +132,7 @@ struct GlassButtonStyle<S: InsettableShape>: PrimitiveButtonStyle {
                 .overlay { if isPending { Spinner(size: 20).foregroundStyle(Tone.text).accessibilityLabel("Waiting") } }
                 .background(configuration.isPressed ? Tone.glassPressed : .clear, in: shape)
                 .glass(shape, elevation: .button)
-                .scaleEffect(configuration.isPressed && !reduceMotion ? 0.97 : 1)
+                .sinks(configuration.isPressed)
         }
     }
 }

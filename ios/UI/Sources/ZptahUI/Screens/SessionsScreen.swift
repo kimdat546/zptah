@@ -14,7 +14,7 @@ struct SessionsScreen: View {
         let listed = Set(store.sessions.map(\.id))
         let all = store.sessions + (older?.sessions.filter { !listed.contains($0.id) } ?? [])
         let sections = SessionList.sections(all, folders: store.folders, filter: filter, now: now)
-        TabScreen(store: store, title: "Sessions", topRequest: topRequest) {
+        TabScreen(store: store, title: "Sessions", filters: store.loaded ? AnyView(chips) : nil, topRequest: topRequest) {
             ConnectionBanner(store: store)
             if !store.loaded {
                 if store.loadFailed { WorkspaceFailed(store: store, title: "Could not load your sessions") } else {
@@ -79,7 +79,7 @@ struct SessionsScreen: View {
                 .onTapGesture {
                     if store.swipedSession != nil { withAnimation { store.swipedSession = nil } } else { store.open(session.chat) }
                 }
-                .onLongPressGesture { if store.sessionsBackend != nil { store.sessionSheet = .actions(session) } }
+                .onHoldSinking { if store.sessionsBackend != nil { store.sessionSheet = .actions(session) } }
                 .accessibilityAddTraits(.isButton)
                 .accessibilityAction { store.open(session.chat) }
                 .accessibilityAction(named: "All actions") { store.sessionSheet = .actions(session) }

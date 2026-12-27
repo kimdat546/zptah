@@ -61,6 +61,12 @@ iOS 17 is the minimum because of `@Observable` (a streaming chat redraws one vie
 configurable widgets. The floating glass is the design's own (tint, edge and shadow over a system blur), so it does not
 need iOS 26 and looks the same on every version; Reduce Transparency makes it solid.
 
+Three small effects are shared, not made per screen. The highlight of the tab bar is one shape that slides to the open
+tab. The header of Home, Sessions and Inbox (`Components/CollapsingHeader.swift`) is whole at the top, a small title
+further down, and whole again with the filters after a short scroll up; it lies over the list, so nothing moves under
+it, and it stays whole with VoiceOver. Every button style sinks when pressed (`Components/Feedback.swift`), which also
+holds the only two haptics: a change of tab and a sent message. Reduce Motion removes the sliding and the sinking.
+
 The icons are Hugeicons (MIT, `UI/Sources/ZptahUI/Resources/Hugeicons-LICENSE.txt`), written by `scripts/build-icons.mjs`.
 
 ```bash
