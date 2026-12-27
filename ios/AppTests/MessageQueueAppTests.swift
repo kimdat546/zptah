@@ -140,7 +140,7 @@ final class MessageQueueAppTests: XCTestCase {
         defer { backend.close() }
         let chat = await openChat(link, backend)
         link.answer("conversation.waitingSend", .failure(LinkError.SessionEnded))
-        link.answer("conversation.read", .success(#"{"turns":[],"older":false}"#))
+        link.answer("conversation.read", .success(#"{"turns":[],"older":false,"queue":null}"#))
         await backend.store.changeQueued(chat.messageQueue!.messages[0], .send, in: chat)?.value
         XCTAssertEqual(link.requests("conversation.waitingSend").count, 1)
         XCTAssertEqual(link.requests("conversation.read").count, 1)
