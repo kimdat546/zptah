@@ -1,10 +1,11 @@
 // Runs the iPhone app's link core (ios/core) against a real relay and a real desktop, all local and thrown away:
-//   - the Worker under `wrangler dev --local` (web/e2e/lib/server.ts) with an account made by a software passkey;
+//   - the Worker under `wrangler dev --local` (web/e2e/lib/server.ts) with an account made by a software passkey, the app
+//     handoff on, and its real /authorize page in Chromium for the passkey steps (handoff.mjs);
 //   - `web_link_headless`, the scripted desktop of the web E2E harness;
 //   - the zptah app itself, without a display (ZED_HEADLESS), with fake-claude.mjs as its agent.
 // Start it with ios/scripts/test-live.sh. Everything is created in one temp dir and only localhost is contacted.
 import { spawn, spawnSync } from "node:child_process";
-import { existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
+import { createWriteStream, existsSync, mkdirSync, mkdtempSync, readdirSync, rmSync, writeFileSync } from "node:fs";
 import { tmpdir } from "node:os";
 import { join, resolve } from "node:path";
 import { createConnection, createServer } from "node:net";
@@ -12,6 +13,7 @@ import { createInterface } from "node:readline";
 import { DatabaseSync } from "node:sqlite";
 import { fileURLToPath } from "node:url";
 import { anonymise } from "./anonymise.mjs";
+import { handoffCases, HANDOFF_VARS } from "./handoff.mjs";
 import { pageCases, VAULT_VALUES } from "./pages.mjs";
 
 const repo = resolve(fileURLToPath(import.meta.url), "../../../..");
@@ -66,8 +68,9 @@ async function step(name, run) {
 // --- Processes ---
 
 const children = new Set();
-function start(command, args, options = {}) {
+function start(command, args, { log, ...options } = {}) {
   const child = spawn(command, args, { stdio: ["pipe", "pipe", "pipe"], detached: true, ...options });
+  if (log) for (const stream of [child.stdout, child.stderr]) stream.pipe(createWriteStream(log, { flags: "a" }));
   children.add(child);
   const events = [];
   createInterface({ input: child.stdout }).on("line", (line) => {
@@ -183,6 +186,8 @@ let server;
 let desktop;
 const samples = {};
 const data = join(tmp, "desktop");
+/** Everything the zptah app and the Worker print. */
+const logs = { desktop: join(tmp, "desktop-output.log"), worker: join(tmp, "wrangler.log") };
 const project = join(tmp, "example-site");
 const environment = { ...process.env, HOME: join(tmp, "home"), MONOCODE_NATIVE_DATA_DIR: data, MONOCODE_CLAUDE_BINARY: join(repo, "ios/scripts/live/fake-claude.mjs"), LIVE_APP_CLI: bin.app, ZED_HEADLESS: "1" };
 for (const name of ["XDG_DATA_HOME", "XDG_CONFIG_HOME", "DISPLAY", "WAYLAND_DISPLAY", "ANTHROPIC_API_KEY", "CLAUDE_CONFIG_DIR"]) delete environment[name];
@@ -265,14 +270,16 @@ async function main() {
       return desktop.events.some((e) => e.event === "confirmed" && e.deviceId === deviceId);
     });
   };
+  /** Runs on the local D1 and gives back the rows. */
   const sql = (command) => {
     const state = join(tmp, readdirSync(tmp).find((name) => name.startsWith("monoptah-e2e-")), "state");
     const run = spawnSync(wranglerBin, ["d1", "execute", "monoptah", "--local", "--persist-to", state, "-c", wranglerConfig, "--json", "--command", command], { cwd: webDir, encoding: "utf8", env: { ...process.env, WRANGLER_SEND_METRICS: "false" } });
     if (run.status !== 0) throw new Error(`local D1: ${run.stderr.slice(-300)}`);
+    return JSON.parse(run.stdout)[0].results;
   };
 
   const ready = await step("setup: local Worker, account, paired desktop", async () => {
-    server = await startServer(join(tmp, "wrangler.log"));
+    server = await startServer(logs.worker, HANDOFF_VARS);
     check(new URL(server.origin).hostname === "localhost", "the Worker is not local");
     owner = new SoftActor({ origin: server.origin, rpId: "localhost", ip: "198.51.100.20" });
     check((await owner.register(server.invite, "livetest")).status === 200, "the account was not created");
@@ -432,7 +439,7 @@ async function main() {
   // --- 2. The zptah app itself ---
 
   const startApp = async () => {
-    desktop = start(bin.app, ["--dev-data", "--cwd", project], { env: environment });
+    desktop = start(bin.app, ["--dev-data", "--cwd", project], { env: environment, log: logs.desktop });
     await until(() => `the app online; ${desktop.errors().slice(-600)}`, async () => {
       check(desktop.child.exitCode === null, `the app exited: ${desktop.errors().slice(-600)}`);
       return (await api("GET", `/api/desktops/${desktopId}`)).online;
@@ -676,6 +683,14 @@ async function main() {
       await works("after the app restart", session);
       return note;
     });
+    const { current } = await phone.request("models.list", { conversationId: session });
+    await handoffCases({
+      step, check, until, sleep, refused, repo, server, owner, api, desktopId, devices, connect, register, core, data, tmp, environment, sql, logs,
+      claude: { harness: current.harness, model: current.model },
+    });
+    // The handoff cases opened the phone's link with the app's own session.
+    phone = await connect("phone-after-handoff", "phone");
+    await phone.confirmed("control", 45_000);
   }
 
   // --- 3. Losing access ---

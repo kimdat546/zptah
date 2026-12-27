@@ -479,7 +479,11 @@ export async function pageCases(ctx) {
     await request("folder.delete", { projectId, folderId: folder });
     samples.sessionsPage = await request("sessions.list", { projectId, offset: 0, limit: 30 });
     await request("session.archive", { conversationId: id });
-    await until("archived", async () => !(await card()) || (await card()).archived);
+    // Read once: the card can leave the list between two reads.
+    await until("archived", async () => {
+      const now = await card();
+      return !now || now.archived;
+    });
     await request("session.delete", { conversationId: id });
     await until("deleted", async () => !(await card()));
     await sleep(3000);

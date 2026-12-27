@@ -102,8 +102,18 @@ billable is called. The account is
 a throwaway one with a software passkey, and `scripts/live/fake-claude.mjs` stands in for the agent, so no model is
 called. It talks to localhost only and deletes its temp folder at the end.
 
+The passkey steps go the app's own way (`scripts/live/handoff.mjs`): the Worker runs with the app handoff on, the app's
+requests use a session of its own got through the hand-off sign-in, the real `/authorize` page is opened in Chromium with
+a virtual authenticator, and the ticket is spent over the encrypted link. It covers the vault (change value and site,
+reveal, delete), a Mono's reset keeping and deleting the session files, raising a Mono's browser, confirming a new device,
+`mono.delete` against a desktop that does not take it, and for each a cancelled, expired, used and foreign ticket. It
+checks the desktop's database and files afterwards, and that no vault value is in the Worker's log, D1, the relay's
+storage, an address or a desktop log. The cases named `limit` show what a good ticket can still do with a changed copy of
+the app ([`web/docs/app-handoff.md`](../web/docs/app-handoff.md), Limits); they fail once the desktop closes a gap.
+
 It runs on Linux, in a sandbox (see `docs/native/sandbox-build-box.md`), with the packages the native app needs, Node
-22.12 or later and pnpm:
+22.12 or later and pnpm. Chromium's system libraries come with `pnpm --filter @monoptah/e2e exec playwright
+install-deps chromium` (run in `web/`, once per machine):
 
 ```bash
 ios/scripts/test-live.sh                          # builds the desktop (long the first time), then runs every case
@@ -115,8 +125,9 @@ ios/scripts/test-live.sh --fixtures ios/Tests/WireFixtures/samples   # also save
 The samples get made-up ids, paths and times (`scripts/live/anonymise.mjs`); read them before you commit them.
 `test-swift.sh` maps them with `ZptahWire`; commit the ones it reads. Not covered: a payment card of a Mono's browser
 (it needs a real browser session; unit tests cover the guard), a linked computer, a pull request (it needs GitHub),
-anything of the cloud beyond its reads, `vault.reveal` and `vault.remove` with a ticket, the desktop's own rekey (after 2^16 messages or an hour) and everything of iOS
-itself, such as passkeys, the Keychain, and suspending the app.
+anything of the cloud beyond its reads, choosing a browser profile (it needs Ardia), the desktop's own rekey (after 2^16
+messages or an hour), the Swift code of the app (the requests and calls are written again in the script) and everything
+of iOS itself, such as the web sheet, passkeys, Face ID, the Keychain, and suspending the app.
 
 ## Install on an iPhone
 
