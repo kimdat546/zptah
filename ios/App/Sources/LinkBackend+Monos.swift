@@ -175,15 +175,26 @@ extension LinkBackend: MonosBackend {
     func browser(of mono: String) async throws -> MonoBrowser {
         let reply = try await ask("mono.browserSettings", ["monoId": mono])
         let activity = ((try? await ask("mono.profile", ["monoId": mono]))?["browser"] as? [String: Any])?["activity"] as? [[String: Any]]
-        guard let browser = Wire.browser(reply, activity: activity ?? []) else { throw BackendError("\(store.computer.name) sent no browser settings") }
+        guard var browser = Wire.browser(reply, activity: activity ?? []) else { throw BackendError("\(store.computer.name) sent no browser settings") }
+        // A computer without the capability refuses the list: it keeps the single choice.
+        if !model.computerTakes("monoBrowserProfiles") { browser.allowedProfileIds = nil }
         return browser
     }
 
     func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser {
-        var params = Wire.browserParams(change)
-        params["monoId"] = mono
         // What takes something away needs no passkey. The computer decides that itself too.
         let known = try await browser(of: mono)
+        // The list is built from what the computer has now. What was chosen must still make sense on it.
+        switch change {
+        case .allowProfile where known.allowedProfileIds == nil:
+            throw Self.changedMeanwhile(store.computer.name)
+        case .removeProfile(let id, let newDefault):
+            let rest = (known.allowedProfileIds ?? []).filter { $0 != id }
+            guard !rest.isEmpty, id != known.profileId || newDefault.map(rest.contains) == true else { throw Self.changedMeanwhile(store.computer.name) }
+        default: break
+        }
+        var params = Wire.browserParams(change, known)
+        params["monoId"] = mono
         if change.raises(known) {
             if let browserElsewhere { throw BackendError(browserElsewhere) }
             guard known.setupAllowed else { throw BackendError("\(store.computer.name) does not take this from a phone. Change it there.") }
@@ -194,15 +205,19 @@ extension LinkBackend: MonosBackend {
             do { now = try await browser(of: mono) } catch is CancellationError { throw CancellationError() } catch {
                 throw SendRefused(code: "not_sent", message: "\(store.computer.name) could not be asked again after the passkey. Nothing was changed.")
             }
-            guard now.enabled == known.enabled, now.profileId == known.profileId, now.trust == known.trust,
+            guard now.enabled == known.enabled, now.profileId == known.profileId, now.allowedProfileIds == known.allowedProfileIds, now.trust == known.trust,
                   now.blocked == known.blocked, now.allowed == known.allowed else {
-                throw SendRefused(code: "changed", message: "The browser settings changed on \(store.computer.name) meanwhile. Nothing was changed from here: look at them and try again.")
+                throw Self.changedMeanwhile(store.computer.name)
             }
             // Turned on with the profile that was confirmed, whatever happens until it arrives.
             if case .enabled = change, !known.profileId.isEmpty { params["profileId"] = known.profileId }
         }
         _ = try await ask("mono.browserUpdate", params)
         return try await browser(of: mono)
+    }
+
+    private static func changedMeanwhile(_ computer: String) -> SendRefused {
+        SendRefused(code: "changed", message: "The browser settings changed on \(computer) meanwhile. Nothing was changed from here: look at them and try again.")
     }
 
     /// What the server's page confirms for a change that raises something, and the profile or site it is about.
@@ -212,7 +227,9 @@ extension LinkBackend: MonosBackend {
         return switch change {
         case .turnOn(let id): (.browserOn, level(profile(id)))
         case .enabled: (.browserOn, level(browser.profileName))
-        case .profile(let id): (.browserProfile, profile(id))
+        case .profile(let id), .allowProfile(let id): (.browserProfile, profile(id))
+        // Only the default asks: the page names the one that takes its place.
+        case .removeProfile(let id, let newDefault): (.browserProfile, profile(newDefault ?? id))
         case .trust(let trust): (trust == .fullAuto ? .browserFullAuto : .browserAct, nil)
         case .unblock(let site), .block(let site): (.browserUnblock, site)
         case .allow(let site): (.browserAllow, site)

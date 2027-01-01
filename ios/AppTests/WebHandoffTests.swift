@@ -446,6 +446,59 @@ final class WebHandoffTests: XCTestCase {
         XCTAssertEqual(FakeServer.calls("POST /api/app/actions/start").count, raises.count, "a passkey for each")
     }
 
+    func testAComputerWithSeveralProfilesIsSentTheWholeList() async throws {
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup", "monoBrowserProfiles"])
+        defer { backend.close() }
+        link?.answer("mono.browserSettings", browser(["allowedProfileIds": ["p1", "p2", "gone"]]))
+        let read = try await backend.browser(of: "m1")
+        XCTAssertEqual(read.allowedProfileIds, ["p1", "p2", "gone"])
+        XCTAssertEqual(read.missingProfileIds, ["gone"])
+
+        // Taking a profile off asks for nothing.
+        _ = try await backend.change(.removeProfile("gone", newDefault: nil), browserOf: "m1")
+        var sent = link?.requests("mono.browserUpdate").last?.params ?? [:]
+        XCTAssertEqual(sent["allowedProfileIds"] as? [String], ["p1", "p2"])
+        XCTAssertNil(sent["profileId"])
+        XCTAssertNil(sent["ticket"])
+        XCTAssertTrue(FakeServer.calls("POST /api/app/actions/start").isEmpty)
+
+        // The default passing on is confirmed with the profile that takes its place.
+        _ = try await backend.change(.removeProfile("p1", newDefault: "p2"), browserOf: "m1")
+        sent = link?.requests("mono.browserUpdate").last?.params ?? [:]
+        XCTAssertEqual(sent["allowedProfileIds"] as? [String], ["p2", "gone"])
+        XCTAssertEqual(sent["profileId"] as? String, "p2")
+        XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+        XCTAssertEqual(body("POST /api/app/actions/start")["action"] as? String, "mono-browser-profile")
+        XCTAssertEqual(fragment(pages.last!)["d"], "Shop")
+
+        link?.answer("mono.browserSettings", browser(["allowedProfileIds": ["p1"]]))
+        _ = try await backend.change(.allowProfile("p2"), browserOf: "m1")
+        sent = link?.requests("mono.browserUpdate").last?.params ?? [:]
+        XCTAssertEqual(sent["allowedProfileIds"] as? [String], ["p1", "p2"])
+        XCTAssertEqual(sent["ticket"] as? String, "ticket-1")
+        XCTAssertEqual(fragment(pages.last!)["d"], "Shop")
+
+        // The computer has only this one by now: nothing is sent.
+        let count = link?.requests("mono.browserUpdate").count
+        await refused("changed") { _ = try await backend.change(.removeProfile("p1", newDefault: "p2"), browserOf: "m1") }
+        XCTAssertEqual(link?.requests("mono.browserUpdate").count, count)
+    }
+
+    func testAComputerWithOneProfileKeepsTheSingleChoice() async throws {
+        let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
+        defer { backend.close() }
+        // Even a list in the reply is not offered without the capability.
+        link?.answer("mono.browserSettings", browser(["allowedProfileIds": ["p1"]]))
+        let read = try await backend.browser(of: "m1")
+        XCTAssertNil(read.allowedProfileIds)
+        await refused("changed") { _ = try await backend.change(.allowProfile("p2"), browserOf: "m1") }
+        XCTAssertTrue(link?.requests("mono.browserUpdate").isEmpty ?? false)
+        _ = try await backend.change(.profile("p2"), browserOf: "m1")
+        let sent = link?.requests("mono.browserUpdate").last?.params ?? [:]
+        XCTAssertEqual(sent["profileId"] as? String, "p2")
+        XCTAssertNil(sent["allowedProfileIds"])
+    }
+
     func testAChangeOnTheComputerWhileThePageIsOpenEndsTheRaise() async {
         let backend = await connect(capabilities: ["monoBrowser", "monoBrowserSetup"])
         defer { backend.close() }

@@ -162,6 +162,7 @@ extension Wire {
         }
         return MonoBrowser(
             enabled: enabled, profileId: string(setting["profileId"]) ?? "", profileName: string(setting["profileName"]) ?? "",
+            allowedProfileIds: setting["allowedProfileIds"] as? [String],
             trust: string(setting["trust"]).flatMap(BrowserTrust.init) ?? .readOnly,
             blocked: setting["blockedOrigins"] as? [String] ?? [], allowed: setting["allowedOrigins"] as? [String] ?? [],
             profiles: objects(json["profiles"]).compactMap { profile in
@@ -186,19 +187,28 @@ extension Wire {
         }
     }
 
-    /// The fields of `mono.browserUpdate` for one change.
-    public static func browserParams(_ change: MonoBrowserChange) -> Object {
+    /// The fields of `mono.browserUpdate` for one change. A change of the list of profiles sends the whole list, made
+    /// from `browser`: what the computer has just before.
+    public static func browserParams(_ change: MonoBrowserChange, _ browser: MonoBrowser) -> Object {
         switch change {
-        case .enabled(let on): ["enabled": on]
-        case .turnOn(let id): ["enabled": true, "profileId": id]
-        case .profile(let id): ["profileId": id]
+        case .allowProfile(let id):
+            let allowed = browser.allowedProfileIds ?? []
+            let list: Object = ["allowedProfileIds": allowed.contains(id) ? allowed : allowed + [id]]
+            return browser.profileId.isEmpty ? list.merging(["profileId": id]) { $1 } : list
+        case .removeProfile(let id, let newDefault):
+            let list: Object = ["allowedProfileIds": (browser.allowedProfileIds ?? []).filter { $0 != id }]
+            guard id == browser.profileId, let newDefault else { return list }
+            return list.merging(["profileId": newDefault]) { $1 }
+        case .enabled(let on): return ["enabled": on]
+        case .turnOn(let id): return ["enabled": true, "profileId": id]
+        case .profile(let id): return ["profileId": id]
         // The page asks before Full auto, with the desktop's own warning.
-        case .trust(.fullAuto): ["trust": BrowserTrust.fullAuto.rawValue, "confirmFullAuto": true]
-        case .trust(let trust): ["trust": trust.rawValue]
-        case .block(let site): ["addBlocked": [site]]
-        case .unblock(let site): ["removeBlocked": [site]]
-        case .allow(let site): ["addAllowed": [site]]
-        case .disallow(let site): ["removeAllowed": [site]]
+        case .trust(.fullAuto): return ["trust": BrowserTrust.fullAuto.rawValue, "confirmFullAuto": true]
+        case .trust(let trust): return ["trust": trust.rawValue]
+        case .block(let site): return ["addBlocked": [site]]
+        case .unblock(let site): return ["removeBlocked": [site]]
+        case .allow(let site): return ["addAllowed": [site]]
+        case .disallow(let site): return ["removeAllowed": [site]]
         }
     }
 

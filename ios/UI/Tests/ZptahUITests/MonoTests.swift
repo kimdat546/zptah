@@ -80,9 +80,67 @@ final class MonoTests: XCTestCase {
         XCTAssertEqual(after.profileName, "Two")
         XCTAssertTrue(after.has(.turnOn(profile: "p2")))
         XCTAssertFalse(after.has(.turnOn(profile: "p1")))
-        XCTAssertEqual(Wire.browserParams(.turnOn(profile: "p2")).keys.sorted(), ["enabled", "profileId"])
-        XCTAssertEqual(Wire.browserParams(.trust(.fullAuto))["confirmFullAuto"] as? Bool, true)
-        XCTAssertNil(Wire.browserParams(.trust(.act))["confirmFullAuto"])
+        XCTAssertEqual(Wire.browserParams(.turnOn(profile: "p2"), after).keys.sorted(), ["enabled", "profileId"])
+        XCTAssertEqual(Wire.browserParams(.trust(.fullAuto), after)["confirmFullAuto"] as? Bool, true)
+        XCTAssertNil(Wire.browserParams(.trust(.act), after)["confirmFullAuto"])
+    }
+
+    private let several = MonoBrowser(enabled: true, profileId: "a", profileName: "One", allowedProfileIds: ["a", "b"],
+                                      profiles: [.init(id: "a", name: "One"), .init(id: "b", name: "Two"), .init(id: "c", name: "Three")])
+
+    func testOnlyAComputerThatSendsTheListAllowsSeveral() throws {
+        let old = try XCTUnwrap(Wire.browser(try object(#"{"setting":{"enabled":true,"profileId":"a"},"profiles":[]}"#)))
+        XCTAssertNil(old.allowedProfileIds)
+        let new = try XCTUnwrap(Wire.browser(try object(#"{"setting":{"enabled":true,"profileId":"a","allowedProfileIds":["a","gone"]},"profiles":[{"id":"a","name":"One"}]}"#)))
+        XCTAssertEqual(new.allowedProfileIds, ["a", "gone"])
+        XCTAssertEqual(new.missingProfileIds, ["gone"])
+        XCTAssertEqual(new.profileName(of: "gone"), "Missing profile")
+        XCTAssertTrue(new.otherDefaults.isEmpty, "the default does not pass to a profile that is not there")
+    }
+
+    func testChoosingSeveralProfiles() {
+        XCTAssertTrue(MonoBrowserChange.allowProfile("c").raises(several))
+        XCTAssertFalse(MonoBrowserChange.removeProfile("b", newDefault: nil).raises(several))
+        XCTAssertTrue(MonoBrowserChange.removeProfile("a", newDefault: "b").raises(several), "the default passes to another")
+        XCTAssertTrue(MonoBrowserChange.profile("b").raises(several))
+
+        XCTAssertEqual(several.applying(.allowProfile("c")).allowedProfileIds, ["a", "b", "c"])
+        XCTAssertEqual(several.applying(.removeProfile("b", newDefault: nil)).allowedProfileIds, ["a"])
+        let moved = several.applying(.removeProfile("a", newDefault: "b"))
+        XCTAssertEqual([moved.profileId, moved.profileName], ["b", "Two"])
+        XCTAssertEqual(moved.allowedProfileIds, ["b"])
+        XCTAssertEqual(several.applying(.profile("b")).allowedProfileIds, ["b", "a"], "the default leads")
+        XCTAssertTrue(several.applying(.profile("b")).has(.profile("b")))
+        XCTAssertFalse(several.has(.allowProfile("c")))
+        XCTAssertFalse(several.has(.removeProfile("a", newDefault: "b")))
+    }
+
+    func testTheListIsSentWhole() {
+        XCTAssertEqual(Wire.browserParams(.allowProfile("c"), several)["allowedProfileIds"] as? [String], ["a", "b", "c"])
+        XCTAssertNil(Wire.browserParams(.allowProfile("c"), several)["profileId"])
+        XCTAssertNil(Wire.browserParams(.removeProfile("b", newDefault: nil), several)["profileId"])
+        let moved = Wire.browserParams(.removeProfile("a", newDefault: "b"), several)
+        XCTAssertEqual(moved["allowedProfileIds"] as? [String], ["b"])
+        XCTAssertEqual(moved["profileId"] as? String, "b")
+        let first = Wire.browserParams(.allowProfile("c"), MonoBrowser(enabled: false, allowedProfileIds: []))
+        XCTAssertEqual(first["profileId"] as? String, "c", "the first one is the default")
+        XCTAssertEqual(Wire.browserParams(.profile("b"), several).keys.sorted(), ["profileId"])
+    }
+
+    @MainActor func testARefusedProfileChangeLeavesTheOldChoice() async throws {
+        let backend = SampleBackend(.full, delay: .zero)
+        let store = backend.store
+        let mono = store.monos[0].id
+        let before = try await backend.browser(of: mono)
+        backend.sampleAnswers = [.refuse]
+        let refused = store.monoChange("mono/\(mono)/browser", choice: MonoBrowserChange.allowProfile("x"), failed: "The browser settings were not changed") {
+            _ = try await $0.change(.allowProfile("x"), browserOf: mono)
+        }
+        await refused?.value
+        XCTAssertEqual(store.changes.problem?.title, "The browser settings were not changed")
+        let after = try await backend.browser(of: mono)
+        XCTAssertEqual(after, before)
+        XCTAssertNil(store.changes.choice("mono/\(mono)/browser", as: MonoBrowserChange.self))
     }
 
     func testUpdatesNeverCarryAccess() {

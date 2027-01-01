@@ -10,6 +10,8 @@ struct MonoBrowserScreen: View {
     @State private var sites: Sites?
     @State private var turningOff = false
     @State private var warning = false
+    /// The default profile that was unticked, until the one to take its place is chosen.
+    @State private var removing: String?
 
     enum Sites: String, Identifiable { case blocked, allowed; var id: String { rawValue } }
 
@@ -52,18 +54,21 @@ struct MonoBrowserScreen: View {
                 } else {
                     ListRow(icon: .globe, title: "Use the browser", value: browser.enabled ? "On" : "Off", trailing: .none)
                 }
-                RowDivider()
-                if allowed(.profile(""), browser), browser.profiles.count > 0 {
-                    Menu {
-                        ForEach(browser.profiles) { profile in Button(profile.name) { apply(.profile(profile.id)) } }
-                    } label: {
-                        ListRow(icon: .account, title: "Browser profile", value: browser.profileName)
+                if browser.allowedProfileIds == nil {
+                    RowDivider()
+                    if allowed(.profile(""), browser), browser.profiles.count > 0 {
+                        Menu {
+                            ForEach(browser.profiles) { profile in Button(profile.name) { apply(.profile(profile.id)) } }
+                        } label: {
+                            ListRow(icon: .account, title: "Browser profile", value: browser.profileName)
+                        }
+                        .environment(\.isPending, browser.profileId != known.profileId)
+                    } else {
+                        ListRow(icon: .account, title: "Browser profile", value: browser.profileName.isEmpty ? "None" : browser.profileName, trailing: .none)
                     }
-                    .environment(\.isPending, browser.profileId != known.profileId)
-                } else {
-                    ListRow(icon: .account, title: "Browser profile", value: browser.profileName.isEmpty ? "None" : browser.profileName, trailing: .none)
                 }
             }
+            if let ticked = browser.allowedProfileIds { profiles(browser, ticked: ticked, known: known) }
             SectionLabel(title: "Trust level").padding(.top, 18)
             RowGroup(BrowserTrust.allCases, id: \.self) { trust in
                 let row = ListRow(icon: trust == .readOnly ? .eye : trust == .act ? .shield : .bolt, title: trust.label, subtitle: trust.note, trailing: trust == browser.trust ? .check(true) : .none)
@@ -91,6 +96,73 @@ struct MonoBrowserScreen: View {
                 }
             }
         }
+    }
+
+    /// The profiles of a computer that lets a Mono use several: tick them, one is the default.
+    @ViewBuilder private func profiles(_ browser: MonoBrowser, ticked: [String], known: MonoBrowser) -> some View {
+        SectionLabel(title: "Browser profiles").padding(.top, 18)
+        if browser.profiles.isEmpty {
+            Banner(icon: .computer, title: "No browser profile yet", subtitle: "\(store.computer.name) knows no Ardia profile yet. Open Ardia there, then come back.", style: .warning)
+                .padding(.bottom, ticked.isEmpty ? 0 : 10)
+        }
+        let rows = browser.profiles.map(\.id) + browser.missingProfileIds
+        if !rows.isEmpty {
+            RowGroup(rows, id: \.self) { id in profileRow(id, browser, ticked: ticked, known: known) }
+                .confirmationDialog("Take off the default profile?", isPresented: Binding(get: { removing != nil }, set: { if !$0 { removing = nil } }), titleVisibility: .visible, presenting: removing) { id in
+                    ForEach(self.browser?.otherDefaults ?? []) { other in
+                        Button("Use \(other.name) instead") { apply(.removeProfile(id, newDefault: other.id)) }
+                    }
+                } message: { id in
+                    Text("\(known.profileName(of: id)) is the default. Choose the profile that takes its place. This asks for your passkey.")
+                }
+        }
+        FootNote("The Mono uses only the ticked profiles and starts with the default one. At least one stays ticked.")
+            .padding(.top, 10)
+    }
+
+    @ViewBuilder private func profileRow(_ id: String, _ browser: MonoBrowser, ticked: [String], known: MonoBrowser) -> some View {
+        let on = ticked.contains(id)
+        let isDefault = id == browser.profileId
+        let missing = browser.missingProfileIds.contains(id)
+        let name = browser.profileName(of: id)
+        // The computer takes no empty list, and a default only passes to a ticked profile that is still there.
+        let toggle: MonoBrowserChange? = !on ? .allowProfile(id)
+            : ticked.count == 1 || (isDefault && browser.otherDefaults.isEmpty) ? nil
+            : .removeProfile(id, newDefault: isDefault ? browser.otherDefaults.first?.id : nil)
+        let usable = toggle.map { allowed($0, browser) } ?? false
+        let waiting = on != (known.allowedProfileIds?.contains(id) == true) || (isDefault && browser.profileId != known.profileId)
+        let note: String? = !missing ? nil
+            : on && ticked.count == 1 ? "\(id) is not on \(store.computer.name) any more. Tick another profile to remove it." : "\(id) is not on \(store.computer.name) any more"
+        let row = ListRow(icon: missing ? .warning : .account, title: name, subtitle: note, value: isDefault ? "Default" : nil,
+                          iconColor: missing ? Tone.warning : Tone.text, trailing: .check(on))
+        VStack(alignment: .leading, spacing: 0) {
+            if !missing, usable, let toggle {
+                Button { if isDefault { removing = id } else { apply(toggle) } } label: { row }
+                    .buttonStyle(RowButtonStyle())
+                    .accessibilityHint(on ? "Takes it off this Mono" : "Lets this Mono use it")
+                    .accessibilityIdentifier("profile/\(id)")
+            } else {
+                row.opacity(on || passkey ? 1 : 0.5)
+                    .accessibilityIdentifier("profile/\(id)")
+            }
+            if missing, usable, let toggle {
+                profileAction("Remove", label: "Remove \(name) \(id)") { if isDefault { removing = id } else { apply(toggle) } }
+            } else if !missing, on, !isDefault, allowed(.profile(id), browser) {
+                profileAction("Make default", label: "Make \(name) the default") { apply(.profile(id)) }
+            }
+        }
+        .environment(\.isPending, waiting)
+    }
+
+    private func profileAction(_ title: String, label: String, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
+            Text(title).type(.label, Tone.accent)
+                .frame(maxWidth: .infinity, minHeight: Metric.touch, alignment: .leading)
+                // Under the name of its row.
+                .padding(.leading, 54)
+        }
+        .buttonStyle(RowButtonStyle())
+        .accessibilityLabel(label)
     }
 
     private func sitesSheet(_ kind: Sites) -> some View {

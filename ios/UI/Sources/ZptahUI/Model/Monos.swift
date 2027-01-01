@@ -350,8 +350,12 @@ public struct MonoBrowser: Hashable, Sendable {
     }
 
     public var enabled: Bool
+    /// The default profile.
     public var profileId: String
     public var profileName: String
+    /// Every profile the Mono may use, the default first (capability `monoBrowserProfiles`). `nil` on a computer that
+    /// knows only one.
+    public var allowedProfileIds: [String]?
     public var trust: BrowserTrust
     public var blocked: [String]
     public var allowed: [String]
@@ -362,10 +366,11 @@ public struct MonoBrowser: Hashable, Sendable {
     /// Whether the desktop takes a raise from this device, with a passkey.
     public var setupAllowed: Bool
 
-    public init(enabled: Bool, profileId: String = "", profileName: String = "", trust: BrowserTrust = .readOnly, blocked: [String] = [], allowed: [String] = [], profiles: [Profile] = [], activity: [Step] = [], fullAutoWarning: String = "", setupAllowed: Bool = true) {
+    public init(enabled: Bool, profileId: String = "", profileName: String = "", allowedProfileIds: [String]? = nil, trust: BrowserTrust = .readOnly, blocked: [String] = [], allowed: [String] = [], profiles: [Profile] = [], activity: [Step] = [], fullAutoWarning: String = "", setupAllowed: Bool = true) {
         self.enabled = enabled
         self.profileId = profileId
         self.profileName = profileName
+        self.allowedProfileIds = allowedProfileIds
         self.trust = trust
         self.blocked = blocked
         self.allowed = allowed
@@ -374,6 +379,20 @@ public struct MonoBrowser: Hashable, Sendable {
         self.fullAutoWarning = fullAutoWarning
         self.setupAllowed = setupAllowed
     }
+
+    /// Allowed profiles the computer no longer lists.
+    public var missingProfileIds: [String] {
+        (allowedProfileIds ?? []).filter { id in !profiles.contains { $0.id == id } }
+    }
+
+    public func profileName(of id: String) -> String {
+        profiles.first { $0.id == id }?.name ?? (id == profileId && !profileName.isEmpty ? profileName : "Missing profile")
+    }
+
+    /// The profiles the default can pass to when it is unticked: those still ticked that the computer lists.
+    public var otherDefaults: [Profile] {
+        profiles.filter { $0.id != profileId && allowedProfileIds?.contains($0.id) == true }
+    }
 }
 
 /// A change to a Mono's browser. Only those that take something away need no passkey.
@@ -381,7 +400,12 @@ public enum MonoBrowserChange: Hashable, Sendable {
     case enabled(Bool)
     /// Turns the browser on with this profile, as one change.
     case turnOn(profile: String)
+    /// Chooses the profile; where several may be allowed, makes it the default and keeps the others.
     case profile(String)
+    /// Lets the Mono use one more profile.
+    case allowProfile(String)
+    /// Takes a profile off the Mono. Taking the default off names the one that takes its place.
+    case removeProfile(String, newDefault: String?)
     case trust(BrowserTrust)
     case block(String), unblock(String)
     case allow(String), disallow(String)
@@ -391,6 +415,9 @@ public enum MonoBrowserChange: Hashable, Sendable {
         switch self {
         case .enabled(let on): on
         case .profile, .turnOn: true
+        case .allowProfile(let id): browser.allowedProfileIds?.contains(id) != true
+        // The default passing to another is choosing a profile.
+        case .removeProfile(let id, _): id == browser.profileId
         case .trust(let trust): trust > browser.trust
         case .block: false
         case .unblock: true

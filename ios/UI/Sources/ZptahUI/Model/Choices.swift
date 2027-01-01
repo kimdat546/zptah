@@ -83,7 +83,7 @@ extension MonoChange {
 }
 
 extension MonoBrowser {
-    func applying(_ change: MonoBrowserChange) -> MonoBrowser {
+    public func applying(_ change: MonoBrowserChange) -> MonoBrowser {
         var next = self
         switch change {
         case .enabled(let on): next.enabled = on
@@ -91,6 +91,25 @@ extension MonoBrowser {
             if case .turnOn = change { next.enabled = true }
             next.profileId = id
             next.profileName = profiles.first { $0.id == id }?.name ?? profileName
+            // The default leads the list.
+            if let allowed = allowedProfileIds { next.allowedProfileIds = [id] + allowed.filter { $0 != id } }
+        case .allowProfile(let id):
+            guard var allowed = allowedProfileIds, !allowed.contains(id) else { break }
+            allowed.append(id)
+            next.allowedProfileIds = allowed
+            if profileId.isEmpty {
+                next.profileId = id
+                next.profileName = profileName(of: id)
+            }
+        case .removeProfile(let id, let newDefault):
+            guard var allowed = allowedProfileIds else { break }
+            allowed.removeAll { $0 == id }
+            if id == profileId, let newDefault {
+                next.profileId = newDefault
+                next.profileName = profileName(of: newDefault)
+                allowed = [newDefault] + allowed.filter { $0 != newDefault }
+            }
+            next.allowedProfileIds = allowed
         case .trust(let trust): next.trust = trust
         case .block(let site): if !Self.holds(blocked, site) { next.blocked.append(site) }
         case .unblock(let site): next.blocked.removeAll { $0 == site }
@@ -105,7 +124,13 @@ extension MonoBrowser {
         sites.contains { $0 == site || $0.lowercased().hasSuffix("//" + site.lowercased()) }
     }
 
-    func has(_ change: MonoBrowserChange) -> Bool { applying(change) == self }
+    func has(_ change: MonoBrowserChange) -> Bool {
+        // The computer may keep the list in another order.
+        var wanted = applying(change), now = self
+        wanted.allowedProfileIds?.sort()
+        now.allowedProfileIds?.sort()
+        return wanted == now
+    }
 }
 
 extension MonoBoard {

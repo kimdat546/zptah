@@ -44,6 +44,9 @@ extension SampleBackend {
         case "s48": page(.log(mono: pixel))
         case "s49": page(.edit(mono: pixel))
         case "s50": page(.browser(mono: pixel))
+        case "mono-profiles", "mono-profiles-missing":
+            sampleBrowsers[pixel] = screen == "mono-profiles" ? Samples.severalProfiles : Samples.missingProfile
+            page(.browser(mono: pixel))
         case "s51":
             page(.edit(mono: pixel))
             store.monoSheet = .fullAccess(Samples.pixelDetails)
@@ -187,6 +190,19 @@ extension Samples {
         activity: [.init(icon: "file", text: "Read docs.example", time: "9:38"), .init(icon: "edit", text: "Filled a search form", time: "9:31")]
     )
 
+    /// A Mono that may use several profiles (capability `monoBrowserProfiles`).
+    static let severalProfiles = MonoBrowser(
+        enabled: true, profileId: "pixel", profileName: "Pixel only", allowedProfileIds: ["pixel", "shop"], trust: .act,
+        profiles: [.init(id: "pixel", name: "Pixel only"), .init(id: "shop", name: "Shop testing"), .init(id: "support", name: "Support inbox")]
+    )
+
+    /// The same with an allowed profile the computer no longer lists.
+    static var missingProfile: MonoBrowser {
+        var browser = severalProfiles
+        browser.allowedProfileIds?.append("old-profile")
+        return browser
+    }
+
     static let newProfiles = [
         MonoBrowser.Profile(id: "scout", name: "Scout", note: "Empty profile for this Mono"),
         MonoBrowser.Profile(id: "shop", name: "Shop testing", note: "Used by Pixel"),
@@ -283,6 +299,7 @@ extension SampleBackend: MonosBackend {
     }
 
     public func browser(of mono: String) async throws -> MonoBrowser {
+        if let kept = sampleBrowsers[mono] { return kept }
         var browser = Samples.browser
         if mono != Samples.pixel.id {
             browser = MonoBrowser(enabled: false, profiles: Samples.newProfiles)
@@ -291,21 +308,9 @@ extension SampleBackend: MonosBackend {
     }
 
     public func change(_ change: MonoBrowserChange, browserOf mono: String) async throws -> MonoBrowser {
-        var browser = try await browser(of: mono)
-        switch change {
-        case .enabled(let on): browser.enabled = on
-        case .turnOn(let id):
-            browser.enabled = true
-            browser.profileId = id
-            browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
-        case .profile(let id): browser.profileId = id; browser.profileName = browser.profiles.first { $0.id == id }?.name ?? id
-        case .trust(let trust): browser.trust = trust
-        case .block(let site): browser.blocked.append(site)
-        case .unblock(let site): browser.blocked.removeAll { $0 == site }
-        case .allow(let site): browser.allowed.append(site)
-        case .disallow(let site): browser.allowed.removeAll { $0 == site }
-        }
-        return browser
+        let known = try await browser(of: mono)
+        try await answered { sampleBrowsers[mono] = known.applying(change) }
+        return try await browser(of: mono)
     }
 
     public func reset(mono: String, deleteFiles: Bool) async throws {
