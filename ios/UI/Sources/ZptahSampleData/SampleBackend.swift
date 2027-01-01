@@ -80,6 +80,7 @@ public final class SampleBackend: Backend {
     /// Reads that fail, by name, each entry once; and those that never end.
     public var sampleReadsFail: [String] = []
     public var sampleReadsHang: Set<String> = []
+    public var sampleMobileData = false
     /// How many changes were asked.
     var sampleAsked = 0
     var sampleStartRefused: String?

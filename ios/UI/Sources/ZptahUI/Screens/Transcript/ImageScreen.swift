@@ -75,11 +75,12 @@ struct ImageScreen: View {
         if let file, let url = ShareFile.url(name: ref.name, data: file.data) { Self.share(url) }
     }
 
-    static func share(_ url: URL) {
+    /// The file is deleted when the sheet is done with it, unless its page still `keeps` it.
+    static func share(_ url: URL, keeps: Bool = false) {
         let controller = UIActivityViewController(activityItems: [url], applicationActivities: nil)
         var top = UIApplication.shared.connectedScenes.compactMap { ($0 as? UIWindowScene)?.keyWindow?.rootViewController }.first
         while let presented = top?.presentedViewController { top = presented }
-        controller.completionWithItemsHandler = { _, _, _, _ in ShareFile.remove(url) }
+        if !keeps { controller.completionWithItemsHandler = { _, _, _, _ in ShareFile.remove(url) } }
         controller.popoverPresentationController?.sourceView = top?.view
         top?.present(controller, animated: true)
     }

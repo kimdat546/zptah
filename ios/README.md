@@ -83,6 +83,14 @@ ios/scripts/screenshots.sh --design DIR --out DIR       # screenshots, each next
 Both make one simulator (`zptah-iPhone`), shut it down when done, and build into `ZPTAH_IOS_BUILD_DIR` (default
 `ios/.local/build`).
 
+### Video and audio of a chat
+
+A video or a recording named in a chat opens a player (`Screens/Files/MediaScreen.swift`). It comes through
+`file.prepare`, as in the web app: the computer seals the file and puts it on the server, the phone downloads it with
+its session and decrypts it chunk by chunk to a protected temporary file, which is deleted when the page is left.
+Nothing holds the whole file in memory. The limit is 64 MiB. WebM and Ogg do not play on iOS and are only shared.
+The computer needs the capability `fileTransfer`; a read-only phone opens only files of the shared projects.
+
 ## Build (Mac)
 
 Needs Xcode, `xcodegen` (`brew install xcodegen`) and Rust with `rustup target add aarch64-apple-ios`.

@@ -162,7 +162,7 @@ struct OpenCard: View {
 
 /// Sends text to another app: a file written for the moment, shared with the system sheet.
 public struct ShareFile {
-    private static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true) }
+    static var folder: URL { FileManager.default.temporaryDirectory.appendingPathComponent("share", isDirectory: true) }
 
     /// Removes every file shared so far.
     public static func clear() { try? FileManager.default.removeItem(at: folder) }

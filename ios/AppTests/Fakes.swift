@@ -4,7 +4,7 @@ import XCTest
 
 /// The Worker, answered by the test: `routes` by "METHOD /path". A held route answers when it is released.
 final class FakeServer: URLProtocol {
-    struct Answer { var status = 200; var json: [String: Any] = [:]; var headers: [String: String] = [:] }
+    struct Answer { var status = 200; var json: [String: Any] = [:]; var headers: [String: String] = [:]; var data: Data? }
     private static let lock = NSLock()
     private static var routes: [String: Answer] = [:]
     private static var held: Set<String> = []
@@ -14,6 +14,7 @@ final class FakeServer: URLProtocol {
     static func reset() { lock.withLock { routes = [:]; held = []; waiting = [:]; seen = [] } }
     static func on(_ route: String, _ status: Int = 200, _ json: [String: Any] = [:]) { lock.withLock { routes[route] = Answer(status: status, json: json) } }
     static func on(_ route: String, json: [String: Any], headers: [String: String]) { lock.withLock { routes[route] = Answer(json: json, headers: headers) } }
+    static func on(_ route: String, _ status: Int, data: Data) { lock.withLock { routes[route] = Answer(status: status, data: data) } }
     static func refuse(_ route: String, _ status: Int, _ code: String) { on(route, status, ["error": ["code": code, "message": code]]) }
     static func calls(_ route: String) -> [(route: String, body: [String: Any], cookie: String?)] { lock.withLock { seen.filter { $0.route == route } } }
     static func hold(_ route: String) { lock.withLock { _ = held.insert(route) } }
@@ -40,7 +41,7 @@ final class FakeServer: URLProtocol {
             let answer = Self.lock.withLock { Self.routes[route] } ?? Answer(status: 599)
             let response = HTTPURLResponse(url: request.url!, statusCode: answer.status, httpVersion: nil, headerFields: answer.headers)!
             client?.urlProtocol(self, didReceive: response, cacheStoragePolicy: .notAllowed)
-            client?.urlProtocol(self, didLoad: (try? JSONSerialization.data(withJSONObject: answer.json)) ?? Data())
+            client?.urlProtocol(self, didLoad: answer.data ?? (try? JSONSerialization.data(withJSONObject: answer.json)) ?? Data())
             client?.urlProtocolDidFinishLoading(self)
         }
         let now = Self.lock.withLock {

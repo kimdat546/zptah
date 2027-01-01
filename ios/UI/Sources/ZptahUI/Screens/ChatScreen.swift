@@ -294,7 +294,9 @@ struct ChatScreen: View {
         } else if let path = FileLink.path(of: url) {
             let ref = FileRef(chat: chat.ref, path: path, byline: chat.ref.kind == .mono ? "Made by \(chat.ref.title)" : nil)
             let kind = path.lowercased()
-            if kind.hasSuffix(".html") || kind.hasSuffix(".htm") {
+            if MediaType.of(path) != nil {
+                store.path.append(.transcript(.media(ref)))
+            } else if kind.hasSuffix(".html") || kind.hasSuffix(".htm") {
                 store.path.append(.transcript(.html(ref)))
             } else if [".png", ".jpg", ".jpeg", ".gif", ".webp", ".svg"].contains(where: kind.hasSuffix) {
                 store.path.append(.transcript(.image(ref)))

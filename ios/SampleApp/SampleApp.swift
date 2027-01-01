@@ -81,6 +81,7 @@ struct SampleApp: App {
         // `-readsFail changes,changes -readsHang devices`: which reads fail (each entry once) or never end.
         backend.sampleReadsFail = (arguments.string(forKey: "readsFail") ?? "").split(separator: ",").map(String.init)
         backend.sampleReadsHang = Set((arguments.string(forKey: "readsHang") ?? "").split(separator: ",").map(String.init))
+        backend.sampleMobileData = arguments.bool(forKey: "mobileData")
         backend.sampleStartLost = arguments.bool(forKey: "startLost")
         backend.sampleQueueOutcomes = (arguments.string(forKey: "queueOutcome") ?? "").split(separator: ",").compactMap { QueueOutcome(rawValue: String($0)) }
         if arguments.bool(forKey: "cloudStopsElsewhere") { backend.sampleCloudHoldsStill() }

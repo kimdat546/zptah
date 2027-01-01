@@ -8,6 +8,8 @@ public enum TranscriptRoute: Hashable, Sendable {
     case html(FileRef)
     /// Markdown, code, text, or a file whose kind only the computer knows.
     case file(FileRef)
+    /// A video or a recording.
+    case media(FileRef)
     case diagram(DiagramRef)
 }
 
@@ -22,6 +24,7 @@ struct TranscriptDestination: View {
         case .document(let ref): DocumentScreen(store: store, ref: ref)
         case .html(let ref): HtmlScreen(store: store, ref: ref)
         case .file(let ref): ChatFileScreen(store: store, ref: ref)
+        case .media(let ref): MediaScreen(store: store, ref: ref)
         case .diagram(let ref): DiagramScreen(store: store, ref: ref)
         }
     }
